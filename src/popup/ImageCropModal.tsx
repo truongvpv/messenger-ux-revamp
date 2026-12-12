@@ -1,0 +1,204 @@
+import { useRef, useState } from 'preact/hooks';
+import type { FunctionComponent } from 'preact';
+import {
+  clampPanOffset,
+  computeCoverScale,
+  renderCroppedDataUrl,
+  type CropParams,
+} from '../shared/cropMath';
+import type { SidebarBackground } from '../shared/settings';
+
+export const CROP_FRAME_WIDTH = 200;
+export const CROP_FRAME_HEIGHT = 320;
+
+export interface ImageCropModalProps {
+  title?: string;
+  imageSrc: string;
+  initialDim?: number;
+  onCancel: () => void;
+  onApply: (bg: SidebarBackground) => void;
+}
+
+export const ImageCropModal: FunctionComponent<ImageCropModalProps> = ({
+  title = 'Crop Background',
+  imageSrc,
+  initialDim = 0.4,
+  onCancel,
+  onApply,
+}) => {
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const dragStartRef = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
+
+  const [imgSize, setImgSize] = useState({ width: CROP_FRAME_WIDTH, height: CROP_FRAME_HEIGHT });
+  const [zoom, setZoom] = useState(1);
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const [dimOpacity, setDimOpacity] = useState(initialDim);
+  const [dragging, setDragging] = useState(false);
+
+  const buildParams = (nextZoom = zoom, nextOx = offset.x, nextOy = offset.y): CropParams => ({
+    imgWidth: imgSize.width,
+    imgHeight: imgSize.height,
+    frameWidth: CROP_FRAME_WIDTH,
+    frameHeight: CROP_FRAME_HEIGHT,
+    zoom: nextZoom,
+    offsetX: nextOx,
+    offsetY: nextOy,
+  });
+
+  const clamped = clampPanOffset(buildParams());
+  const baseScale = computeCoverScale(
+    imgSize.width,
+    imgSize.height,
+    CROP_FRAME_WIDTH,
+    CROP_FRAME_HEIGHT,
+  );
+  const displayedW = imgSize.width * baseScale * zoom;
+  const displayedH = imgSize.height * baseScale * zoom;
+
+  const handleImageLoad = (e: Event): void => {
+    const el = e.currentTarget as HTMLImageElement;
+    const width = el.naturalWidth || CROP_FRAME_WIDTH;
+    const height = el.naturalHeight || CROP_FRAME_HEIGHT;
+    setImgSize({ width, height });
+    setZoom(1);
+    setOffset({ x: 0, y: 0 });
+  };
+
+  const updateZoom = (rawZoom: number): void => {
+    const nextZoom = Math.min(3, Math.max(1, Math.round(rawZoom * 100) / 100));
+    const nextClamped = clampPanOffset({
+      ...buildParams(nextZoom, offset.x, offset.y),
+    });
+    setZoom(nextZoom);
+    setOffset({ x: nextClamped.offsetX, y: nextClamped.offsetY });
+  };
+
+  const handlePointerDown = (e: PointerEvent): void => {
+    if (e.button !== 0) return;
+    const target = e.currentTarget as HTMLElement;
+    if (typeof target.setPointerCapture === 'function') {
+      try {
+        target.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore capture failure in synthetic test environments
+      }
+    }
+    dragStartRef.current = { x: e.clientX, y: e.clientY, ox: clamped.offsetX, oy: clamped.offsetY };
+    setDragging(true);
+  };
+
+  const handlePointerMove = (e: PointerEvent): void => {
+    const start = dragStartRef.current;
+    if (!start) return;
+    const nextClamped = clampPanOffset(
+      buildParams(zoom, start.ox + (e.clientX - start.x), start.oy + (e.clientY - start.y)),
+    );
+    setOffset({ x: nextClamped.offsetX, y: nextClamped.offsetY });
+  };
+
+  const handlePointerUp = (): void => {
+    dragStartRef.current = null;
+    setDragging(false);
+  };
+
+  const handleWheel = (e: WheelEvent): void => {
+    e.preventDefault();
+    updateZoom(zoom - e.deltaY * 0.0015);
+  };
+
+  const handleApply = (): void => {
+    const imgEl = imgRef.current;
+    const dataUrl = imgEl
+      ? renderCroppedDataUrl(imgEl, buildParams(zoom, clamped.offsetX, clamped.offsetY))
+      : imageSrc;
+    onApply({ dataUrl, dimOpacity });
+  };
+
+  return (
+    <div class="popup-root crop-root">
+      <header class="popup-header">
+        <div>
+          <h1 class="popup-title">{title}</h1>
+          <div class="popup-subtitle">Drag to reposition · Scroll to zoom</div>
+        </div>
+        <button type="button" class="ghost-btn" onClick={onCancel}>
+          Back
+        </button>
+      </header>
+
+      <div class="crop-stage-wrap">
+        <div
+          class={`crop-frame ${dragging ? 'dragging' : ''}`}
+          style={{ width: `${CROP_FRAME_WIDTH}px`, height: `${CROP_FRAME_HEIGHT}px` }}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          onWheel={handleWheel}
+        >
+          <img
+            ref={imgRef}
+            src={imageSrc}
+            alt="Sidebar background crop preview"
+            class="crop-image"
+            draggable={false}
+            onLoad={handleImageLoad}
+            style={{
+              width: `${displayedW}px`,
+              height: `${displayedH}px`,
+              transform: `translate(calc(-50% + ${clamped.offsetX}px), calc(-50% + ${clamped.offsetY}px))`,
+            }}
+          />
+          <div
+            class="crop-scrim-preview"
+            style={{ backgroundColor: `rgba(0, 0, 0, ${dimOpacity})` }}
+          />
+          <div class="crop-grid" aria-hidden="true" />
+        </div>
+      </div>
+
+      <section class="panel crop-controls">
+        <label class="range-row">
+          <div class="range-header">
+            <span class="row-label">Zoom</span>
+            <span class="row-value">{Math.round(zoom * 100)}%</span>
+          </div>
+          <input
+            type="range"
+            aria-label="Zoom"
+            min="1"
+            max="3"
+            step="0.05"
+            value={zoom}
+            onInput={(e) => updateZoom(Number((e.currentTarget as HTMLInputElement).value))}
+          />
+        </label>
+
+        <label class="range-row">
+          <div class="range-header">
+            <span class="row-label">Darken overlay</span>
+            <span class="row-value">{Math.round(dimOpacity * 100)}%</span>
+          </div>
+          <input
+            type="range"
+            aria-label="Darken overlay"
+            min="0"
+            max="0.75"
+            step="0.05"
+            value={dimOpacity}
+            onInput={(e) => setDimOpacity(Number((e.currentTarget as HTMLInputElement).value))}
+          />
+        </label>
+      </section>
+
+      <div class="crop-actions">
+        <button type="button" class="secondary-btn" onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="button" class="primary-btn" onClick={handleApply}>
+          Apply Background
+        </button>
+      </div>
+    </div>
+  );
+};

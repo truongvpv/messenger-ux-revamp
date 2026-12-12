@@ -1,0 +1,894 @@
+import { findChatRowCards } from '../messenger/domDetector';
+
+export interface LeftSidebarControllerOptions {
+  isCollapsed: () => boolean;
+  onToggleCollapse: (nextCollapsed: boolean) => void;
+}
+
+export interface LeftSidebarController {
+  start: () => void;
+  sync: () => void;
+  destroy: () => void;
+}
+
+const CHATS_HEADING_RX = /^(đoạn chat|chats)$/i;
+const SEARCH_LABEL_RX = /(tìm kiếm|search)/i;
+const STATUS_NOISE_RX = /^(đang hoạt động|active now|hoạt động .+|active .+)$/i;
+const LEFT_TRANSITION_MS = 460;
+const FALLBACK_EXPANDED_WIDTH = 360;
+
+type LeftAnimPhase = 'idle' | 'pre-collapse' | 'collapsing' | 'pre-expand' | 'expanding';
+
+function findLeftNavigation(doc: Document): HTMLElement | null {
+  const navs = Array.from(doc.querySelectorAll<HTMLElement>('[role="navigation"]'));
+  for (const nav of navs) {
+    if (
+      nav.querySelector('a[href*="/messages/t/"], a[href*="/messages/e2ee/t/"]') ||
+      CHATS_HEADING_RX.test(nav.getAttribute('aria-label') ?? '')
+    ) {
+      return nav;
+    }
+  }
+  return navs[0] ?? null;
+}
+
+function findChatsHeading(nav: HTMLElement): HTMLElement | null {
+  const headings = Array.from(nav.querySelectorAll<HTMLElement>('h1, h2, [role="heading"]'));
+  for (const h of headings) {
+    if (CHATS_HEADING_RX.test(h.textContent?.trim() ?? '')) {
+      return h;
+    }
+  }
+  const spans = Array.from(nav.querySelectorAll<HTMLElement>('span, div'));
+  for (const el of spans) {
+    if (el.children.length === 0 && CHATS_HEADING_RX.test(el.textContent?.trim() ?? '')) {
+      return el;
+    }
+  }
+  return null;
+}
+
+function findSearchElements(nav: HTMLElement): {
+  input: HTMLInputElement;
+  wrap: HTMLElement;
+} | null {
+  const inputs = Array.from(
+    nav.querySelectorAll<HTMLInputElement>(
+      'input[type="search"], input[type="text"], input[role="combobox"]',
+    ),
+  );
+  const input =
+    inputs.find((inp) => {
+      const lbl = `${inp.getAttribute('aria-label') ?? ''} ${inp.getAttribute('placeholder') ?? ''}`;
+      return SEARCH_LABEL_RX.test(lbl);
+    }) ?? inputs[0];
+
+  if (!input) return null;
+
+  const label = input.closest<HTMLElement>('label');
+  if (label && nav.contains(label)) {
+    return { input, wrap: label };
+  }
+
+  let wrap: HTMLElement = input.parentElement ?? input;
+  while (wrap.parentElement && wrap.parentElement !== nav && !wrap.querySelector('svg')) {
+    wrap = wrap.parentElement;
+  }
+  return { input, wrap };
+}
+
+function extractTooltipName(anchor: HTMLAnchorElement): string {
+  const leaves = Array.from(anchor.querySelectorAll('span, div'))
+    .filter((el) => el.children.length === 0)
+    .map((el) => el.textContent?.trim() ?? '')
+    .filter(Boolean);
+  for (const txt of leaves) {
+    if (!STATUS_NOISE_RX.test(txt)) return txt;
+  }
+  return '';
+}
+
+function hasMeaningfulText(el: Element): boolean {
+  const leaves = Array.from(el.querySelectorAll('span, div, h1, h2, h3, h4, p, abbr'));
+  if (leaves.length === 0) {
+    const txt = el.textContent?.trim() ?? '';
+    return txt.length > 0 && !STATUS_NOISE_RX.test(txt);
+  }
+  for (const leaf of leaves) {
+    if (leaf.children.length > 0) continue;
+    const txt = leaf.textContent?.trim() ?? '';
+    if (txt.length > 0 && !STATUS_NOISE_RX.test(txt)) return true;
+  }
+  return false;
+}
+
+function parsePxValue(raw: string | null | undefined): number {
+  if (!raw) return 0;
+  const trimmed = raw.trim();
+  // Reject percentage/relative units (e.g. "100%" inside FB's 16px SVG <image> must NEVER parse as 100px!)
+  if (!/^\d+(?:\.\d+)?(?:px)?$/i.test(trimmed)) return 0;
+  const num = Number.parseFloat(trimmed);
+  return Number.isFinite(num) && num > 0 ? num : 0;
+}
+
+function measureVisualSize(el: Element): number {
+  const rect = el.getBoundingClientRect();
+  if (rect.width > 0) return rect.width;
+  const styleW = parsePxValue((el as HTMLElement).style?.width);
+  if (styleW > 0) return styleW;
+  const attrW = parsePxValue(el.getAttribute('width'));
+  if (attrW > 0) return attrW;
+  const styleH = parsePxValue((el as HTMLElement).style?.height);
+  if (styleH > 0) return styleH;
+  const attrH = parsePxValue(el.getAttribute('height'));
+  if (attrH > 0) return attrH;
+  return 0;
+}
+
+function findAvatarBox(anchor: HTMLAnchorElement): HTMLElement | null {
+  // Collect BOTH <svg><image> masked avatars AND <img> avatars in document order,
+  // measuring ONLY the outer <svg> or <img> (never inner <image width="100%">!).
+  const candidates: Array<{ el: Element; size: number }> = [];
+  const seenSvgs = new Set<Element>();
+
+  for (const node of Array.from(anchor.querySelectorAll('svg, img'))) {
+    if (node.tagName.toLowerCase() === 'svg') {
+      if (!node.querySelector('image') || seenSvgs.has(node)) continue;
+      seenSvgs.add(node);
+      candidates.push({ el: node, size: measureVisualSize(node) });
+    } else {
+      candidates.push({ el: node, size: measureVisualSize(node) });
+    }
+  }
+
+  if (candidates.length === 0) return null;
+
+  // Prefer the largest real rendered pixel size (e.g. 56px main avatar vs 16px Seen mini-avatar);
+  // ties preserve document order so the leading main avatar always wins.
+  let best = candidates[0];
+  for (const cand of candidates) {
+    if (cand.size > best.size) {
+      best = cand;
+    }
+  }
+
+  const mediaEl = best.el;
+
+  // Walk up from mediaEl to include the green online dot & group dual-avatar wrapper,
+  // stopping right before any ancestor that also contains conversation name/snippet text!
+  let box: HTMLElement | null =
+    mediaEl instanceof HTMLElement ? mediaEl : mediaEl.parentElement;
+
+  while (box && box.parentElement && box.parentElement !== anchor) {
+    const parent = box.parentElement;
+    if (hasMeaningfulText(parent)) {
+      break;
+    }
+    box = parent;
+  }
+
+  return box;
+}
+
+function collectKeepSpine(root: HTMLElement, targets: HTMLElement[]): Set<HTMLElement> {
+  const spine = new Set<HTMLElement>([root]);
+  for (const target of targets) {
+    let curr: HTMLElement | null = target;
+    while (curr && curr !== root && root.contains(curr)) {
+      spine.add(curr);
+      curr = curr.parentElement;
+    }
+  }
+  return spine;
+}
+
+function hideEverythingOutsideSpine(
+  root: HTMLElement,
+  targets: HTMLElement[],
+  nextHidden: Set<HTMLElement>,
+  verticalPreserveContainer?: HTMLElement | null,
+  nextFaded?: Set<HTMLElement>,
+): void {
+  const targetSet = new Set(targets);
+  const spine = collectKeepSpine(root, targets);
+  for (const container of spine) {
+    if (targetSet.has(container) && container !== root) continue;
+    const preserveVertical =
+      Boolean(nextFaded) &&
+      Boolean(verticalPreserveContainer) &&
+      (container === verticalPreserveContainer || container.contains(verticalPreserveContainer!));
+
+    for (const child of Array.from(container.children)) {
+      if (child instanceof HTMLElement && !spine.has(child)) {
+        if (preserveVertical && nextFaded) {
+          nextFaded.add(child);
+        } else {
+          nextHidden.add(child);
+        }
+      }
+    }
+  }
+}
+
+export function createLeftSidebarController(
+  doc: Document,
+  options: LeftSidebarControllerOptions,
+): LeftSidebarController {
+  let boundHeading: HTMLElement | null = null;
+  let boundSearchWrap: HTMLElement | null = null;
+  let boundSearchInput: HTMLInputElement | null = null;
+  let trackedNav: HTMLElement | null = null;
+  let resizeObserver: ResizeObserver | null = null;
+  let rafId: number | null = null;
+  let resizeBound = false;
+
+  const taggedCols = new Set<HTMLElement>();
+  const taggedHidden = new Set<HTMLElement>();
+  const taggedFaded = new Set<HTMLElement>();
+  const taggedHeaderRows = new Set<HTMLElement>();
+  const taggedSearchRows = new Set<HTMLElement>();
+  const taggedChatFlex = new Set<HTMLElement>();
+  const taggedAvatarBoxes = new Set<HTMLElement>();
+
+  let lastLayoutReady = false;
+  let prevAppliedCollapsed: boolean | null = null;
+  let animPhase: LeftAnimPhase = 'idle';
+  let cachedExpandedWidth = FALLBACK_EXPANDED_WIDTH;
+  let cachedExpandedGridOffsetY: number | null = null;
+  let cachedGridBasePaddingTop = 0;
+  let animTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const clearAnimTimers = (): void => {
+    if (animTimer !== null) {
+      clearTimeout(animTimer);
+      animTimer = null;
+    }
+  };
+
+  const setAnimPhase = (next: LeftAnimPhase): void => {
+    animPhase = next;
+    doc.documentElement?.setAttribute('data-mui-left-anim', next);
+  };
+
+  const updateCachedExpandedWidth = (): void => {
+    if (!trackedNav) return;
+    const w = Math.round(trackedNav.getBoundingClientRect().width);
+    if (w >= 240 && w <= 520) {
+      cachedExpandedWidth = w;
+    }
+    doc.documentElement?.style.setProperty('--mui-ls-expanded-width', `${cachedExpandedWidth}px`);
+  };
+
+  const applyCollapsedAttr = (ready: boolean): void => {
+    lastLayoutReady = ready;
+    const effectiveCollapsed = ready && options.isCollapsed();
+
+    if (!ready) {
+      clearAnimTimers();
+      prevAppliedCollapsed = null;
+      animPhase = 'idle';
+      doc.documentElement?.setAttribute('data-mui-left-collapsed', 'false');
+      doc.documentElement?.setAttribute('data-mui-left-anim', 'idle');
+      return;
+    }
+
+    // First ready sync (cold load): snap immediately to saved state with no animation
+    if (prevAppliedCollapsed === null) {
+      prevAppliedCollapsed = effectiveCollapsed;
+      doc.documentElement?.setAttribute(
+        'data-mui-left-collapsed',
+        effectiveCollapsed ? 'true' : 'false',
+      );
+      setAnimPhase('idle');
+      if (!effectiveCollapsed) {
+        updateCachedExpandedWidth();
+      } else {
+        doc.documentElement?.style.setProperty(
+          '--mui-ls-expanded-width',
+          `${cachedExpandedWidth}px`,
+        );
+      }
+      return;
+    }
+
+    if (prevAppliedCollapsed === effectiveCollapsed) {
+      if (!effectiveCollapsed && animPhase === 'idle') {
+        updateCachedExpandedWidth();
+      }
+      return;
+    }
+
+    prevAppliedCollapsed = effectiveCollapsed;
+    clearAnimTimers();
+
+    if (!effectiveCollapsed) {
+      // EXPANDING:
+      // Reset any collapsed Y-compensation before expanding so grid returns cleanly to native flow
+      trackedNav?.style.removeProperty('--mui-ls-grid-y-offset');
+      // 1. Pin start frame at 92px with inner content unlocked at full --mui-ls-expanded-width
+      //    (clipped cleanly by overflow: hidden so text renders immediately with zero reflow!)
+      doc.documentElement?.style.setProperty('--mui-ls-expanded-width', `${cachedExpandedWidth}px`);
+      doc.documentElement?.setAttribute('data-mui-left-collapsed', 'false');
+      setAnimPhase('pre-expand');
+      if (trackedNav) {
+        void trackedNav.offsetWidth;
+      }
+      // 2. Glide sidebar width & clip-path wallpaper smoothly 92px -> expandedWidth
+      setAnimPhase('expanding');
+
+      animTimer = setTimeout(() => {
+        animTimer = null;
+        setAnimPhase('idle');
+        if (trackedNav && trackedNav.isConnected) {
+          syncLeftSurfaceMetrics(trackedNav);
+          syncExpandedComponentMetrics(trackedNav);
+        }
+      }, LEFT_TRANSITION_MS);
+    } else {
+      // COLLAPSING:
+      // 1. Capture exact current expanded width & pin 1 frame with transition: none
+      updateCachedExpandedWidth();
+      doc.documentElement?.setAttribute('data-mui-left-collapsed', 'false');
+      setAnimPhase('pre-collapse');
+      if (trackedNav) {
+        void trackedNav.offsetWidth;
+      }
+      // 2. Glide sidebar width & clip-path wallpaper smoothly expandedWidth -> 92px
+      //    while inner content stays width-locked and text fades out cleanly
+      doc.documentElement?.setAttribute('data-mui-left-collapsed', 'true');
+      setAnimPhase('collapsing');
+
+      animTimer = setTimeout(() => {
+        animTimer = null;
+        setAnimPhase('idle');
+        if (trackedNav && trackedNav.isConnected) {
+          syncLeftSurfaceMetrics(trackedNav);
+          syncCollapsedGridYCompensation(trackedNav);
+        }
+      }, LEFT_TRANSITION_MS);
+    }
+  };
+
+  const onHeadingClick = (event: MouseEvent): void => {
+    event.preventDefault();
+    event.stopPropagation();
+    const next = !options.isCollapsed();
+    options.onToggleCollapse(next);
+    applyCollapsedAttr(lastLayoutReady);
+  };
+
+  const onSearchWrapClick = (): void => {
+    if (!options.isCollapsed()) return;
+    options.onToggleCollapse(false);
+    applyCollapsedAttr(lastLayoutReady);
+    if (boundSearchInput) {
+      boundSearchInput.focus();
+      queueMicrotask(() => boundSearchInput?.focus());
+    }
+  };
+
+  const unbindHeading = (): void => {
+    if (!boundHeading) return;
+    boundHeading.parentElement?.removeAttribute('data-mui-left-header-bar');
+    boundHeading.removeEventListener('click', onHeadingClick);
+    boundHeading.removeAttribute('data-mui-chats-heading');
+    boundHeading.removeAttribute('title');
+    boundHeading = null;
+  };
+
+  const unbindSearch = (): void => {
+    if (boundSearchWrap) {
+      boundSearchWrap.removeEventListener('click', onSearchWrapClick, true);
+      boundSearchWrap.removeAttribute('data-mui-left-search-wrap');
+      boundSearchWrap = null;
+    }
+    if (boundSearchInput) {
+      boundSearchInput.removeAttribute('data-mui-left-search-input');
+      boundSearchInput = null;
+    }
+  };
+
+  const findRoundedCard = (root: HTMLElement | null): HTMLElement | null => {
+    if (!root) return null;
+    const outerRect = root.getBoundingClientRect();
+    let curr: HTMLElement = root;
+    for (let depth = 0; depth < 4; depth++) {
+      const style = window.getComputedStyle(curr);
+      const radius = Number.parseFloat(style.borderRadius || '0');
+      if (Number.isFinite(radius) && radius >= 4) {
+        return curr;
+      }
+      const children = Array.from(curr.children).filter(
+        (c): c is HTMLElement => c instanceof HTMLElement,
+      );
+      if (children.length === 0) break;
+      const largeChild = children.find((c) => {
+        const cr = c.getBoundingClientRect();
+        return (
+          outerRect.width > 0 &&
+          cr.width >= outerRect.width - 48 &&
+          cr.height >= outerRect.height - 48
+        );
+      });
+      if (!largeChild) break;
+      curr = largeChild;
+    }
+    return null;
+  };
+
+  const measureReferenceCardGeometry = (
+    bannerBottom: number,
+    viewportH: number,
+  ): { topGap: number; bottomGap: number; leftGap: number; radius: string } => {
+    const rightSidebar = doc.querySelector<HTMLElement>('[data-mui-right-sidebar="true"]');
+    const main = doc.querySelector<HTMLElement>('[role="main"]');
+    const refCard = findRoundedCard(rightSidebar) ?? findRoundedCard(main);
+
+    if (refCard) {
+      const rect = refCard.getBoundingClientRect();
+      if (rect.width >= 200 && rect.height >= 200) {
+        const rawTop = Math.round(rect.top - bannerBottom);
+        const rawBottom = Math.round(viewportH - rect.bottom);
+        const topGap = rawTop >= 4 && rawTop <= 28 ? rawTop : 16;
+        const bottomGap = rawBottom >= 4 && rawBottom <= 28 ? rawBottom : 16;
+        const computedRadius = window.getComputedStyle(refCard).borderRadius;
+        const radius = computedRadius && computedRadius !== '0px' ? computedRadius : '12px';
+        return { topGap, bottomGap, leftGap: 12, radius };
+      }
+    }
+
+    return { topGap: 16, bottomGap: 16, leftGap: 12, radius: '12px' };
+  };
+
+  const syncLeftSurfaceMetrics = (nav: HTMLElement): void => {
+    const banner = doc.querySelector<HTMLElement>('[role="banner"]');
+    const bannerRect = banner?.getBoundingClientRect();
+    const bannerBottom =
+      bannerRect && bannerRect.bottom > 0 && bannerRect.bottom < 200
+        ? Math.round(bannerRect.bottom)
+        : 56;
+    const viewportH = doc.documentElement?.clientHeight || window.innerHeight;
+    const refGeom = measureReferenceCardGeometry(bannerBottom, viewportH);
+
+    nav.style.setProperty('--mui-banner-h', `${bannerBottom}px`);
+    nav.style.setProperty('--mui-ls-card-top-gap', `${refGeom.topGap}px`);
+    nav.style.setProperty('--mui-ls-card-bottom-gap', `${refGeom.bottomGap}px`);
+    nav.style.setProperty('--mui-ls-card-left-gap', `${refGeom.leftGap}px`);
+    nav.style.setProperty('--mui-ls-card-radius', refGeom.radius);
+
+    const rect = nav.getBoundingClientRect();
+    const hasValidBox = rect.width >= 60 && rect.height >= 200;
+    const leftPx = hasValidBox ? Math.max(0, Math.round(rect.left)) : refGeom.leftGap;
+    const topPx =
+      hasValidBox && rect.top >= 0 ? Math.round(rect.top) : bannerBottom + refGeom.topGap;
+    const widthPx = hasValidBox ? Math.round(rect.width) : 348;
+    const heightPx = hasValidBox
+      ? Math.round(rect.height)
+      : Math.max(200, viewportH - bannerBottom - refGeom.topGap - refGeom.bottomGap);
+    const computedRadius = window.getComputedStyle(nav).borderRadius;
+
+    nav.style.setProperty('--mui-ls-left', `${leftPx}px`);
+    nav.style.setProperty('--mui-ls-top', `${topPx}px`);
+    nav.style.setProperty('--mui-ls-width', `${widthPx}px`);
+    nav.style.setProperty('--mui-ls-height', `${heightPx}px`);
+    nav.style.setProperty(
+      '--mui-ls-radius',
+      computedRadius && computedRadius !== '0px' ? computedRadius : refGeom.radius,
+    );
+  };
+
+  const syncExpandedComponentMetrics = (nav: HTMLElement): void => {
+    // Only capture baseline component geometry when expanded and settled
+    if (options.isCollapsed() || animPhase !== 'idle') return;
+
+    const navRect = nav.getBoundingClientRect();
+    if (navRect.width >= 240 && navRect.width <= 520) {
+      cachedExpandedWidth = Math.round(navRect.width);
+      doc.documentElement?.style.setProperty('--mui-ls-expanded-width', `${cachedExpandedWidth}px`);
+    }
+
+    // Lock header row height so swapping "Đoạn chat" <-> "»" causes 0px vertical shift
+    if (boundHeading?.parentElement) {
+      boundHeading.parentElement.setAttribute('data-mui-left-header-bar', 'true');
+      const hdrH = Math.round(boundHeading.parentElement.getBoundingClientRect().height);
+      if (hdrH >= 28 && hdrH <= 72) {
+        nav.style.setProperty('--mui-ls-header-h', `${hdrH}px`);
+      }
+    }
+
+    // Lock search pill width, height, and SVG left offset for silky px-to-px morphing
+    if (boundSearchWrap) {
+      const sRect = boundSearchWrap.getBoundingClientRect();
+      const searchH = Math.round(sRect.height);
+      const searchW = Math.round(sRect.width);
+      if (searchH >= 28 && searchH <= 56) {
+        nav.style.setProperty('--mui-ls-search-h', `${searchH}px`);
+      }
+      if (searchW >= 140 && searchW <= 480) {
+        nav.style.setProperty('--mui-ls-search-w', `${searchW}px`);
+      }
+      const searchSvg = boundSearchWrap.querySelector('svg');
+      if (searchSvg && sRect.width > 0) {
+        const svgLeft = Math.round(searchSvg.getBoundingClientRect().left - sRect.left);
+        if (svgLeft >= 4 && svgLeft <= 32) {
+          nav.style.setProperty('--mui-ls-search-svg-left', `${svgLeft}px`);
+        }
+      }
+      if (boundSearchInput && sRect.width > 0) {
+        const inputLeft = Math.round(boundSearchInput.getBoundingClientRect().left - sRect.left);
+        if (inputLeft >= 24 && inputLeft <= 64) {
+          nav.style.setProperty('--mui-ls-search-input-left', `${inputLeft}px`);
+        }
+      }
+    }
+
+    // Lock exact height of every faded vertical block (filter tabs, banners) so collapsing
+    // NEVER shrinks the vertical space above [role="grid"] by even 1px!
+    for (const el of taggedFaded) {
+      const fh = el.getBoundingClientRect().height;
+      if (fh > 0 && fh <= 240) {
+        el.style.setProperty('--mui-ls-fade-h', `${fh}px`);
+      }
+    }
+
+    // Record exact expanded Y-offset of [role="grid"] relative to nav as a zero-shift safety net
+    const grid = nav.querySelector<HTMLElement>('[role="grid"]');
+    if (grid && navRect.height >= 200) {
+      const gridRect = grid.getBoundingClientRect();
+      if (gridRect.height > 0) {
+        cachedExpandedGridOffsetY = gridRect.top - navRect.top;
+        const basePt = Number.parseFloat(window.getComputedStyle(grid).paddingTop || '0');
+        cachedGridBasePaddingTop = Number.isFinite(basePt) ? basePt : 0;
+        nav.style.setProperty('--mui-ls-grid-base-pt', `${cachedGridBasePaddingTop}px`);
+        nav.style.removeProperty('--mui-ls-grid-y-offset');
+      }
+    }
+
+    // Measure exact expanded conversation row height & avatar horizontal centerline
+    const firstAvatar = nav.querySelector<HTMLElement>('[data-mui-avatar-box="true"]');
+    if (firstAvatar) {
+      const avRect = firstAvatar.getBoundingClientRect();
+      if (avRect.width >= 36 && avRect.width <= 72 && navRect.width >= 200) {
+        const relCenterX = Math.round(avRect.left - navRect.left + avRect.width / 2);
+        const clampedCenterX = Math.min(52, Math.max(36, relCenterX));
+        nav.style.setProperty('--mui-ls-center-x', `${clampedCenterX}px`);
+      }
+
+      const card = firstAvatar.closest<HTMLElement>('[data-mui-chat-card="true"]');
+      const cardH = card ? Math.round(card.getBoundingClientRect().height) : 0;
+      if (cardH >= 56 && cardH <= 96) {
+        nav.style.setProperty('--mui-ls-card-h', `${cardH}px`);
+      }
+
+      const row = firstAvatar.closest<HTMLElement>('[role="row"]');
+      if (row) {
+        const rowH = Math.round(row.getBoundingClientRect().height);
+        if (rowH >= 60 && rowH <= 96) {
+          nav.style.setProperty('--mui-ls-row-h', `${rowH}px`);
+          if (!cardH || cardH < 56) {
+            nav.style.setProperty('--mui-ls-card-h', `${rowH}px`);
+          }
+        }
+      }
+    }
+  };
+
+  const syncCollapsedGridYCompensation = (nav: HTMLElement): void => {
+    if (!options.isCollapsed() || animPhase !== 'idle' || cachedExpandedGridOffsetY === null) {
+      return;
+    }
+    const grid = nav.querySelector<HTMLElement>('[role="grid"]');
+    if (!grid) return;
+    const navRect = nav.getBoundingClientRect();
+    const gridRect = grid.getBoundingClientRect();
+    if (navRect.height < 200 || gridRect.height <= 0) return;
+
+    const currentOffsetY = gridRect.top - navRect.top;
+    // padding-top shifts grid's children (rows/avatars) WITHOUT changing gridRect.top itself,
+    // so (cachedExpandedGridOffsetY - currentOffsetY) is always exact and idempotent across syncs!
+    const missingY = Math.round((cachedExpandedGridOffsetY - currentOffsetY) * 100) / 100;
+    if (missingY > 0.5 && missingY <= 120) {
+      nav.style.setProperty('--mui-ls-grid-y-offset', `${missingY}px`);
+    } else if (missingY <= 0.5) {
+      nav.style.removeProperty('--mui-ls-grid-y-offset');
+    }
+  };
+
+  const clearLeftSurface = (): void => {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    resizeObserver?.disconnect();
+    resizeObserver = null;
+    if (trackedNav) {
+      trackedNav.removeAttribute('data-mui-left-surface');
+      trackedNav.style.removeProperty('--mui-banner-h');
+      trackedNav.style.removeProperty('--mui-ls-card-top-gap');
+      trackedNav.style.removeProperty('--mui-ls-card-bottom-gap');
+      trackedNav.style.removeProperty('--mui-ls-card-left-gap');
+      trackedNav.style.removeProperty('--mui-ls-card-radius');
+      trackedNav.style.removeProperty('--mui-ls-left');
+      trackedNav.style.removeProperty('--mui-ls-top');
+      trackedNav.style.removeProperty('--mui-ls-width');
+      trackedNav.style.removeProperty('--mui-ls-height');
+      trackedNav.style.removeProperty('--mui-ls-radius');
+      trackedNav.style.removeProperty('--mui-ls-header-h');
+      trackedNav.style.removeProperty('--mui-ls-search-h');
+      trackedNav.style.removeProperty('--mui-ls-search-w');
+      trackedNav.style.removeProperty('--mui-ls-search-svg-left');
+      trackedNav.style.removeProperty('--mui-ls-search-input-left');
+      trackedNav.style.removeProperty('--mui-ls-row-h');
+      trackedNav.style.removeProperty('--mui-ls-card-h');
+      trackedNav.style.removeProperty('--mui-ls-center-x');
+      trackedNav.style.removeProperty('--mui-ls-grid-base-pt');
+      trackedNav.style.removeProperty('--mui-ls-grid-y-offset');
+      trackedNav = null;
+    }
+  };
+
+  const onWindowResize = (): void => {
+    if (trackedNav && trackedNav.isConnected) {
+      syncLeftSurfaceMetrics(trackedNav);
+    }
+  };
+
+  const attachLeftSurface = (nav: HTMLElement): void => {
+    const changed = trackedNav !== nav;
+    if (changed) {
+      clearLeftSurface();
+      trackedNav = nav;
+      nav.setAttribute('data-mui-left-surface', 'true');
+      if (typeof ResizeObserver !== 'undefined') {
+        resizeObserver = new ResizeObserver(() => {
+          if (
+            animPhase === 'pre-collapse' ||
+            animPhase === 'collapsing' ||
+            animPhase === 'pre-expand' ||
+            animPhase === 'expanding'
+          ) {
+            return;
+          }
+          if (trackedNav === nav && nav.isConnected) {
+            syncLeftSurfaceMetrics(nav);
+          }
+        });
+        resizeObserver.observe(nav);
+      }
+    }
+    syncLeftSurfaceMetrics(nav);
+    if (changed && typeof requestAnimationFrame === 'function') {
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        if (trackedNav === nav && nav.isConnected) {
+          syncLeftSurfaceMetrics(nav);
+        }
+      });
+    }
+  };
+
+  const clearTrackedTags = (): void => {
+    clearLeftSurface();
+    for (const el of taggedCols) el.removeAttribute('data-mui-left-column');
+    for (const el of taggedHidden) el.removeAttribute('data-mui-left-hide-collapsed');
+    for (const el of taggedFaded) {
+      el.removeAttribute('data-mui-left-fade-collapsed');
+      el.style.removeProperty('--mui-ls-fade-h');
+    }
+    for (const el of taggedHeaderRows) el.removeAttribute('data-mui-left-header-row');
+    for (const el of taggedSearchRows) el.removeAttribute('data-mui-left-search-row');
+    for (const el of taggedChatFlex) el.removeAttribute('data-mui-chat-flex');
+    for (const el of taggedAvatarBoxes) el.removeAttribute('data-mui-avatar-box');
+    taggedCols.clear();
+    taggedHidden.clear();
+    taggedFaded.clear();
+    taggedHeaderRows.clear();
+    taggedSearchRows.clear();
+    taggedChatFlex.clear();
+    taggedAvatarBoxes.clear();
+  };
+
+  const sync = (): void => {
+    const nav = findLeftNavigation(doc);
+    const main = doc.querySelector<HTMLElement>('[role="main"]');
+    const grid = nav?.querySelector<HTMLElement>('[role="grid"]') ?? null;
+    const chatRows = nav ? findChatRowCards(doc) : [];
+    const layoutReady = Boolean(nav && main && (grid || chatRows.length > 0));
+
+    // Guard against Facebook cold-load / skeleton transitions where [role="navigation"] mounts
+    // BEFORE [role="main"] or [role="grid"]: NEVER tag page roots or hide containers until ready!
+    if (!layoutReady || !nav || !main) {
+      clearTrackedTags();
+      applyCollapsedAttr(false);
+      return;
+    }
+
+    attachLeftSurface(nav);
+    applyCollapsedAttr(true);
+
+    const nextCols = new Set<HTMLElement>();
+    const nextHidden = new Set<HTMLElement>();
+    const nextFaded = new Set<HTMLElement>();
+    const nextHeaderRows = new Set<HTMLElement>();
+    const nextSearchRows = new Set<HTMLElement>();
+    const nextChatFlex = new Set<HTMLElement>();
+    const nextAvatarBoxes = new Set<HTMLElement>();
+
+    // 1. Tag [role="navigation"] and left-column wrappers strictly below [role="main"]'s common parent
+    //    and strictly excluding #mount_0_0_*, banner containers, and full-page (>520px) wrappers!
+    let curr: HTMLElement | null = nav;
+    while (curr && curr !== doc.body && curr !== doc.documentElement) {
+      if (curr === main || curr.contains(main)) break;
+      if (curr.getAttribute('role') === 'banner' || curr.querySelector('[role="banner"]')) break;
+      if (curr.id && curr.id.startsWith('mount_0_0')) break;
+      const rectW = curr.getBoundingClientRect().width;
+      if (curr !== nav && rectW > 520) break;
+      nextCols.add(curr);
+      curr = curr.parentElement;
+    }
+
+    // 2. Bind "Đoạn chat" / "Chats" heading
+    const heading = findChatsHeading(nav);
+    if (heading) {
+      if (boundHeading !== heading) {
+        unbindHeading();
+        boundHeading = heading;
+        heading.setAttribute('data-mui-chats-heading', 'true');
+        heading.setAttribute('title', 'Thu gọn / Mở rộng danh sách đoạn chat');
+        heading.addEventListener('click', onHeadingClick);
+      }
+      // Tag heading ancestors up to nav (stopping before any container that also holds search/grid)
+      let hdr: HTMLElement | null = heading.parentElement;
+      while (hdr && hdr !== nav && (!grid || !hdr.contains(grid))) {
+        nextHeaderRows.add(hdr);
+        hdr = hdr.parentElement;
+      }
+    }
+
+    // 3. Bind Search pill container
+    const search = findSearchElements(nav);
+    if (search) {
+      if (boundSearchWrap !== search.wrap || boundSearchInput !== search.input) {
+        unbindSearch();
+        boundSearchWrap = search.wrap;
+        boundSearchInput = search.input;
+        search.wrap.setAttribute('data-mui-left-search-wrap', 'true');
+        search.input.setAttribute('data-mui-left-search-input', 'true');
+        search.wrap.addEventListener('click', onSearchWrapClick, true);
+      }
+      let sRow: HTMLElement | null = search.wrap.parentElement;
+      while (sRow && sRow !== nav && (!grid || !sRow.contains(grid)) && (!heading || !sRow.contains(heading))) {
+        nextSearchRows.add(sRow);
+        sRow = sRow.parentElement;
+      }
+    }
+
+    // 4. STRICT WHITELIST scoped strictly inside `nav` (NEVER above `nav`, so [role="main"] can NEVER be hidden!):
+    // Vertical siblings sharing the column with `grid` fade in-place (locking avatar Y positions),
+    // while horizontal siblings (header action buttons) hide completely.
+    const navKeepTargets = [heading, search?.wrap ?? null, grid].filter(
+      (el): el is HTMLElement => Boolean(el),
+    );
+    if (navKeepTargets.length > 0 && grid) {
+      hideEverythingOutsideSpine(
+        nav,
+        navKeepTargets,
+        nextHidden,
+        grid.parentElement ?? nav,
+        nextFaded,
+      );
+    }
+
+    // 5. STRICT WHITELIST inside each conversation row:
+    // Keep ONLY the avatar box (SVG or IMG + online dot); hide EVERY text/mute/seen/"..." sibling!
+    for (const ref of chatRows) {
+      if (!ref.anchor.getAttribute('title')) {
+        const tooltipName = extractTooltipName(ref.anchor);
+        if (tooltipName) ref.anchor.setAttribute('title', tooltipName);
+      }
+
+      const avatarBox = findAvatarBox(ref.anchor);
+      if (!avatarBox) continue;
+
+      nextAvatarBoxes.add(avatarBox);
+      const rowContainer = ref.anchor.closest<HTMLElement>('[role="row"]') ?? ref.card;
+      hideEverythingOutsideSpine(rowContainer, [avatarBox], nextHidden);
+
+      if (avatarBox.parentElement) {
+        nextChatFlex.add(avatarBox.parentElement);
+      }
+    }
+
+    // Apply all tags cleanly and strip stale tags
+    for (const el of nextCols) {
+      if (el.getAttribute('data-mui-left-column') !== 'true') {
+        el.setAttribute('data-mui-left-column', 'true');
+      }
+    }
+    for (const el of nextHidden) {
+      if (el.getAttribute('data-mui-left-hide-collapsed') !== 'true') {
+        el.setAttribute('data-mui-left-hide-collapsed', 'true');
+      }
+    }
+    for (const el of nextFaded) {
+      if (el.getAttribute('data-mui-left-fade-collapsed') !== 'true') {
+        el.setAttribute('data-mui-left-fade-collapsed', 'true');
+      }
+    }
+    for (const el of nextHeaderRows) {
+      if (el.getAttribute('data-mui-left-header-row') !== 'true') {
+        el.setAttribute('data-mui-left-header-row', 'true');
+      }
+    }
+    for (const el of nextSearchRows) {
+      if (el.getAttribute('data-mui-left-search-row') !== 'true') {
+        el.setAttribute('data-mui-left-search-row', 'true');
+      }
+    }
+    for (const el of nextChatFlex) {
+      if (el.getAttribute('data-mui-chat-flex') !== 'true') {
+        el.setAttribute('data-mui-chat-flex', 'true');
+      }
+    }
+    for (const el of nextAvatarBoxes) {
+      if (el.getAttribute('data-mui-avatar-box') !== 'true') {
+        el.setAttribute('data-mui-avatar-box', 'true');
+      }
+    }
+
+    for (const old of taggedCols) if (!nextCols.has(old)) old.removeAttribute('data-mui-left-column');
+    for (const old of taggedHidden) if (!nextHidden.has(old)) old.removeAttribute('data-mui-left-hide-collapsed');
+    for (const old of taggedFaded) if (!nextFaded.has(old)) old.removeAttribute('data-mui-left-fade-collapsed');
+    for (const old of taggedHeaderRows) if (!nextHeaderRows.has(old)) old.removeAttribute('data-mui-left-header-row');
+    for (const old of taggedSearchRows) if (!nextSearchRows.has(old)) old.removeAttribute('data-mui-left-search-row');
+    for (const old of taggedChatFlex) if (!nextChatFlex.has(old)) old.removeAttribute('data-mui-chat-flex');
+    for (const old of taggedAvatarBoxes) if (!nextAvatarBoxes.has(old)) old.removeAttribute('data-mui-avatar-box');
+
+    taggedCols.clear();
+    nextCols.forEach((e) => taggedCols.add(e));
+    taggedHidden.clear();
+    nextHidden.forEach((e) => taggedHidden.add(e));
+    taggedFaded.clear();
+    nextFaded.forEach((e) => taggedFaded.add(e));
+    taggedHeaderRows.clear();
+    nextHeaderRows.forEach((e) => taggedHeaderRows.add(e));
+    taggedSearchRows.clear();
+    nextSearchRows.forEach((e) => taggedSearchRows.add(e));
+    taggedChatFlex.clear();
+    nextChatFlex.forEach((e) => taggedChatFlex.add(e));
+    taggedAvatarBoxes.clear();
+    nextAvatarBoxes.forEach((e) => taggedAvatarBoxes.add(e));
+
+    // Capture exact live expanded geometry AFTER avatar boxes, heading, faded bars, and search wrap are tagged
+    syncExpandedComponentMetrics(nav);
+    syncCollapsedGridYCompensation(nav);
+  };
+
+  return {
+    start() {
+      if (!resizeBound) {
+        resizeBound = true;
+        window.addEventListener('resize', onWindowResize, { passive: true });
+      }
+      sync();
+    },
+
+    sync,
+
+    destroy() {
+      clearAnimTimers();
+      prevAppliedCollapsed = null;
+      animPhase = 'idle';
+      if (resizeBound) {
+        window.removeEventListener('resize', onWindowResize);
+        resizeBound = false;
+      }
+      unbindHeading();
+      unbindSearch();
+      clearTrackedTags();
+      doc.documentElement?.removeAttribute('data-mui-left-collapsed');
+      doc.documentElement?.removeAttribute('data-mui-left-anim');
+      doc.documentElement?.style.removeProperty('--mui-ls-expanded-width');
+    },
+  };
+}

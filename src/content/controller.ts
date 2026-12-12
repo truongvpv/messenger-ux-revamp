@@ -1,0 +1,286 @@
+import { createRouteGuard, type RouteGuard } from '../core/routeGuard';
+import { extractActiveConversationInfo, isDarkTheme } from '../messenger/domDetector';
+import { createChatRowEnhancer, type ChatRowEnhancer } from '../polish/chatRowEnhancer';
+import {
+  createContextMenuController,
+  type ContextMenuController,
+} from '../polish/contextMenuController';
+import {
+  createLeftSidebarController,
+  type LeftSidebarController,
+} from '../polish/leftSidebarController';
+import { injectPolishStyles, removePolishStyles } from '../polish/polishStyles';
+import { createSidebarController, type SidebarController } from '../polish/sidebarController';
+import {
+  DEFAULT_SETTINGS,
+  getLeftSidebarBg,
+  getRightSidebarBg,
+  getSettings,
+  saveLiveStatus,
+  saveSettings,
+  subscribeLeftSidebarBg,
+  subscribeRightSidebarBg,
+  subscribeSettings,
+  type PolishSettings,
+  type SidebarBackground,
+} from '../shared/settings';
+
+export interface PolishController {
+  start: () => Promise<void>;
+  stop: () => void;
+}
+
+const ROOT_ATTRS = [
+  'data-mui-plus',
+  'data-mui-skin',
+  'data-mui-theme',
+  'data-mui-hover',
+  'data-mui-intensity',
+  'data-mui-press',
+  'data-mui-sidebar-anim',
+  'data-mui-left-collapsed',
+  'data-mui-left-anim',
+  'data-mui-native-polish',
+  'data-mui-rs-bg',
+  'data-mui-ls-bg',
+] as const;
+
+export function createPolishController(doc: Document = document): PolishController {
+  let settings: PolishSettings = { ...DEFAULT_SETTINGS };
+  let rightSidebarBg: SidebarBackground | null = null;
+  let leftSidebarBg: SidebarBackground | null = null;
+  let routeGuard: RouteGuard | null = null;
+  let chatRowEnhancer: ChatRowEnhancer | null = null;
+  let contextMenuController: ContextMenuController | null = null;
+  let leftSidebarController: LeftSidebarController | null = null;
+  let sidebarController: SidebarController | null = null;
+  let observer: MutationObserver | null = null;
+  let syncTimer: ReturnType<typeof setTimeout> | null = null;
+  let unsubSettings: (() => void) | null = null;
+  let unsubRightBg: (() => void) | null = null;
+  let unsubLeftBg: (() => void) | null = null;
+  let mounted = false;
+  let lastStatusFingerprint = '';
+
+  const applyBackgroundStyles = (): void => {
+    const root = doc.documentElement;
+    if (!root) return;
+    if (mounted && settings.enabled && rightSidebarBg) {
+      root.setAttribute('data-mui-rs-bg', 'on');
+      root.style.setProperty('--mui-rs-bg-image', `url("${rightSidebarBg.dataUrl}")`);
+      root.style.setProperty('--mui-rs-bg-dim', String(rightSidebarBg.dimOpacity));
+    } else {
+      root.removeAttribute('data-mui-rs-bg');
+      root.style.removeProperty('--mui-rs-bg-image');
+      root.style.removeProperty('--mui-rs-bg-dim');
+    }
+
+    if (mounted && settings.enabled && leftSidebarBg) {
+      root.setAttribute('data-mui-ls-bg', 'on');
+      root.style.setProperty('--mui-ls-bg-image', `url("${leftSidebarBg.dataUrl}")`);
+      root.style.setProperty('--mui-ls-bg-dim', String(leftSidebarBg.dimOpacity));
+    } else {
+      root.removeAttribute('data-mui-ls-bg');
+      root.style.removeProperty('--mui-ls-bg-image');
+      root.style.removeProperty('--mui-ls-bg-dim');
+    }
+  };
+
+  const applyRootAttributes = (): void => {
+    const root = doc.documentElement;
+    if (!root) return;
+    root.setAttribute('data-mui-plus', 'on');
+    root.setAttribute('data-mui-skin', settings.skin);
+    root.setAttribute('data-mui-theme', isDarkTheme(doc) ? 'dark' : 'light');
+    root.setAttribute('data-mui-hover', settings.chatRowHover ? 'on' : 'off');
+    root.setAttribute('data-mui-intensity', settings.hoverIntensity);
+    root.setAttribute('data-mui-press', settings.chatRowPress ? 'on' : 'off');
+    root.setAttribute('data-mui-sidebar-anim', settings.sidebarAnimation ? 'on' : 'off');
+    root.setAttribute('data-mui-native-polish', settings.nativePolish ? 'on' : 'off');
+    applyBackgroundStyles();
+  };
+
+  const clearRootAttributes = (): void => {
+    const root = doc.documentElement;
+    if (!root) return;
+    for (const attr of ROOT_ATTRS) {
+      root.removeAttribute(attr);
+    }
+    root.style.removeProperty('--mui-rs-bg-image');
+    root.style.removeProperty('--mui-rs-bg-dim');
+    root.style.removeProperty('--mui-ls-bg-image');
+    root.style.removeProperty('--mui-ls-bg-dim');
+    root.style.removeProperty('--mui-ls-expanded-width');
+  };
+
+  const isContextInvalidated = (): boolean => {
+    try {
+      return typeof chrome !== 'undefined' && chrome.runtime !== undefined && !chrome.runtime.id;
+    } catch {
+      return true;
+    }
+  };
+
+  const runSync = (): void => {
+    if (!mounted) return;
+    if (isContextInvalidated()) {
+      observer?.disconnect();
+      observer = null;
+      return;
+    }
+    applyRootAttributes();
+    const chatRowsCount = chatRowEnhancer?.sync() ?? 0;
+    leftSidebarController?.sync();
+    const sidebarState = sidebarController?.sync() ?? {
+      infoButtonFound: false,
+      rightSidebarOpen: false,
+    };
+    const dark = isDarkTheme(doc);
+    const info = extractActiveConversationInfo(doc, window.location.pathname);
+
+    const payload = {
+      chatRowsCount,
+      infoButtonFound: sidebarState.infoButtonFound,
+      rightSidebarOpen: sidebarState.rightSidebarOpen,
+      isDark: dark,
+      activeConversationName: info.name,
+    };
+    const fp = JSON.stringify(payload);
+    if (fp !== lastStatusFingerprint) {
+      lastStatusFingerprint = fp;
+      void saveLiveStatus({ updatedAt: Date.now(), ...payload });
+    }
+  };
+
+  const scheduleSync = (): void => {
+    if (syncTimer !== null) return;
+    syncTimer = setTimeout(() => {
+      syncTimer = null;
+      runSync();
+    }, 80);
+  };
+
+  const unmountSession = (): void => {
+    if (syncTimer !== null) {
+      clearTimeout(syncTimer);
+      syncTimer = null;
+    }
+    observer?.disconnect();
+    observer = null;
+    chatRowEnhancer?.destroy();
+    chatRowEnhancer = null;
+    contextMenuController?.destroy();
+    contextMenuController = null;
+    leftSidebarController?.destroy();
+    leftSidebarController = null;
+    sidebarController?.destroy();
+    sidebarController = null;
+    clearRootAttributes();
+    removePolishStyles(doc);
+    mounted = false;
+  };
+
+  const mountSession = (): void => {
+    if (!settings.enabled) {
+      unmountSession();
+      return;
+    }
+    if (mounted) {
+      runSync();
+      return;
+    }
+
+    mounted = true;
+    injectPolishStyles(doc);
+    applyRootAttributes();
+
+    chatRowEnhancer = createChatRowEnhancer(doc);
+    chatRowEnhancer.start();
+
+    contextMenuController = createContextMenuController(doc, () => settings);
+    contextMenuController.start();
+
+    leftSidebarController = createLeftSidebarController(doc, {
+      isCollapsed: () => settings.leftSidebarCollapsed,
+      onToggleCollapse: (next) => {
+        settings = { ...settings, leftSidebarCollapsed: next };
+        void saveSettings({ leftSidebarCollapsed: next });
+      },
+    });
+    leftSidebarController.start();
+
+    sidebarController = createSidebarController(doc, () => settings);
+    sidebarController.start();
+
+    observer = new MutationObserver(() => {
+      scheduleSync();
+    });
+
+    if (doc.body) {
+      observer.observe(doc.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['aria-current', 'aria-pressed', 'aria-expanded', 'aria-label'],
+      });
+    }
+
+    runSync();
+  };
+
+  return {
+    async start() {
+      const [loadedSettings, loadedRightBg, loadedLeftBg] = await Promise.all([
+        getSettings(),
+        getRightSidebarBg(),
+        getLeftSidebarBg(),
+      ]);
+      settings = loadedSettings;
+      rightSidebarBg = loadedRightBg;
+      leftSidebarBg = loadedLeftBg;
+
+      unsubSettings = subscribeSettings((next) => {
+        settings = next;
+        if (!routeGuard?.isActive()) return;
+        if (!settings.enabled) {
+          unmountSession();
+        } else {
+          mountSession();
+        }
+      });
+
+      unsubRightBg = subscribeRightSidebarBg((bg) => {
+        rightSidebarBg = bg;
+        if (!routeGuard?.isActive()) return;
+        applyBackgroundStyles();
+      });
+
+      unsubLeftBg = subscribeLeftSidebarBg((bg) => {
+        leftSidebarBg = bg;
+        if (!routeGuard?.isActive()) return;
+        applyBackgroundStyles();
+      });
+
+      routeGuard = createRouteGuard({
+        onEnter: () => mountSession(),
+        onRouteChange: () => {
+          if (mounted) runSync();
+        },
+        onLeave: () => unmountSession(),
+      });
+      routeGuard.start();
+    },
+
+    stop() {
+      routeGuard?.stop();
+      routeGuard = null;
+      unsubSettings?.();
+      unsubSettings = null;
+      unsubRightBg?.();
+      unsubRightBg = null;
+      unsubLeftBg?.();
+      unsubLeftBg = null;
+      unmountSession();
+    },
+  };
+}

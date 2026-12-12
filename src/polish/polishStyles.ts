@@ -1,0 +1,1165 @@
+export const POLISH_STYLE_ID = 'mui-plus-polish-styles';
+
+export const POLISH_STYLES = `
+/* ==========================================================================
+   Messenger UX Revamp (Native+ Polish)
+   Scoped strictly to html[data-mui-plus="on"] on facebook.com/messages*
+   ========================================================================== */
+
+html[data-mui-plus="on"] {
+  --mui-hover-scale: 1.026;
+  --mui-active-hover-scale: 1.012;
+  --mui-press-scale: 0.974;
+  --mui-spring-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --mui-surface-ring: rgba(255, 255, 255, 0.1);
+  --mui-surface-glow: rgba(120, 165, 255, 0.14);
+  --mui-rs-row-hover: rgba(255, 255, 255, 0.08);
+  --mui-img-outline: rgba(255, 255, 255, 0.1);
+  --mui-scrollbar-thumb: rgba(255, 255, 255, 0.16);
+  --mui-scrollbar-thumb-hover: rgba(255, 255, 255, 0.28);
+}
+
+html[data-mui-plus="on"][data-mui-theme="light"] {
+  --mui-surface-ring: rgba(15, 23, 42, 0.08);
+  --mui-surface-glow: rgba(0, 132, 255, 0.09);
+  --mui-rs-row-hover: rgba(15, 23, 42, 0.06);
+  --mui-img-outline: rgba(0, 0, 0, 0.08);
+  --mui-scrollbar-thumb: rgba(15, 23, 42, 0.16);
+  --mui-scrollbar-thumb-hover: rgba(15, 23, 42, 0.28);
+}
+
+html[data-mui-plus="on"][data-mui-intensity="subtle"] {
+  --mui-hover-scale: 1.016;
+  --mui-active-hover-scale: 1.008;
+  --mui-press-scale: 0.984;
+}
+
+html[data-mui-plus="on"][data-mui-intensity="snappy"] {
+  --mui-hover-scale: 1.036;
+  --mui-active-hover-scale: 1.016;
+  --mui-press-scale: 0.962;
+}
+
+/* Native+ global typography & scrollbar polish */
+html[data-mui-plus="on"][data-mui-native-polish="on"] {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+html[data-mui-plus="on"][data-mui-native-polish="on"] [role="navigation"]::-webkit-scrollbar,
+html[data-mui-plus="on"][data-mui-native-polish="on"] [role="navigation"] ::-webkit-scrollbar,
+html[data-mui-plus="on"][data-mui-native-polish="on"] [role="main"]::-webkit-scrollbar,
+html[data-mui-plus="on"][data-mui-native-polish="on"] [role="main"] ::-webkit-scrollbar,
+html[data-mui-plus="on"][data-mui-native-polish="on"] [data-mui-right-sidebar="true"]::-webkit-scrollbar,
+html[data-mui-plus="on"][data-mui-native-polish="on"] [data-mui-right-sidebar="true"] ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+html[data-mui-plus="on"] [role="navigation"]::-webkit-scrollbar-track,
+html[data-mui-plus="on"] [role="navigation"] ::-webkit-scrollbar-track,
+html[data-mui-plus="on"] [role="main"]::-webkit-scrollbar-track,
+html[data-mui-plus="on"] [role="main"] ::-webkit-scrollbar-track,
+html[data-mui-plus="on"] [data-mui-right-sidebar="true"]::-webkit-scrollbar-track,
+html[data-mui-plus="on"] [data-mui-right-sidebar="true"] ::-webkit-scrollbar-track,
+html[data-mui-plus="on"] [role="navigation"]::-webkit-scrollbar-corner,
+html[data-mui-plus="on"] [role="navigation"] ::-webkit-scrollbar-corner,
+html[data-mui-plus="on"] [data-mui-right-sidebar="true"]::-webkit-scrollbar-corner,
+html[data-mui-plus="on"] [data-mui-right-sidebar="true"] ::-webkit-scrollbar-corner {
+  background: transparent !important;
+}
+
+html[data-mui-plus="on"] [role="navigation"],
+html[data-mui-plus="on"] [role="navigation"] *,
+html[data-mui-plus="on"] [data-mui-right-sidebar="true"],
+html[data-mui-plus="on"] [data-mui-right-sidebar="true"] * {
+  scrollbar-color: var(--mui-scrollbar-thumb) transparent;
+}
+
+html[data-mui-plus="on"][data-mui-native-polish="on"] [role="navigation"]::-webkit-scrollbar-thumb,
+html[data-mui-plus="on"][data-mui-native-polish="on"] [role="navigation"] ::-webkit-scrollbar-thumb,
+html[data-mui-plus="on"][data-mui-native-polish="on"] [role="main"]::-webkit-scrollbar-thumb,
+html[data-mui-plus="on"][data-mui-native-polish="on"] [role="main"] ::-webkit-scrollbar-thumb,
+html[data-mui-plus="on"][data-mui-native-polish="on"] [data-mui-right-sidebar="true"]::-webkit-scrollbar-thumb,
+html[data-mui-plus="on"][data-mui-native-polish="on"] [data-mui-right-sidebar="true"] ::-webkit-scrollbar-thumb {
+  background: var(--mui-scrollbar-thumb);
+  border-radius: 999px;
+}
+
+/* ==========================================================================
+   OLED Pure Black Theme Mode (html[data-mui-skin="oled"])
+   Converts the entire Messenger workspace into true #000000 OLED black
+   while remaining 100% compatible with custom sidebar wallpapers & chat themes
+   ========================================================================== */
+html[data-mui-plus="on"][data-mui-skin="oled"],
+html[data-mui-plus="on"][data-mui-skin="oled"] .__fb-dark-mode {
+  color-scheme: dark;
+  --web-wash: #000000 !important;
+  --wash: #000000 !important;
+  --surface-background: #000000 !important;
+  --card-background: #000000 !important;
+  --card-background-flat: #000000 !important;
+  --messenger-card-background: #000000 !important;
+  --messenger-surface-background: #000000 !important;
+  --bg-primary: #000000 !important;
+  --bg-secondary: #000000 !important;
+  --nav-bar-background: #000000 !important;
+  --nav-bar-background-gradient: linear-gradient(#000000, #000000) !important;
+  --messenger-reply-background: #101013 !important;
+  --comment-background: #141417 !important;
+  --secondary-button-background: #16161a !important;
+  --secondary-button-background-floating: #16161a !important;
+  --hosted-view-selected-state: rgba(255, 255, 255, 0.08) !important;
+  --popover-background: #0d0d10 !important;
+  --card-background-floating: #0d0d10 !important;
+  --hover-overlay: rgba(255, 255, 255, 0.07) !important;
+  --press-overlay: rgba(255, 255, 255, 0.12) !important;
+  --divider: rgba(255, 255, 255, 0.08) !important;
+  --media-inner-border: rgba(255, 255, 255, 0.08) !important;
+  --primary-text: #f5f5f7 !important;
+  --secondary-text: #9ca3af !important;
+  --primary-icon: #f5f5f7 !important;
+  --mui-surface-ring: rgba(255, 255, 255, 0.09);
+  --mui-rs-row-hover: rgba(255, 255, 255, 0.07);
+}
+
+html[data-mui-plus="on"][data-mui-skin="oled"],
+html[data-mui-plus="on"][data-mui-skin="oled"] body,
+html[data-mui-plus="on"][data-mui-skin="oled"] [id^="mount_0_0"],
+html[data-mui-plus="on"][data-mui-skin="oled"] [role="banner"],
+html[data-mui-plus="on"][data-mui-skin="oled"] [role="main"] {
+  background-color: #000000 !important;
+}
+
+html[data-mui-plus="on"][data-mui-skin="oled"] [role="banner"] {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* Left sidebar true OLED black when no custom left wallpaper is set */
+html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [role="navigation"],
+html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [data-mui-left-column="true"],
+html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [data-mui-left-surface="true"] {
+  background-color: #000000 !important;
+}
+
+html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [data-mui-left-column="true"] > div,
+html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [role="navigation"] > div,
+html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [role="navigation"] > div > div,
+html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [role="navigation"] > div > div > div,
+html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [role="navigation"] > div > div > div > div,
+html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [role="navigation"] > div > div > div > div > div,
+html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [role="navigation"] > div > div > div > div > div > div,
+html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [role="navigation"] [role="grid"],
+html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [role="navigation"] [role="grid"] > div {
+  background-color: transparent !important;
+}
+
+html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [data-mui-left-search-wrap="true"] {
+  background-color: #141417 !important;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* Right sidebar true OLED black when no custom right wallpaper is set */
+html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] {
+  background-color: #000000 !important;
+}
+
+html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] > div,
+html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] > div > div,
+html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] > div > div > div,
+html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] > div > div > div > div,
+html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] > div > div > div > div > div,
+html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] [role="complementary"],
+html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] [role="region"] {
+  background-color: transparent !important;
+}
+
+html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [data-mui-left-surface="true"],
+html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+html[data-mui-plus="on"][data-mui-native-polish="on"] [role="navigation"] ::-webkit-scrollbar-thumb:hover,
+html[data-mui-plus="on"][data-mui-native-polish="on"] [role="main"] ::-webkit-scrollbar-thumb:hover,
+html[data-mui-plus="on"][data-mui-native-polish="on"] [data-mui-right-sidebar="true"] ::-webkit-scrollbar-thumb:hover {
+  background: var(--mui-scrollbar-thumb-hover);
+}
+
+/* Prevent scaled chat rows from clipping horizontally */
+html[data-mui-plus="on"][data-mui-hover="on"] [role="navigation"] [role="row"] {
+  overflow: visible !important;
+  padding-inline: 6px;
+}
+
+/* Conversation row card: clean hover zoom + tactile press (zero outer border mismatch!) */
+html[data-mui-plus="on"] [data-mui-chat-card="true"] {
+  position: relative;
+  transform: scale(1) translateZ(0);
+  transform-origin: center center;
+  will-change: transform;
+  transition-property: transform;
+  transition-duration: 210ms;
+  transition-timing-function: var(--mui-spring-ease);
+}
+
+/* Ensure the "..." three-dot menu button inside chat rows is ALWAYS clickable above the card */
+html[data-mui-plus="on"] [role="navigation"] [role="row"] button,
+html[data-mui-plus="on"] [role="navigation"] [role="row"] [role="button"] {
+  z-index: 20 !important;
+  pointer-events: auto !important;
+}
+
+/* Hovering another conversation row -> smooth scale-up without mismatched border */
+html[data-mui-plus="on"][data-mui-hover="on"] [data-mui-chat-card="true"][data-mui-chat-active="false"]:hover {
+  transform: scale(var(--mui-hover-scale)) translateZ(0);
+  z-index: 6;
+}
+
+/* Hovering the currently selected conversation row -> gentler lift */
+html[data-mui-plus="on"][data-mui-hover="on"] [data-mui-chat-card="true"][data-mui-chat-active="true"]:hover {
+  transform: scale(var(--mui-active-hover-scale)) translateZ(0);
+  z-index: 5;
+}
+
+/* Avatar pop inside hovered conversation card */
+html[data-mui-plus="on"][data-mui-hover="on"] [data-mui-chat-card="true"] img {
+  transition-property: transform;
+  transition-duration: 210ms;
+  transition-timing-function: var(--mui-spring-ease);
+}
+
+html[data-mui-plus="on"][data-mui-native-polish="on"] [data-mui-chat-card="true"] img {
+  outline: 1px solid var(--mui-img-outline);
+  outline-offset: -1px;
+}
+
+html[data-mui-plus="on"][data-mui-hover="on"] [data-mui-chat-card="true"]:hover img {
+  transform: scale(1.06);
+}
+
+/* Tactile press effect (:active + pointerdown attribute) */
+html[data-mui-plus="on"][data-mui-press="on"] [data-mui-chat-card="true"]:active,
+html[data-mui-plus="on"][data-mui-press="on"] [data-mui-chat-card="true"][data-mui-pressing="true"] {
+  transform: scale(var(--mui-press-scale)) translateZ(0) !important;
+  transition-duration: 85ms;
+  transition-timing-function: ease-out;
+}
+
+/* "i" info button tactile polish */
+html[data-mui-plus="on"][data-mui-native-polish="on"] [data-mui-info-btn="true"] {
+  transition-property: transform, box-shadow;
+  transition-duration: 160ms;
+  transition-timing-function: var(--mui-spring-ease);
+}
+
+html[data-mui-plus="on"][data-mui-native-polish="on"] [data-mui-info-btn="true"]:hover {
+  transform: scale(1.08);
+  box-shadow: 0 0 0 4px var(--mui-surface-glow);
+}
+
+html[data-mui-plus="on"][data-mui-native-polish="on"] [data-mui-info-btn="true"]:active {
+  transform: scale(0.92);
+  transition-duration: 75ms;
+}
+
+/* Real Right Sidebar Enter & Exit Transitions when clicking "i"
+   Animates explicit width + flex-basis + max-width + margin-left with flex-shrink: 0 so flexbox
+   never squishes it narrow mid-animation, keeps a clean gap from the chat pane, and prevents reflow! */
+html[data-mui-plus="on"] [data-mui-right-sidebar="true"] {
+  margin-left: 12px !important;
+}
+
+html[data-mui-plus="on"][data-mui-sidebar-anim="on"] [data-mui-right-sidebar="true"][data-mui-sidebar-state="pre-enter"] {
+  width: 0 !important;
+  min-width: 0 !important;
+  max-width: 0 !important;
+  flex-basis: 0 !important;
+  flex-shrink: 0 !important;
+  margin-left: 0 !important;
+  opacity: 0 !important;
+  transform: translateX(48px) !important;
+  overflow: hidden !important;
+  transition: none !important;
+}
+
+html[data-mui-plus="on"][data-mui-sidebar-anim="on"] [data-mui-right-sidebar="true"][data-mui-sidebar-state="entering"] {
+  width: var(--mui-rs-width, 360px) !important;
+  min-width: 0 !important;
+  max-width: var(--mui-rs-width, 360px) !important;
+  flex-basis: var(--mui-rs-width, 360px) !important;
+  flex-shrink: 0 !important;
+  margin-left: 12px !important;
+  opacity: 1 !important;
+  transform: translateX(0) !important;
+  overflow: hidden !important;
+  will-change: width, transform, opacity;
+  transition-property: width, max-width, flex-basis, margin-left, opacity, transform !important;
+  transition-duration: 500ms !important;
+  transition-timing-function: var(--mui-spring-ease) !important;
+}
+
+html[data-mui-plus="on"][data-mui-sidebar-anim="on"] [data-mui-right-sidebar="true"][data-mui-sidebar-state="pre-close"] {
+  width: var(--mui-rs-width, 360px) !important;
+  min-width: 0 !important;
+  max-width: var(--mui-rs-width, 360px) !important;
+  flex-basis: var(--mui-rs-width, 360px) !important;
+  flex-shrink: 0 !important;
+  margin-left: 12px !important;
+  opacity: 1 !important;
+  transform: translateX(0) !important;
+  overflow: hidden !important;
+  transition: none !important;
+}
+
+html[data-mui-plus="on"][data-mui-sidebar-anim="on"] [data-mui-right-sidebar="true"][data-mui-sidebar-state="closing"] {
+  width: 0 !important;
+  min-width: 0 !important;
+  max-width: 0 !important;
+  flex-basis: 0 !important;
+  flex-shrink: 0 !important;
+  margin-left: 0 !important;
+  opacity: 0 !important;
+  transform: translateX(48px) !important;
+  overflow: hidden !important;
+  pointer-events: none !important;
+  will-change: width, transform, opacity;
+  transition-property: width, max-width, flex-basis, margin-left, opacity, transform !important;
+  transition-duration: 420ms !important;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
+/* Keep inner sidebar content at full natural width during slide so text/buttons never squish */
+html[data-mui-plus="on"][data-mui-sidebar-anim="on"] [data-mui-right-sidebar="true"][data-mui-sidebar-state="pre-enter"] > *,
+html[data-mui-plus="on"][data-mui-sidebar-anim="on"] [data-mui-right-sidebar="true"][data-mui-sidebar-state="entering"] > *,
+html[data-mui-plus="on"][data-mui-sidebar-anim="on"] [data-mui-right-sidebar="true"][data-mui-sidebar-state="pre-close"] > *,
+html[data-mui-plus="on"][data-mui-sidebar-anim="on"] [data-mui-right-sidebar="true"][data-mui-sidebar-state="closing"] > * {
+  min-width: var(--mui-rs-width, 360px) !important;
+  box-sizing: border-box !important;
+}
+
+/* Right Sidebar interactive tab hover highlight & tactile press (cohesive Native+ motion) */
+html[data-mui-plus="on"] [data-mui-right-sidebar="true"] [data-mui-rs-item="row"] {
+  position: relative;
+  border-radius: 10px;
+  transform: scale(1) translateZ(0);
+  transform-origin: center center;
+  will-change: transform;
+  transition-property: transform, background-color;
+  transition-duration: 200ms;
+  transition-timing-function: var(--mui-spring-ease);
+}
+
+html[data-mui-plus="on"][data-mui-hover="on"] [data-mui-right-sidebar="true"] [data-mui-rs-item="row"]:hover {
+  transform: scale(var(--mui-hover-scale)) translateZ(0);
+  background-color: var(--mui-rs-row-hover);
+  z-index: 4;
+}
+
+html[data-mui-plus="on"][data-mui-hover="on"] [data-mui-right-sidebar="true"] [data-mui-rs-item="row"] svg,
+html[data-mui-plus="on"][data-mui-hover="on"] [data-mui-right-sidebar="true"] [data-mui-rs-item="row"] img {
+  transition-property: transform;
+  transition-duration: 200ms;
+  transition-timing-function: var(--mui-spring-ease);
+}
+
+html[data-mui-plus="on"][data-mui-hover="on"] [data-mui-right-sidebar="true"] [data-mui-rs-item="row"]:hover svg,
+html[data-mui-plus="on"][data-mui-hover="on"] [data-mui-right-sidebar="true"] [data-mui-rs-item="row"]:hover img {
+  transform: scale(1.08);
+}
+
+html[data-mui-plus="on"][data-mui-press="on"] [data-mui-right-sidebar="true"] [data-mui-rs-item="row"]:active {
+  transform: scale(var(--mui-press-scale)) translateZ(0) !important;
+  transition-duration: 85ms;
+  transition-timing-function: ease-out;
+}
+
+html[data-mui-plus="on"] [data-mui-right-sidebar="true"] [data-mui-rs-item="circle"] {
+  position: relative;
+  z-index: 20;
+  transform: scale(1) translateZ(0);
+  transition-property: transform, box-shadow;
+  transition-duration: 180ms;
+  transition-timing-function: var(--mui-spring-ease);
+}
+
+html[data-mui-plus="on"][data-mui-hover="on"] [data-mui-right-sidebar="true"] [data-mui-rs-item="circle"]:hover {
+  transform: scale(1.08) translateZ(0);
+}
+
+html[data-mui-plus="on"][data-mui-press="on"] [data-mui-right-sidebar="true"] [data-mui-rs-item="circle"]:active {
+  transform: scale(0.92) translateZ(0) !important;
+  transition-duration: 80ms;
+}
+
+/* ==========================================================================
+   Right Sidebar Custom Fixed Background Image
+   Uses position: fixed on ::before when open so scrolling NEVER moves the image,
+   and switches to position: absolute during enter/close slide animations!
+   ========================================================================== */
+html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"] {
+  position: relative !important;
+  isolation: isolate !important;
+  background-color: transparent !important;
+  --surface-background: transparent !important;
+  --card-background: transparent !important;
+  --card-background-flat: transparent !important;
+  --messenger-card-background: transparent !important;
+  --web-wash: transparent !important;
+  --secondary-button-background: rgba(255, 255, 255, 0.16) !important;
+}
+
+html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"]::before {
+  content: '';
+  position: fixed !important;
+  top: var(--mui-rs-top, 56px);
+  right: var(--mui-rs-right, 0px);
+  bottom: var(--mui-rs-bottom, 0px);
+  width: var(--mui-rs-width, 360px);
+  border-radius: var(--mui-rs-radius, 12px);
+  background-image:
+    linear-gradient(
+      rgba(0, 0, 0, var(--mui-rs-bg-dim, 0.4)),
+      rgba(0, 0, 0, var(--mui-rs-bg-dim, 0.4))
+    ),
+    var(--mui-rs-bg-image);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* During slide-in/slide-out animations, glide the wallpaper seamlessly with the sidebar */
+html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"][data-mui-sidebar-state="pre-enter"]::before,
+html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"][data-mui-sidebar-state="entering"]::before,
+html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"][data-mui-sidebar-state="pre-close"]::before,
+html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"][data-mui-sidebar-state="closing"]::before {
+  position: absolute !important;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--mui-rs-width, 360px);
+  height: 100%;
+}
+
+/* Keep all interactive sidebar content layered cleanly above the fixed ::before background */
+html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"] > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Make Facebook's structural wrapper divs transparent so the fixed wallpaper fills 100% edge-to-edge
+   (including under scrollbars!) without touching colored badges, online dots, theme swatches, or avatars */
+html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"] > div,
+html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"] > div > div,
+html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"] > div > div > div,
+html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"] > div > div > div > div,
+html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"] > div > div > div > div > div,
+html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"] > div > div > div > div > div > div,
+html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"] [role="complementary"],
+html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"] [role="region"] {
+  background-color: transparent !important;
+}
+
+/* Enhance text & hover pill legibility over custom photo backgrounds */
+html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"] {
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+
+html[data-mui-plus="on"][data-mui-rs-bg="on"][data-mui-theme="light"] [data-mui-right-sidebar="true"] {
+  color: #f9fafb;
+  --primary-text: #f9fafb;
+  --secondary-text: rgba(243, 244, 246, 0.82);
+  --primary-icon: #f9fafb;
+}
+
+html[data-mui-plus="on"][data-mui-rs-bg="on"][data-mui-hover="on"] [data-mui-right-sidebar="true"] [data-mui-rs-item="row"]:hover {
+  background-color: rgba(255, 255, 255, 0.14) !important;
+  backdrop-filter: blur(8px);
+}
+
+html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"] [data-mui-rs-item="circle"] {
+  backdrop-filter: blur(8px);
+}
+
+/* ==========================================================================
+   Left Sidebar Custom Fixed Background Image
+   Uses position: fixed on single [data-mui-left-surface="true"]::before so scrolling
+   NEVER moves the wallpaper, and smoothly tracks collapse/expand rail width!
+   ========================================================================== */
+html[data-mui-plus="on"][data-mui-ls-bg="on"] [data-mui-left-surface="true"] {
+  position: relative !important;
+  isolation: isolate !important;
+  background-color: transparent !important;
+  --surface-background: transparent !important;
+  --card-background: transparent !important;
+  --card-background-flat: transparent !important;
+  --messenger-card-background: transparent !important;
+  --web-wash: transparent !important;
+  --comment-background: rgba(255, 255, 255, 0.12) !important;
+  --secondary-button-background: rgba(255, 255, 255, 0.14) !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+
+/* Fixed Left Wallpaper: constant expanded width + GPU clip-path shutter so
+   expanding/collapsing NEVER re-centers, rescales, or flashes the background image! */
+html[data-mui-plus="on"][data-mui-ls-bg="on"] [data-mui-left-surface="true"]::before {
+  content: '';
+  position: fixed !important;
+  top: var(--mui-ls-top, 56px);
+  left: var(--mui-ls-left, 12px);
+  width: var(--mui-ls-expanded-width, 360px);
+  height: var(--mui-ls-height, calc(100vh - 56px));
+  clip-path: inset(0 0px 0 0 round var(--mui-ls-radius, 12px));
+  background-image:
+    linear-gradient(
+      rgba(0, 0, 0, var(--mui-ls-bg-dim, 0.45)),
+      rgba(0, 0, 0, var(--mui-ls-bg-dim, 0.45))
+    ),
+    var(--mui-ls-bg-image);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  pointer-events: none;
+  z-index: 0;
+  transition-property: clip-path;
+  transition-duration: 460ms;
+  transition-timing-function: var(--mui-spring-ease);
+}
+
+html[data-mui-plus="on"][data-mui-ls-bg="on"][data-mui-left-collapsed="true"] [data-mui-left-surface="true"]::before {
+  clip-path: inset(0 calc(var(--mui-ls-expanded-width, 360px) - 92px) 0 0 round var(--mui-ls-radius, 12px));
+}
+
+html[data-mui-plus="on"][data-mui-ls-bg="on"][data-mui-left-anim="pre-expand"] [data-mui-left-surface="true"]::before {
+  clip-path: inset(0 calc(var(--mui-ls-expanded-width, 360px) - 92px) 0 0 round var(--mui-ls-radius, 12px)) !important;
+  transition: none !important;
+}
+
+html[data-mui-plus="on"][data-mui-ls-bg="on"][data-mui-left-anim="expanding"] [data-mui-left-surface="true"]::before {
+  clip-path: inset(0 0px 0 0 round var(--mui-ls-radius, 12px)) !important;
+  transition-property: clip-path !important;
+  transition-duration: 460ms !important;
+  transition-timing-function: var(--mui-spring-ease) !important;
+}
+
+html[data-mui-plus="on"][data-mui-ls-bg="on"][data-mui-left-anim="pre-collapse"] [data-mui-left-surface="true"]::before {
+  clip-path: inset(0 0px 0 0 round var(--mui-ls-radius, 12px)) !important;
+  transition: none !important;
+}
+
+html[data-mui-plus="on"][data-mui-ls-bg="on"][data-mui-left-anim="collapsing"] [data-mui-left-surface="true"]::before {
+  clip-path: inset(0 calc(var(--mui-ls-expanded-width, 360px) - 92px) 0 0 round var(--mui-ls-radius, 12px)) !important;
+  transition-property: clip-path !important;
+  transition-duration: 460ms !important;
+  transition-timing-function: var(--mui-spring-ease) !important;
+}
+
+html[data-mui-plus="on"][data-mui-ls-bg="on"] [data-mui-left-surface="true"] > * {
+  position: relative;
+  z-index: 1;
+}
+
+html[data-mui-plus="on"][data-mui-ls-bg="on"] [data-mui-left-surface="true"] > div,
+html[data-mui-plus="on"][data-mui-ls-bg="on"] [data-mui-left-surface="true"] > div > div,
+html[data-mui-plus="on"][data-mui-ls-bg="on"] [data-mui-left-surface="true"] > div > div > div,
+html[data-mui-plus="on"][data-mui-ls-bg="on"] [data-mui-left-surface="true"] > div > div > div > div,
+html[data-mui-plus="on"][data-mui-ls-bg="on"] [data-mui-left-surface="true"] [role="grid"] {
+  background-color: transparent !important;
+}
+
+html[data-mui-plus="on"][data-mui-ls-bg="on"][data-mui-theme="light"] [data-mui-left-surface="true"] {
+  color: #f9fafb;
+  --primary-text: #f9fafb;
+  --secondary-text: rgba(243, 244, 246, 0.82);
+  --primary-icon: #f9fafb;
+}
+
+html[data-mui-plus="on"][data-mui-ls-bg="on"] [data-mui-left-search-wrap="true"] {
+  backdrop-filter: blur(8px);
+}
+
+html[data-mui-plus="on"][data-mui-ls-bg="on"] [data-mui-chat-card="true"][data-mui-chat-active="true"] a {
+  backdrop-filter: blur(8px);
+}
+
+/* Reduced motion respect */
+@media (prefers-reduced-motion: reduce) {
+  html[data-mui-plus="on"] [data-mui-chat-card="true"],
+  html[data-mui-plus="on"] [data-mui-chat-card="true"] img,
+  html[data-mui-plus="on"] [data-mui-info-btn="true"],
+  html[data-mui-plus="on"] [data-mui-left-column="true"],
+  html[data-mui-plus="on"] [data-mui-right-sidebar="true"] [data-mui-rs-item] {
+    transition-duration: 0.01ms !important;
+  }
+  html[data-mui-plus="on"] [data-mui-chat-card="true"]:hover,
+  html[data-mui-plus="on"] [data-mui-chat-card="true"]:active,
+  html[data-mui-plus="on"] [data-mui-chat-card="true"][data-mui-pressing="true"],
+  html[data-mui-plus="on"] [data-mui-right-sidebar="true"] [data-mui-rs-item]:hover,
+  html[data-mui-plus="on"] [data-mui-right-sidebar="true"] [data-mui-rs-item]:active {
+    transform: none !important;
+  }
+  html[data-mui-plus="on"] [data-mui-right-sidebar="true"] {
+    animation: none !important;
+  }
+}
+
+/* ==========================================================================
+   Symmetrical Floating Left Sidebar Card + Collapsible Rail
+   Reshapes left sidebar into a floating rounded card matching the center & right cards,
+   with silky 500ms collapse/expand and 1:1 square active highlight
+   ========================================================================== */
+
+html[data-mui-plus="on"] [data-mui-left-column="true"] {
+  transition-property: width, min-width, max-width, flex-basis;
+  transition-duration: 460ms;
+  transition-timing-function: var(--mui-spring-ease);
+}
+
+/* Explicit px-to-px start/end pinning so left sidebar NEVER snaps from auto! */
+html[data-mui-plus="on"][data-mui-left-anim="pre-expand"] [data-mui-left-column="true"]:not([data-mui-left-surface="true"]) {
+  width: calc(92px + var(--mui-ls-card-left-gap, 12px)) !important;
+  min-width: calc(92px + var(--mui-ls-card-left-gap, 12px)) !important;
+  max-width: calc(92px + var(--mui-ls-card-left-gap, 12px)) !important;
+  flex-basis: calc(92px + var(--mui-ls-card-left-gap, 12px)) !important;
+  transition: none !important;
+}
+
+html[data-mui-plus="on"][data-mui-left-anim="pre-expand"] [data-mui-left-surface="true"] {
+  width: 92px !important;
+  min-width: 92px !important;
+  max-width: 92px !important;
+  flex-basis: 92px !important;
+  transition: none !important;
+}
+
+html[data-mui-plus="on"][data-mui-left-anim="pre-collapse"] [data-mui-left-column="true"]:not([data-mui-left-surface="true"]) {
+  width: calc(var(--mui-ls-expanded-width, 360px) + var(--mui-ls-card-left-gap, 12px)) !important;
+  min-width: calc(var(--mui-ls-expanded-width, 360px) + var(--mui-ls-card-left-gap, 12px)) !important;
+  max-width: calc(var(--mui-ls-expanded-width, 360px) + var(--mui-ls-card-left-gap, 12px)) !important;
+  flex-basis: calc(var(--mui-ls-expanded-width, 360px) + var(--mui-ls-card-left-gap, 12px)) !important;
+  transition: none !important;
+}
+
+html[data-mui-plus="on"][data-mui-left-anim="pre-collapse"] [data-mui-left-surface="true"] {
+  width: var(--mui-ls-expanded-width, 360px) !important;
+  min-width: var(--mui-ls-expanded-width, 360px) !important;
+  max-width: var(--mui-ls-expanded-width, 360px) !important;
+  flex-basis: var(--mui-ls-expanded-width, 360px) !important;
+  transition: none !important;
+}
+
+html[data-mui-plus="on"][data-mui-left-anim="expanding"] [data-mui-left-column="true"]:not([data-mui-left-surface="true"]) {
+  width: calc(var(--mui-ls-expanded-width, 360px) + var(--mui-ls-card-left-gap, 12px)) !important;
+  min-width: calc(var(--mui-ls-expanded-width, 360px) + var(--mui-ls-card-left-gap, 12px)) !important;
+  max-width: calc(var(--mui-ls-expanded-width, 360px) + var(--mui-ls-card-left-gap, 12px)) !important;
+  flex-basis: calc(var(--mui-ls-expanded-width, 360px) + var(--mui-ls-card-left-gap, 12px)) !important;
+  will-change: width;
+}
+
+html[data-mui-plus="on"][data-mui-left-anim="expanding"] [data-mui-left-surface="true"] {
+  width: var(--mui-ls-expanded-width, 360px) !important;
+  min-width: var(--mui-ls-expanded-width, 360px) !important;
+  max-width: var(--mui-ls-expanded-width, 360px) !important;
+  flex-basis: var(--mui-ls-expanded-width, 360px) !important;
+  will-change: width;
+}
+
+html[data-mui-plus="on"][data-mui-left-anim="collapsing"] [data-mui-left-column="true"] {
+  will-change: width;
+}
+
+/* Lock inner content box at full expanded width during expand & collapse!
+   The outer [data-mui-left-surface] (overflow: hidden) acts as a sliding clip mask:
+   text stays visible as the sidebar opens with ZERO wrapping, ZERO reflow, and ZERO post-expand jump! */
+html[data-mui-plus="on"][data-mui-left-anim="pre-expand"] [data-mui-left-surface="true"] > *,
+html[data-mui-plus="on"][data-mui-left-anim="expanding"] [data-mui-left-surface="true"] > *,
+html[data-mui-plus="on"][data-mui-left-anim="pre-collapse"] [data-mui-left-surface="true"] > *,
+html[data-mui-plus="on"][data-mui-left-anim="collapsing"] [data-mui-left-surface="true"] > * {
+  width: var(--mui-ls-expanded-width, 360px) !important;
+  min-width: var(--mui-ls-expanded-width, 360px) !important;
+  max-width: var(--mui-ls-expanded-width, 360px) !important;
+  box-sizing: border-box !important;
+}
+
+/* Smooth opacity fade on clipped text during expand (0 -> 1) and collapse (1 -> 0) */
+html[data-mui-plus="on"][data-mui-left-anim="pre-expand"] [data-mui-left-hide-collapsed="true"],
+html[data-mui-plus="on"][data-mui-left-anim="pre-expand"] [data-mui-left-fade-collapsed="true"] {
+  opacity: 0 !important;
+  transition: none !important;
+}
+
+html[data-mui-plus="on"][data-mui-left-anim="expanding"] [data-mui-left-hide-collapsed="true"],
+html[data-mui-plus="on"][data-mui-left-anim="expanding"] [data-mui-left-fade-collapsed="true"] {
+  opacity: 1 !important;
+  transition-property: opacity !important;
+  transition-duration: 320ms !important;
+  transition-timing-function: ease-out !important;
+}
+
+html[data-mui-plus="on"][data-mui-left-anim="collapsing"] [data-mui-left-hide-collapsed="true"],
+html[data-mui-plus="on"][data-mui-left-anim="collapsing"] [data-mui-left-fade-collapsed="true"] {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition-property: opacity !important;
+  transition-duration: 200ms !important;
+  transition-timing-function: ease-out !important;
+}
+
+html[data-mui-plus="on"] [data-mui-left-column="true"]:not([data-mui-left-surface="true"]) {
+  background-color: transparent !important;
+  border-right: none !important;
+  overflow: visible !important;
+}
+
+html[data-mui-plus="on"] [data-mui-left-surface="true"] {
+  margin-top: var(--mui-ls-card-top-gap, 16px) !important;
+  margin-bottom: var(--mui-ls-card-bottom-gap, 16px) !important;
+  margin-left: var(--mui-ls-card-left-gap, 12px) !important;
+  height: calc(100% - var(--mui-ls-card-top-gap, 16px) - var(--mui-ls-card-bottom-gap, 16px)) !important;
+  max-height: calc(100vh - var(--mui-banner-h, 56px) - var(--mui-ls-card-top-gap, 16px) - var(--mui-ls-card-bottom-gap, 16px)) !important;
+  border-radius: var(--mui-ls-card-radius, 12px) !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+  border-right: none !important;
+}
+
+html[data-mui-plus="on"] [data-mui-left-fade-collapsed="true"] {
+  transition-property: opacity;
+  transition-duration: 280ms;
+  transition-timing-function: ease-out;
+}
+
+html[data-mui-plus="on"] [data-mui-chats-heading="true"] {
+  position: relative !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  cursor: pointer !important;
+  user-select: none;
+  border-radius: 10px;
+  transition-property: color, transform;
+  transition-duration: 180ms;
+  transition-timing-function: var(--mui-spring-ease);
+}
+
+html[data-mui-plus="on"] [data-mui-chats-heading="true"] > * {
+  transition-property: opacity;
+  transition-duration: 160ms;
+  transition-timing-function: ease-out;
+}
+
+/* Circular vector sidebar-collapse button (appears on hover over "Đoạn chat" AND stays pinned when collapsed) */
+html[data-mui-plus="on"] [data-mui-chats-heading="true"]::before {
+  content: '';
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  width: var(--mui-ls-search-h, 36px);
+  height: var(--mui-ls-search-h, 36px);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  opacity: 0;
+  transform: translateY(-50%) scale(0.84);
+  pointer-events: none;
+  transition-property: opacity, transform, background-color;
+  transition-duration: 180ms;
+  transition-timing-function: var(--mui-spring-ease);
+}
+
+html[data-mui-plus="on"][data-mui-theme="light"] [data-mui-chats-heading="true"]::before {
+  background: rgba(15, 23, 42, 0.08);
+}
+
+html[data-mui-plus="on"] [data-mui-chats-heading="true"]::after {
+  content: '';
+  position: absolute;
+  left: calc(10px + (var(--mui-ls-search-h, 36px) - 20px) / 2);
+  top: 50%;
+  width: 20px;
+  height: 20px;
+  background-color: #d4d4d8;
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='3.5' width='17' height='17' rx='5'/%3E%3Cline x1='8.75' y1='7.75' x2='8.75' y2='16.25'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='3.5' width='17' height='17' rx='5'/%3E%3Cline x1='8.75' y1='7.75' x2='8.75' y2='16.25'/%3E%3C/svg%3E");
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  opacity: 0;
+  transform: translateY(-50%) scale(0.84);
+  pointer-events: none;
+  transition-property: opacity, transform;
+  transition-duration: 180ms;
+  transition-timing-function: var(--mui-spring-ease);
+}
+
+html[data-mui-plus="on"][data-mui-theme="light"] [data-mui-chats-heading="true"]::after {
+  background-color: #1c1e21;
+}
+
+/* Hovering "Đoạn chat" morphs text in-place into the vector collapse button with 0px layout shift! */
+html[data-mui-plus="on"] [data-mui-chats-heading="true"]:hover {
+  color: transparent !important;
+  text-shadow: none !important;
+}
+
+html[data-mui-plus="on"] [data-mui-chats-heading="true"]:hover > * {
+  opacity: 0 !important;
+}
+
+html[data-mui-plus="on"] [data-mui-chats-heading="true"]:hover::before,
+html[data-mui-plus="on"] [data-mui-chats-heading="true"]:hover::after {
+  opacity: 1;
+  transform: translateY(-50%) scale(1);
+}
+
+html[data-mui-plus="on"] [data-mui-chats-heading="true"]:active::before,
+html[data-mui-plus="on"] [data-mui-chats-heading="true"]:active::after {
+  transform: translateY(-50%) scale(0.92);
+  transition-duration: 80ms;
+}
+
+/* Collapsed compact 92px floating rail (+12px outer left gap, keeping exact internal X=44px centerline!) */
+html[data-mui-plus="on"][data-mui-left-collapsed="true"] [data-mui-left-column="true"]:not([data-mui-left-surface="true"]) {
+  width: calc(92px + var(--mui-ls-card-left-gap, 12px)) !important;
+  min-width: calc(92px + var(--mui-ls-card-left-gap, 12px)) !important;
+  max-width: calc(92px + var(--mui-ls-card-left-gap, 12px)) !important;
+  flex-basis: calc(92px + var(--mui-ls-card-left-gap, 12px)) !important;
+}
+
+html[data-mui-plus="on"][data-mui-left-collapsed="true"] [data-mui-left-surface="true"] {
+  width: 92px !important;
+  min-width: 92px !important;
+  max-width: 92px !important;
+  flex-basis: 92px !important;
+  overflow-x: hidden !important;
+}
+
+/* Compact collapsed rail: hide non-rail components via opacity: 0 (NEVER display: none!)
+   so every single row, header, and filter bar preserves its exact expanded box & (X, Y) coordinates! */
+html[data-mui-plus="on"][data-mui-left-collapsed="true"]:not([data-mui-left-anim="collapsing"]) [data-mui-left-hide-collapsed="true"]:not([data-mui-temp-reveal="true"]) {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  visibility: hidden !important;
+}
+
+html[data-mui-plus="on"][data-mui-left-collapsed="true"] [data-mui-temp-reveal="true"] {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  visibility: visible !important;
+  position: absolute !important;
+  left: 56px !important;
+  right: auto !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  width: 28px !important;
+  height: 28px !important;
+}
+
+/* Vertical sections above the chat list (filter tabs, banners) fade invisibly IN PLACE
+   with their exact expanded height locked (--mui-ls-fade-h) so every conversation avatar
+   stays pinned at its EXACT original Y position (ΔY = 0px)! */
+html[data-mui-plus="on"][data-mui-left-collapsed="true"]:not([data-mui-left-anim="collapsing"]) [data-mui-left-fade-collapsed="true"] {
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  height: var(--mui-ls-fade-h) !important;
+  min-height: var(--mui-ls-fade-h) !important;
+  max-height: var(--mui-ls-fade-h) !important;
+  box-sizing: border-box !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+}
+
+/* Safety-net vertical compensation on [role="grid"] if Facebook dynamically shrinks any header element */
+html[data-mui-plus="on"][data-mui-left-collapsed="true"]:not([data-mui-left-anim="collapsing"]) [data-mui-left-surface="true"] [role="grid"] {
+  padding-top: calc(var(--mui-ls-grid-base-pt, 0px) + var(--mui-ls-grid-y-offset, 0px)) !important;
+}
+
+/* Keep header bar single-line so opacity:0 action buttons never wrap vertically */
+html[data-mui-plus="on"][data-mui-left-collapsed="true"] [data-mui-left-header-bar="true"] {
+  flex-wrap: nowrap !important;
+}
+
+/* Collapse button stays locked as the vector icon IMMEDIATELY when clicked (including during collapsing!)
+   so moving the cursor away mid-collapse NEVER flashes back to "Đoạn chat"! */
+html[data-mui-plus="on"][data-mui-left-collapsed="true"] [data-mui-chats-heading="true"],
+html[data-mui-plus="on"][data-mui-left-anim="pre-collapse"] [data-mui-chats-heading="true"],
+html[data-mui-plus="on"][data-mui-left-anim="collapsing"] [data-mui-chats-heading="true"] {
+  color: transparent !important;
+  text-shadow: none !important;
+  white-space: nowrap !important;
+  overflow: visible !important;
+}
+
+html[data-mui-plus="on"][data-mui-left-collapsed="true"] [data-mui-chats-heading="true"] > *,
+html[data-mui-plus="on"][data-mui-left-anim="pre-collapse"] [data-mui-chats-heading="true"] > *,
+html[data-mui-plus="on"][data-mui-left-anim="collapsing"] [data-mui-chats-heading="true"] > * {
+  opacity: 0 !important;
+}
+
+html[data-mui-plus="on"][data-mui-left-collapsed="true"] [data-mui-chats-heading="true"]::before,
+html[data-mui-plus="on"][data-mui-left-collapsed="true"] [data-mui-chats-heading="true"]::after,
+html[data-mui-plus="on"][data-mui-left-anim="pre-collapse"] [data-mui-chats-heading="true"]::before,
+html[data-mui-plus="on"][data-mui-left-anim="pre-collapse"] [data-mui-chats-heading="true"]::after,
+html[data-mui-plus="on"][data-mui-left-anim="collapsing"] [data-mui-chats-heading="true"]::before,
+html[data-mui-plus="on"][data-mui-left-anim="collapsing"] [data-mui-chats-heading="true"]::after {
+  opacity: 1 !important;
+  transform: translateY(-50%) scale(1) !important;
+}
+
+html[data-mui-plus="on"][data-mui-left-collapsed="true"] [data-mui-chats-heading="true"]:hover::before {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+html[data-mui-plus="on"][data-mui-theme="light"][data-mui-left-collapsed="true"] [data-mui-chats-heading="true"]:hover::before {
+  background: rgba(15, 23, 42, 0.14);
+}
+
+/* Search pill smooth px-to-px morphing between full search bar <-> 36x36 circle button
+   with synchronized SVG icon glide and placeholder fade (0px vertical shift, 0px end snap!) */
+html[data-mui-plus="on"][data-mui-left-anim="pre-collapse"] [data-mui-left-search-wrap="true"] {
+  position: relative !important;
+  width: var(--mui-ls-search-w, 328px) !important;
+  min-width: var(--mui-ls-search-w, 328px) !important;
+  max-width: var(--mui-ls-search-w, 328px) !important;
+  height: var(--mui-ls-search-h, 36px) !important;
+  margin-left: 0 !important;
+  border-radius: 999px !important;
+  overflow: hidden !important;
+  transition: none !important;
+}
+
+html[data-mui-plus="on"][data-mui-left-anim="pre-collapse"] [data-mui-left-search-wrap="true"] > *:not(input),
+html[data-mui-plus="on"][data-mui-left-anim="collapsing"] [data-mui-left-search-wrap="true"] > *:not(input),
+html[data-mui-plus="on"][data-mui-left-anim="pre-expand"] [data-mui-left-search-wrap="true"] > *:not(input),
+html[data-mui-plus="on"][data-mui-left-anim="expanding"] [data-mui-left-search-wrap="true"] > *:not(input) {
+  position: static !important;
+}
+
+html[data-mui-plus="on"][data-mui-left-anim="pre-collapse"] [data-mui-left-search-wrap="true"] svg {
+  position: absolute !important;
+  left: var(--mui-ls-search-svg-left, 12px) !important;
+  top: 50% !important;
+  transform: translate(0, -50%) !important;
+  margin: 0 !important;
+  transition: none !important;
+}
+
+html[data-mui-plus="on"][data-mui-left-anim="collapsing"] [data-mui-left-search-wrap="true"] {
+  position: relative !important;
+  width: var(--mui-ls-search-h, 36px) !important;
+  min-width: var(--mui-ls-search-h, 36px) !important;
+  max-width: var(--mui-ls-search-h, 36px) !important;
+  height: var(--mui-ls-search-h, 36px) !important;
+  margin-left: 10px !important;
+  border-radius: 50% !important;
+  overflow: hidden !important;
+  transition-property: width, min-width, max-width, margin-left, border-radius !important;
+  transition-duration: 460ms !important;
+  transition-timing-function: var(--mui-spring-ease) !important;
+}
+
+html[data-mui-plus="on"][data-mui-left-anim="collapsing"] [data-mui-left-search-wrap="true"] svg {
+  position: absolute !important;
+  left: 50% !important;
+  top: 50% !important;
+  transform: translate(-50%, -50%) !important;
+  margin: 0 !important;
+  transition-property: left, transform !important;
+  transition-duration: 460ms !important;
+  transition-timing-function: var(--mui-spring-ease) !important;
+}
+
+html[data-mui-plus="on"][data-mui-left-anim="pre-collapse"] [data-mui-left-search-wrap="true"] input,
+html[data-mui-plus="on"][data-mui-left-anim="collapsing"] [data-mui-left-search-wrap="true"] input,
+html[data-mui-plus="on"][data-mui-left-anim="pre-expand"] [data-mui-left-search-wrap="true"] input,
+html[data-mui-plus="on"][data-mui-left-anim="expanding"] [data-mui-left-search-wrap="true"] input {
+  position: absolute !important;
+  left: var(--mui-ls-search-input-left, 36px) !important;
+  right: 12px !important;
+  top: 0 !important;
+  bottom: 0 !important;
+  width: calc(var(--mui-ls-search-w, 328px) - var(--mui-ls-search-input-left, 36px) - 12px) !important;
+  margin: 0 !important;
+  padding-left: 0 !important;
+}
+
+html[data-mui-plus="on"][data-mui-left-anim="pre-collapse"] [data-mui-left-search-wrap="true"] input {
+  opacity: 1 !important;
+  transition: none !important;
+}
+
+html[data-mui-plus="on"][data-mui-left-anim="collapsing"] [data-mui-left-search-wrap="true"] input {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition-property: opacity !important;
+  transition-duration: 120ms !important;
+  transition-timing-function: ease-out !important;
+}
+
+html[data-mui-plus="on"][data-mui-left-anim="pre-expand"] [data-mui-left-search-wrap="true"] {
+  position: relative !important;
+  width: var(--mui-ls-search-h, 36px) !important;
+  min-width: var(--mui-ls-search-h, 36px) !important;
+  max-width: var(--mui-ls-search-h, 36px) !important;
+  height: var(--mui-ls-search-h, 36px) !important;
+  margin-left: 10px !important;
+  border-radius: 50% !important;
+  overflow: hidden !important;
+  transition: none !important;
+}
+
+html[data-mui-plus="on"][data-mui-left-anim="pre-expand"] [data-mui-left-search-wrap="true"] svg {
+  position: absolute !important;
+  left: 50% !important;
+  top: 50% !important;
+  transform: translate(-50%, -50%) !important;
+  margin: 0 !important;
+  transition: none !important;
+}
+
+html[data-mui-plus="on"][data-mui-left-anim="pre-expand"] [data-mui-left-search-wrap="true"] input {
+  opacity: 0 !important;
+  transition: none !important;
+}
+
+html[data-mui-plus="on"][data-mui-left-anim="expanding"] [data-mui-left-search-wrap="true"] {
+  position: relative !important;
+  width: var(--mui-ls-search-w, 328px) !important;
+  min-width: var(--mui-ls-search-w, 328px) !important;
+  max-width: var(--mui-ls-search-w, 328px) !important;
+  height: var(--mui-ls-search-h, 36px) !important;
+  margin-left: 0 !important;
+  border-radius: 999px !important;
+  overflow: hidden !important;
+  transition-property: width, min-width, max-width, margin-left, border-radius !important;
+  transition-duration: 460ms !important;
+  transition-timing-function: var(--mui-spring-ease) !important;
+}
+
+html[data-mui-plus="on"][data-mui-left-anim="expanding"] [data-mui-left-search-wrap="true"] svg {
+  position: absolute !important;
+  left: var(--mui-ls-search-svg-left, 12px) !important;
+  top: 50% !important;
+  transform: translate(0, -50%) !important;
+  margin: 0 !important;
+  transition-property: left, transform !important;
+  transition-duration: 460ms !important;
+  transition-timing-function: var(--mui-spring-ease) !important;
+}
+
+html[data-mui-plus="on"][data-mui-left-anim="expanding"] [data-mui-left-search-wrap="true"] input {
+  opacity: 1 !important;
+  transition-property: opacity !important;
+  transition-duration: 240ms !important;
+  transition-delay: 150ms !important;
+  transition-timing-function: ease-out !important;
+}
+
+/* Search pill settled collapsed state (matches collapsing end-frame 1:1) */
+html[data-mui-plus="on"][data-mui-left-collapsed="true"]:not([data-mui-left-anim="collapsing"]) [data-mui-left-search-wrap="true"] {
+  position: relative !important;
+  width: var(--mui-ls-search-h, 36px) !important;
+  min-width: var(--mui-ls-search-h, 36px) !important;
+  max-width: var(--mui-ls-search-h, 36px) !important;
+  height: var(--mui-ls-search-h, 36px) !important;
+  margin-left: 10px !important;
+  margin-right: auto !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  cursor: pointer !important;
+  overflow: hidden !important;
+}
+
+html[data-mui-plus="on"][data-mui-left-collapsed="true"]:not([data-mui-left-anim="collapsing"]) [data-mui-left-search-wrap="true"] > *:not(input) {
+  position: static !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+html[data-mui-plus="on"][data-mui-left-collapsed="true"]:not([data-mui-left-anim="collapsing"]) [data-mui-left-search-wrap="true"] svg {
+  position: absolute !important;
+  left: 50% !important;
+  top: 50% !important;
+  transform: translate(-50%, -50%) !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+html[data-mui-plus="on"][data-mui-left-collapsed="true"]:not([data-mui-left-anim="collapsing"]) [data-mui-left-search-input="true"],
+html[data-mui-plus="on"][data-mui-left-collapsed="true"]:not([data-mui-left-anim="collapsing"]) [data-mui-left-search-wrap="true"] input {
+  position: absolute !important;
+  inset: 0 !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  width: 100% !important;
+  height: 100% !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+/* Conversation rows: NEVER alter row padding/margin/height or avatar left/top offsets!
+   Clip card & link width to exact measured height (--mui-ls-card-h, 1:1 square) while
+   keeping avatar-box flex-shrink: 0 and hidden text siblings at opacity: 0 (in-flow)! */
+html[data-mui-plus="on"][data-mui-left-collapsed="true"]:not([data-mui-left-anim="collapsing"]) [role="navigation"] [data-mui-chat-card="true"],
+html[data-mui-plus="on"][data-mui-left-collapsed="true"]:not([data-mui-left-anim="collapsing"]) [role="navigation"] [role="row"][data-mui-chat-card="true"] {
+  width: var(--mui-ls-card-h, 72px) !important;
+  min-width: var(--mui-ls-card-h, 72px) !important;
+  max-width: var(--mui-ls-card-h, 72px) !important;
+  padding-right: 0 !important;
+  border-radius: 14px !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+}
+
+html[data-mui-plus="on"][data-mui-left-collapsed="true"]:not([data-mui-left-anim="collapsing"]) [data-mui-chat-card="true"] a {
+  width: var(--mui-ls-card-h, 72px) !important;
+  min-width: var(--mui-ls-card-h, 72px) !important;
+  max-width: var(--mui-ls-card-h, 72px) !important;
+  padding-right: 0 !important;
+  border-radius: 14px !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+}
+
+html[data-mui-plus="on"][data-mui-left-collapsed="true"]:not([data-mui-left-anim="collapsing"]) [data-mui-chat-flex="true"] {
+  flex-wrap: nowrap !important;
+}
+
+html[data-mui-plus="on"][data-mui-left-collapsed="true"]:not([data-mui-left-anim="collapsing"]) [data-mui-avatar-box="true"] {
+  flex-shrink: 0 !important;
+}
+
+/* Also animate SVG masked avatars on hover! */
+html[data-mui-plus="on"][data-mui-hover="on"] [data-mui-chat-card="true"] svg {
+  transition-property: transform;
+  transition-duration: 210ms;
+  transition-timing-function: var(--mui-spring-ease);
+}
+
+html[data-mui-plus="on"][data-mui-hover="on"] [data-mui-chat-card="true"]:hover svg {
+  transform: scale(1.06);
+}
+`;
+
+export function injectPolishStyles(doc: Document = document): void {
+  let styleEl = doc.getElementById(POLISH_STYLE_ID) as HTMLStyleElement | null;
+  if (!styleEl) {
+    styleEl = doc.createElement('style');
+    styleEl.id = POLISH_STYLE_ID;
+    (doc.head ?? doc.documentElement).appendChild(styleEl);
+  }
+  if (styleEl.textContent !== POLISH_STYLES) {
+    styleEl.textContent = POLISH_STYLES;
+  }
+}
+
+export function removePolishStyles(doc: Document = document): void {
+  doc.getElementById(POLISH_STYLE_ID)?.remove();
+}

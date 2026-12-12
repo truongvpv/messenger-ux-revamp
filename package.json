@@ -1,0 +1,25 @@
+{
+  "name": "messenger-ux-revamp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Native+ UI & micro-interaction upgrade extension for facebook.com/messages",
+  "scripts": {
+    "build": "node scripts/build-extension.mjs",
+    "pack": "node scripts/pack-extension.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "preact": "^10.25.4"
+  },
+  "devDependencies": {
+    "@testing-library/preact": "^3.2.4",
+    "@types/chrome": "^0.0.287",
+    "jsdom": "^25.0.1",
+    "typescript": "^5.7.3",
+    "vite": "^6.0.7",
+    "vitest": "^2.1.8"
+  }
+}

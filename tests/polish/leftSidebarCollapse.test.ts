@@ -1,0 +1,513 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { createLeftSidebarController } from '../../src/polish/leftSidebarController';
+import { POLISH_STYLES } from '../../src/polish/polishStyles';
+
+const LEFT_SIDEBAR_VI_HTML = `
+<div id="mount_0_0_fb">
+  <div role="banner">Nav</div>
+  <div class="messages-shell">
+    <div class="left-outer-col" style="width: 360px;">
+      <div role="navigation" aria-label="Đoạn chat">
+        <div class="left-header">
+          <h1>Đoạn chat</h1>
+          <div class="left-header-actions">
+            <div role="button" aria-label="Tùy chọn">...</div>
+            <a role="link" aria-label="Tin nhắn mới" href="/messages/new/">✎</a>
+          </div>
+        </div>
+        <div class="search-outer">
+          <label class="search-pill">
+            <svg width="16" height="16"></svg>
+            <input type="search" aria-label="Tìm kiếm trên Messenger" placeholder="Tìm kiếm trên Messenger" />
+          </label>
+        </div>
+        <div class="filter-tabs" role="tablist">
+          <button role="tab">Tất cả</button>
+          <button role="tab">Chưa đọc</button>
+          <button role="tab">Nhóm</button>
+        </div>
+        <div role="grid" aria-label="Đoạn chat">
+          <div role="row">
+            <div class="row-card">
+              <a href="/messages/t/101/" aria-current="page">
+                <div class="row-flex">
+                  <div class="avatar-col">
+                    <img src="https://example.com/a.jpg" width="56" height="56" />
+                    <span class="online-dot"></span>
+                  </div>
+                  <div class="text-col">
+                    <span>Sunday Detox</span>
+                    <span>Hiếu: Nay lại trốn r · 3 phút</span>
+                  </div>
+                  <div class="trailing-col">
+                    <span aria-label="Đã tắt thông báo">🔕</span>
+                  </div>
+                </div>
+              </a>
+              <div role="button" aria-label="Menu">...</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div role="main">Main chat</div>
+  </div>
+</div>
+`;
+
+describe('polish/leftSidebarController', () => {
+  beforeEach(() => {
+    document.body.innerHTML = LEFT_SIDEBAR_VI_HTML;
+    document.documentElement.removeAttribute('data-mui-left-collapsed');
+  });
+
+  it('tags left column wrappers up to main sibling and toggles collapse on clicking "Đoạn chat"', () => {
+    const onToggle = vi.fn();
+    let collapsed = false;
+
+    const ctrl = createLeftSidebarController(document, {
+      isCollapsed: () => collapsed,
+      onToggleCollapse: (next) => {
+        collapsed = next;
+        onToggle(next);
+      },
+    });
+    ctrl.start();
+
+    // Left outer column and navigation tagged, but [role="main"] is NOT tagged
+    expect(document.querySelector('.left-outer-col')?.getAttribute('data-mui-left-column')).toBe('true');
+    expect(document.querySelector('[role="navigation"]')?.getAttribute('data-mui-left-column')).toBe('true');
+    expect(document.querySelector('[role="main"]')?.getAttribute('data-mui-left-column')).toBeNull();
+
+    // Heading tagged
+    const heading = document.querySelector<HTMLElement>('h1')!;
+    expect(heading.getAttribute('data-mui-chats-heading')).toBe('true');
+
+    // Filter tabs above grid fade in-place (preserving vertical Y position of chat list!),
+    // while horizontal text/trailing blocks hide completely so they don't overflow the rail
+    expect(document.querySelector('.filter-tabs')?.getAttribute('data-mui-left-fade-collapsed')).toBe('true');
+    expect(document.querySelector('.text-col')?.getAttribute('data-mui-left-hide-collapsed')).toBe('true');
+    expect(document.querySelector('.avatar-col')?.getAttribute('data-mui-left-hide-collapsed')).toBeNull();
+    expect(document.querySelector('.search-pill')?.getAttribute('data-mui-left-search-wrap')).toBe('true');
+
+    // Clicking "Đoạn chat" collapses
+    heading.click();
+    expect(onToggle).toHaveBeenLastCalledWith(true);
+    expect(document.documentElement.getAttribute('data-mui-left-collapsed')).toBe('true');
+
+    // Clicking again expands
+    heading.click();
+    expect(onToggle).toHaveBeenLastCalledWith(false);
+    expect(document.documentElement.getAttribute('data-mui-left-collapsed')).toBe('false');
+
+    ctrl.destroy();
+  });
+
+  it('expands sidebar and focuses search input when clicking search pill while collapsed', () => {
+    let collapsed = true;
+    const onToggle = vi.fn((next: boolean) => {
+      collapsed = next;
+    });
+
+    const ctrl = createLeftSidebarController(document, {
+      isCollapsed: () => collapsed,
+      onToggleCollapse: onToggle,
+    });
+    ctrl.start();
+
+    expect(document.documentElement.getAttribute('data-mui-left-collapsed')).toBe('true');
+
+    const searchWrap = document.querySelector<HTMLElement>('[data-mui-left-search-wrap="true"]')!;
+    const searchInput = document.querySelector<HTMLInputElement>('input[type="search"]')!;
+    const focusSpy = vi.spyOn(searchInput, 'focus');
+
+    searchWrap.click();
+
+    expect(onToggle).toHaveBeenCalledWith(false);
+    expect(document.documentElement.getAttribute('data-mui-left-collapsed')).toBe('false');
+    expect(focusSpy).toHaveBeenCalled();
+
+    ctrl.destroy();
+  });
+
+  it('also recognizes English "Chats" heading', () => {
+    document.querySelector('h1')!.textContent = 'Chats';
+    const onToggle = vi.fn();
+    const ctrl = createLeftSidebarController(document, {
+      isCollapsed: () => false,
+      onToggleCollapse: onToggle,
+    });
+    ctrl.start();
+
+    const heading = document.querySelector<HTMLElement>('h1')!;
+    expect(heading.getAttribute('data-mui-chats-heading')).toBe('true');
+    heading.click();
+    expect(onToggle).toHaveBeenCalledWith(true);
+
+    ctrl.destroy();
+  });
+
+  it('strictly hides ALL non-whitelisted components (div-based filter bar, banners, text under SVG-masked avatars)', () => {
+    document.body.innerHTML = `
+      <div id="mount_0_0_fb">
+        <div class="shell">
+          <div class="left-col">
+            <div role="navigation" aria-label="Đoạn chat">
+              <div class="header-wrap">
+                <h1>Đoạn chat</h1>
+                <div class="header-btns"><button>...</button><a href="/messages/new/">✎</a></div>
+              </div>
+              <div class="search-section">
+                <label><svg width="16" height="16"></svg><input type="search" placeholder="Tìm kiếm trên Messenger" /></label>
+              </div>
+              <div class="random-fb-filter-bar">
+                <div><span>Tất cả</span></div>
+                <div><span>Chưa đọc</span></div>
+                <div><span>Nhóm</span></div>
+              </div>
+              <div class="random-fb-promo-banner">Bật thông báo trên máy tính</div>
+              <div role="grid">
+                <div role="row">
+                  <div class="row-inner">
+                    <a href="/messages/t/999/">
+                      <div class="row-flex-svg">
+                        <div class="svg-avatar-box">
+                          <svg role="none" style="height: 56px; width: 56px;">
+                            <mask id="m1"><circle cx="28" cy="28" r="28"></circle></mask>
+                            <g mask="url(#m1)"><image href="https://example.com/apple.jpg" width="56" height="56"></image></g>
+                          </svg>
+                          <span class="green-dot"></span>
+                        </div>
+                        <div class="nested-text-wrapper">
+                          <div class="name-line"><span>Sunday Detox</span></div>
+                          <div class="snippet-line"><span>Hiếu: Nay lại trốn r · 3 phút</span></div>
+                        </div>
+                        <div class="mute-icon-box"><svg width="16" height="16"></svg></div>
+                      </div>
+                    </a>
+                    <div class="hover-dots-wrap"><button aria-label="Menu">...</button></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div role="main">Main</div>
+        </div>
+      </div>
+    `;
+
+    const ctrl = createLeftSidebarController(document, {
+      isCollapsed: () => true,
+      onToggleCollapse: vi.fn(),
+    });
+    ctrl.start();
+
+    // Non-whitelisted horizontal header buttons hide; vertical sections above grid fade in-place (keeping Y positions locked!)
+    expect(document.querySelector('.header-btns')?.getAttribute('data-mui-left-hide-collapsed')).toBe('true');
+    expect(document.querySelector('.random-fb-filter-bar')?.getAttribute('data-mui-left-fade-collapsed')).toBe('true');
+    expect(document.querySelector('.random-fb-promo-banner')?.getAttribute('data-mui-left-fade-collapsed')).toBe('true');
+
+    // Inside SVG-avatar row: avatar stays visible, text + mute + hover dots MUST be hidden!
+    expect(document.querySelector('.svg-avatar-box')?.getAttribute('data-mui-left-hide-collapsed')).toBeNull();
+    expect(document.querySelector('.nested-text-wrapper')?.getAttribute('data-mui-left-hide-collapsed')).toBe('true');
+    expect(document.querySelector('.mute-icon-box')?.getAttribute('data-mui-left-hide-collapsed')).toBe('true');
+    expect(document.querySelector('.hover-dots-wrap')?.getAttribute('data-mui-left-hide-collapsed')).toBe('true');
+
+    // Search wrap & heading MUST stay visible (NOT hidden)
+    expect(document.querySelector('[data-mui-left-search-wrap="true"]')?.getAttribute('data-mui-left-hide-collapsed')).toBeNull();
+    expect(document.querySelector('h1')?.getAttribute('data-mui-left-hide-collapsed')).toBeNull();
+
+    ctrl.destroy();
+  });
+
+  it('picks the 56px main avatar instead of a 16px SVG "Seen" mini-avatar', () => {
+    document.body.innerHTML = `
+      <div id="mount_0_0_fb">
+        <div class="shell">
+          <div class="left-col">
+            <div role="navigation" aria-label="Đoạn chat">
+              <h1>Đoạn chat</h1>
+              <div role="grid">
+                <div role="row">
+                  <a href="/messages/t/cat/">
+                    <div class="row-flex">
+                      <div class="main-avatar-box">
+                        <img src="https://example.com/cat-big.jpg" width="56" height="56" />
+                      </div>
+                      <div class="text-col">
+                        <span>Cat Chat</span>
+                        <span>Bạn: tắc · 1 giờ</span>
+                      </div>
+                      <div class="seen-mini-box">
+                        <svg width="16" height="16"><image href="https://example.com/cat-small.jpg" width="100%" height="100%" style="width: 100%; height: 100%;" /></svg>
+                      </div>
+                    </div>
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div role="main">Main</div>
+        </div>
+      </div>
+    `;
+
+    const ctrl = createLeftSidebarController(document, {
+      isCollapsed: () => true,
+      onToggleCollapse: vi.fn(),
+    });
+    ctrl.start();
+
+    expect(document.querySelector('.main-avatar-box')?.getAttribute('data-mui-avatar-box')).toBe('true');
+    expect(document.querySelector('.main-avatar-box')?.getAttribute('data-mui-left-hide-collapsed')).toBeNull();
+    expect(document.querySelector('.seen-mini-box')?.getAttribute('data-mui-left-hide-collapsed')).toBe('true');
+    expect(document.querySelector('.text-col')?.getAttribute('data-mui-left-hide-collapsed')).toBe('true');
+
+    ctrl.destroy();
+  });
+
+  it('NEVER collapses #mount_0_0_fb or hides main-chat slot when [role="main"] or [role="grid"] has not mounted yet', () => {
+    // Simulate Facebook cold load while leftSidebarCollapsed is true:
+    // [role="navigation"] mounts first, BEFORE [role="main"] and BEFORE [role="grid"]!
+    document.body.innerHTML = `
+      <div id="mount_0_0_fb">
+        <div role="banner">Top Nav</div>
+        <div class="messages-shell">
+          <div class="left-outer-col">
+            <div role="navigation" aria-label="Đoạn chat">
+              <h1>Đoạn chat</h1>
+              <label><input type="search" placeholder="Tìm kiếm trên Messenger" /></label>
+              <div class="grid-placeholder">Loading chats...</div>
+            </div>
+          </div>
+          <div class="main-placeholder">Loading conversation...</div>
+        </div>
+      </div>
+    `;
+
+    const ctrl = createLeftSidebarController(document, {
+      isCollapsed: () => true,
+      onToggleCollapse: vi.fn(),
+    });
+    ctrl.start();
+
+    // CRITICAL: Must NEVER tag #mount_0_0_fb or .messages-shell as left column!
+    expect(document.getElementById('mount_0_0_fb')?.getAttribute('data-mui-left-column')).toBeNull();
+    expect(document.querySelector('.messages-shell')?.getAttribute('data-mui-left-column')).toBeNull();
+    // Must NEVER hide the main chat placeholder or the grid placeholder!
+    expect(document.querySelector('.main-placeholder')?.getAttribute('data-mui-left-hide-collapsed')).toBeNull();
+    expect(document.querySelector('.main-placeholder')?.getAttribute('data-mui-left-fade-collapsed')).toBeNull();
+    expect(document.querySelector('.grid-placeholder')?.getAttribute('data-mui-left-hide-collapsed')).toBeNull();
+    // Defers collapsed root attribute until layout is ready
+    expect(document.documentElement.getAttribute('data-mui-left-collapsed')).toBe('false');
+
+    // Now Facebook finishes mounting [role="main"] and [role="grid"]
+    document.querySelector('.grid-placeholder')!.outerHTML =
+      '<div role="grid"><div role="row"><a href="/messages/t/1/"><img width="56" height="56" /><span>Alice</span></a></div></div>';
+    document.querySelector('.main-placeholder')!.outerHTML = '<div role="main">Ready chat</div>';
+
+    ctrl.sync();
+
+    expect(document.documentElement.getAttribute('data-mui-left-collapsed')).toBe('true');
+    expect(document.getElementById('mount_0_0_fb')?.getAttribute('data-mui-left-column')).toBeNull();
+    expect(document.querySelector('.left-outer-col')?.getAttribute('data-mui-left-column')).toBe('true');
+    expect(document.querySelector('[role="main"]')?.getAttribute('data-mui-left-hide-collapsed')).toBeNull();
+
+    ctrl.destroy();
+  });
+
+  it('matches floating card top/bottom gaps and corner radius from sibling main/right sidebar card', () => {
+    document.body.innerHTML = `
+      <div id="mount_0_0_fb">
+        <div role="banner" id="banner">Top Nav</div>
+        <div class="messages-shell">
+          <div class="left-outer-col">
+            <div role="navigation" id="nav" aria-label="Đoạn chat">
+              <h1>Đoạn chat</h1>
+              <div role="grid"><div role="row"><a href="/messages/t/1/"><img width="56" height="56" /><span>Alice</span></a></div></div>
+            </div>
+          </div>
+          <div role="main" id="main">
+            <div id="main-card" style="border-radius: 14px;">Main chat card</div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const setRect = (el: Element, rect: Partial<DOMRect>) => {
+      el.getBoundingClientRect = () =>
+        ({
+          x: rect.left ?? 0,
+          y: rect.top ?? 0,
+          left: rect.left ?? 0,
+          top: rect.top ?? 0,
+          width: rect.width ?? 0,
+          height: rect.height ?? 0,
+          right: (rect.left ?? 0) + (rect.width ?? 0),
+          bottom: (rect.top ?? 0) + (rect.height ?? 0),
+          toJSON: () => ({}),
+        }) as DOMRect;
+    };
+
+    Object.defineProperty(document.documentElement, 'clientHeight', { value: 900, configurable: true });
+    setRect(document.getElementById('banner')!, { left: 0, top: 0, width: 1440, height: 56 });
+    setRect(document.getElementById('main')!, { left: 372, top: 56, width: 700, height: 844 });
+    setRect(document.getElementById('main-card')!, { left: 372, top: 72, width: 700, height: 812 });
+    setRect(document.getElementById('nav')!, { left: 12, top: 72, width: 348, height: 812 });
+
+    const ctrl = createLeftSidebarController(document, {
+      isCollapsed: () => false,
+      onToggleCollapse: vi.fn(),
+    });
+    ctrl.start();
+
+    const nav = document.getElementById('nav')!;
+    expect(nav.getAttribute('data-mui-left-surface')).toBe('true');
+    expect(nav.style.getPropertyValue('--mui-ls-card-top-gap')).toBe('16px');
+    expect(nav.style.getPropertyValue('--mui-ls-card-bottom-gap')).toBe('16px');
+    expect(nav.style.getPropertyValue('--mui-ls-card-radius')).toBe('14px');
+    expect(nav.style.getPropertyValue('--mui-ls-radius')).toBe('14px');
+    // Must NEVER override expanded left sidebar width with calc(100% - ...) of the flex container
+    expect(POLISH_STYLES).not.toContain('width: calc(100% - var(--mui-ls-card-left-gap');
+
+    ctrl.destroy();
+  });
+
+  it('shows text during expand inside a width-locked clipped frame and transitions fixed bg with clip-path (no jump)', () => {
+    vi.useFakeTimers();
+    try {
+      let collapsed = true;
+      const ctrl = createLeftSidebarController(document, {
+        isCollapsed: () => collapsed,
+        onToggleCollapse: (next) => {
+          collapsed = next;
+        },
+      });
+      ctrl.start();
+
+      expect(document.documentElement.getAttribute('data-mui-left-collapsed')).toBe('true');
+      expect(document.documentElement.getAttribute('data-mui-left-anim')).toBe('idle');
+
+      // Click heading to expand
+      const heading = document.querySelector<HTMLElement>('h1')!;
+      heading.click();
+
+      // Immediately enters expanding phase with collapsed="false" so text renders inside locked expanded width
+      expect(document.documentElement.getAttribute('data-mui-left-collapsed')).toBe('false');
+      expect(document.documentElement.getAttribute('data-mui-left-anim')).toBe('expanding');
+
+      // CSS must lock inner content width during expanding/collapsing (clipping text cleanly without reflow)
+      // and must NOT hide text with display:none during expanding
+      expect(POLISH_STYLES).not.toContain(
+        'html[data-mui-plus="on"][data-mui-left-anim="expanding"] [data-mui-left-hide-collapsed="true"] {\n  display: none',
+      );
+      expect(POLISH_STYLES).toContain(
+        'html[data-mui-plus="on"][data-mui-left-anim="expanding"] [data-mui-left-surface="true"] > *',
+      );
+      // Left fixed wallpaper must use clip-path (constant width) so background NEVER jumps or re-centers on expand
+      expect(POLISH_STYLES).toContain('clip-path: inset(0');
+
+      // Still expanding mid-transition
+      vi.advanceTimersByTime(300);
+      expect(document.documentElement.getAttribute('data-mui-left-anim')).toBe('expanding');
+
+      // Finishes cleanly back to idle (zero layout jump)
+      vi.advanceTimersByTime(200);
+      expect(document.documentElement.getAttribute('data-mui-left-anim')).toBe('idle');
+
+      ctrl.destroy();
+      expect(document.documentElement.getAttribute('data-mui-left-anim')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('captures exact expanded header height, search height, row height, and avatar center X to prevent post-animation jumps', () => {
+    const setRect = (el: Element, rect: Partial<DOMRect>) => {
+      el.getBoundingClientRect = () =>
+        ({
+          x: rect.left ?? 0,
+          y: rect.top ?? 0,
+          left: rect.left ?? 0,
+          top: rect.top ?? 0,
+          width: rect.width ?? 0,
+          height: rect.height ?? 0,
+          right: (rect.left ?? 0) + (rect.width ?? 0),
+          bottom: (rect.top ?? 0) + (rect.height ?? 0),
+          toJSON: () => ({}),
+        }) as DOMRect;
+    };
+
+    const nav = document.querySelector<HTMLElement>('[role="navigation"]')!;
+    const header = document.querySelector<HTMLElement>('.left-header')!;
+    const searchPill = document.querySelector<HTMLElement>('.search-pill')!;
+    const searchInput = document.querySelector<HTMLElement>('input[type="search"]')!;
+    const filterTabs = document.querySelector<HTMLElement>('.filter-tabs')!;
+    const grid = document.querySelector<HTMLElement>('[role="grid"]')!;
+    const row = document.querySelector<HTMLElement>('[role="row"]')!;
+    const avatarCol = document.querySelector<HTMLElement>('.avatar-col')!;
+
+    setRect(nav, { left: 12, top: 72, width: 348, height: 800 });
+    setRect(header, { left: 28, top: 84, width: 316, height: 38 });
+    setRect(searchPill, { left: 28, top: 132, width: 316, height: 36 });
+    setRect(searchInput, { left: 66, top: 132, width: 266, height: 36 }); // inputLeft = 66 - 28 = 38px
+    setRect(filterTabs, { left: 28, top: 176, width: 316, height: 44 });
+    setRect(grid, { left: 12, top: 220, width: 348, height: 650 });
+    setRect(row, { left: 18, top: 220, width: 336, height: 72 });
+    setRect(avatarCol, { left: 30, top: 228, width: 56, height: 56 }); // relCenterX = (30 - 12) + 28 = 46
+
+    let collapsed = false;
+    const ctrl = createLeftSidebarController(document, {
+      isCollapsed: () => collapsed,
+      onToggleCollapse: (next) => {
+        collapsed = next;
+      },
+    });
+    ctrl.start();
+
+    expect(document.documentElement.style.getPropertyValue('--mui-ls-expanded-width')).toBe('348px');
+    expect(nav.style.getPropertyValue('--mui-ls-header-h')).toBe('38px');
+    expect(nav.style.getPropertyValue('--mui-ls-search-h')).toBe('36px');
+    expect(nav.style.getPropertyValue('--mui-ls-search-w')).toBe('316px');
+    expect(nav.style.getPropertyValue('--mui-ls-search-input-left')).toBe('38px');
+    expect(filterTabs.style.getPropertyValue('--mui-ls-fade-h')).toBe('44px');
+    expect(nav.style.getPropertyValue('--mui-ls-row-h')).toBe('72px');
+    expect(nav.style.getPropertyValue('--mui-ls-card-h')).toBe('72px');
+    expect(nav.style.getPropertyValue('--mui-ls-center-x')).toBe('46px');
+
+    // Simulate Facebook shrinking the area above [role="grid"] by 11px when collapsed ->
+    // verify --mui-ls-grid-y-offset automatically compensates exact 11px!
+    vi.useFakeTimers();
+    try {
+      document.querySelector<HTMLElement>('h1')!.click();
+      setRect(grid, { left: 12, top: 209, width: 92, height: 661 });
+      vi.advanceTimersByTime(500);
+      expect(nav.style.getPropertyValue('--mui-ls-grid-y-offset')).toBe('11px');
+      // Repeated syncs must remain idempotent (never double-add 11px -> 22px!)
+      ctrl.sync();
+      expect(nav.style.getPropertyValue('--mui-ls-grid-y-offset')).toBe('11px');
+    } finally {
+      vi.useRealTimers();
+    }
+
+    // Search SVG must be centered at 50%/50% inside collapsed circle
+    expect(POLISH_STYLES).toContain('[data-mui-left-search-wrap="true"] svg');
+    expect(POLISH_STYLES).toContain('transform: translate(-50%, -50%) !important;');
+
+    // Heading hover morphs in-place into vector sidebar collapse icon (rounded square + inner left bar)
+    // and stays locked as the icon immediately during pre-collapse / collapsing (even after mouseout!)
+    expect(POLISH_STYLES).toContain('[data-mui-chats-heading="true"]:hover::before');
+    expect(POLISH_STYLES).toContain(
+      'html[data-mui-plus="on"][data-mui-left-anim="collapsing"] [data-mui-chats-heading="true"]::before',
+    );
+    expect(POLISH_STYLES).toContain('data:image/svg+xml');
+    expect(POLISH_STYLES).toContain("rect x='3.5' y='3.5'");
+    expect(POLISH_STYLES).toContain("line x1='8.75' y1='7.75'");
+    // Hidden collapsed components MUST use opacity: 0 (never display: none) to preserve exact original layout
+    expect(POLISH_STYLES).not.toContain('[data-mui-left-hide-collapsed="true"]:not([data-mui-temp-reveal="true"]) {\n  display: none');
+    expect(POLISH_STYLES).not.toContain('[data-mui-left-header-row="true"] {\n  padding-left: 0');
+    expect(POLISH_STYLES).not.toContain('[data-mui-left-search-row="true"] {\n  padding-left: 0');
+
+    ctrl.destroy();
+  });
+});

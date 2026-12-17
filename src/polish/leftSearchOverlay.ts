@@ -6,10 +6,18 @@ export interface LeftSearchOverlayContext {
   searchInput: HTMLInputElement | null;
   bottomGap: number;
   radius: string;
+  isCollapsed?: boolean;
 }
 
 export interface LeftSearchOverlayManager {
   sync: (ctx: LeftSearchOverlayContext) => boolean;
+  exitSearch: (
+    doc: Document,
+    nav: HTMLElement,
+    searchWrap: HTMLElement | null,
+    searchInput: HTMLInputElement | null,
+  ) => boolean;
+  clearPanel: (doc: Document) => void;
   resetPageScroll: (doc: Document) => void;
   clear: (doc: Document) => void;
 }
@@ -33,17 +41,51 @@ function isExcludedContext(el: HTMLElement): boolean {
   );
 }
 
-function hasBackSearchButton(nav: HTMLElement, searchWrap: HTMLElement | null): boolean {
+function findSearchBackButton(
+  nav: HTMLElement,
+  searchWrap: HTMLElement | null,
+): HTMLElement | null {
   const scope = searchWrap?.parentElement?.parentElement ?? nav;
+  const searchRect = searchWrap?.getBoundingClientRect() ?? null;
   const btns = Array.from(scope.querySelectorAll<HTMLElement>('button, [role="button"]'));
+
+  // 1. Semantic label match (Vietnamese & English)
   for (const btn of btns) {
     if (btn.closest('[role="grid"], [role="row"]')) continue;
+    if (searchWrap && (btn === searchWrap || searchWrap.contains(btn))) continue;
     const label = (btn.getAttribute('aria-label') ?? btn.getAttribute('title') ?? '').trim();
     if (label && SEARCH_BACK_BTN_RX.test(label) && isVisible(btn)) {
-      return true;
+      return btn;
     }
   }
-  return false;
+
+  // 2. Locale-independent geometric match: icon button directly to the left of the search pill
+  if (searchWrap && searchRect && searchRect.width > 0) {
+    const row = searchWrap.parentElement;
+    if (row && row !== nav) {
+      for (const btn of btns) {
+        if (!row.contains(btn) && !row.parentElement?.contains(btn)) continue;
+        if (btn === searchWrap || searchWrap.contains(btn)) continue;
+        if (btn.closest('[role="grid"], [role="row"], [data-mui-left-header-bar="true"]')) continue;
+        if (!isVisible(btn)) continue;
+        const br = btn.getBoundingClientRect();
+        if (
+          br.width >= 20 &&
+          br.width <= 52 &&
+          br.right <= searchRect.left + 8 &&
+          Math.abs(br.top + br.height / 2 - (searchRect.top + searchRect.height / 2)) <= 20
+        ) {
+          return btn;
+        }
+      }
+    }
+  }
+
+  return null;
+}
+
+function hasBackSearchButton(nav: HTMLElement, searchWrap: HTMLElement | null): boolean {
+  return findSearchBackButton(nav, searchWrap) !== null;
 }
 
 function isAlignedWithLeftSearch(
@@ -318,10 +360,52 @@ export function createLeftSearchOverlayManager(): LeftSearchOverlayManager {
     resetPageScroll(doc);
   };
 
+  const exitSearch = (
+    doc: Document,
+    nav: HTMLElement,
+    searchWrap: HTMLElement | null,
+    searchInput: HTMLInputElement | null,
+  ): boolean => {
+    const backBtn = findSearchBackButton(nav, searchWrap);
+    const isOpen =
+      Boolean(backBtn) ||
+      Boolean(activePanel && activePanel.isConnected) ||
+      searchInput?.getAttribute('aria-expanded') === 'true' ||
+      (searchInput !== null && doc.activeElement === searchInput) ||
+      nav.getAttribute('data-mui-left-search-open') === 'true';
+
+    if (!isOpen) return false;
+
+    if (backBtn) {
+      backBtn.click();
+    }
+    if (searchInput) {
+      searchInput.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Escape',
+          code: 'Escape',
+          keyCode: 27,
+          which: 27,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      searchInput.blur();
+    }
+    clearPanel(doc);
+    return true;
+  };
+
   return {
     sync(ctx: LeftSearchOverlayContext): boolean {
-      const { doc, nav, main, searchWrap, bottomGap, radius } = ctx;
+      const { doc, nav, main, searchWrap, searchInput, bottomGap, radius, isCollapsed } = ctx;
       syncScrollLocks(doc, nav, main);
+
+      if (isCollapsed) {
+        exitSearch(doc, nav, searchWrap, searchInput);
+        clearPanel(doc);
+        return false;
+      }
 
       const anchor = findSearchAnchor(ctx);
       if (!anchor) {
@@ -402,6 +486,10 @@ export function createLeftSearchOverlayManager(): LeftSearchOverlayManager {
       doc.documentElement?.setAttribute('data-mui-left-search-open', 'true');
       return true;
     },
+
+    exitSearch,
+
+    clearPanel,
 
     resetPageScroll,
 

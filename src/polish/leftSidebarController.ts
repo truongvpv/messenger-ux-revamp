@@ -327,6 +327,11 @@ export function createLeftSidebarController(
       }, LEFT_TRANSITION_MS);
     } else {
       // COLLAPSING:
+      // 0. If Messenger Search is open, exit search cleanly so the search panel & Back button
+      //    never get squished inside the 92px collapsed rail!
+      if (trackedNav) {
+        searchOverlay.exitSearch(doc, trackedNav, boundSearchWrap, boundSearchInput);
+      }
       // 1. Capture exact current expanded width & pin 1 frame with transition: none
       updateCachedExpandedWidth();
       doc.documentElement?.setAttribute('data-mui-left-collapsed', 'false');
@@ -354,6 +359,9 @@ export function createLeftSidebarController(
     event.preventDefault();
     event.stopPropagation();
     const next = !options.isCollapsed();
+    if (next && trackedNav) {
+      searchOverlay.exitSearch(doc, trackedNav, boundSearchWrap, boundSearchInput);
+    }
     options.onToggleCollapse(next);
     applyCollapsedAttr(lastLayoutReady);
   };
@@ -372,6 +380,7 @@ export function createLeftSidebarController(
         searchInput: boundSearchInput,
         bottomGap: lastBottomGap,
         radius: lastCardRadius,
+        isCollapsed: options.isCollapsed(),
       });
     };
     if (typeof requestAnimationFrame === 'function') {
@@ -910,6 +919,7 @@ export function createLeftSidebarController(
     nextAvatarBoxes.forEach((e) => taggedAvatarBoxes.add(e));
 
     // Lock outer workspace scroll containers & constrain/theme any open Messenger search dropdown
+    // (if collapsed, auto-exits any active search mode while keeping outer scroll locks intact)
     const isSearchOpen = searchOverlay.sync({
       doc,
       nav,
@@ -918,6 +928,7 @@ export function createLeftSidebarController(
       searchInput: boundSearchInput,
       bottomGap: lastBottomGap,
       radius: lastCardRadius,
+      isCollapsed: options.isCollapsed(),
     });
 
     // Capture exact live expanded geometry AFTER avatar boxes, heading, faded bars, and search wrap are tagged

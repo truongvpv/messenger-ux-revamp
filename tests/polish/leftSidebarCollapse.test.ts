@@ -632,4 +632,73 @@ describe('polish/leftSidebarController', () => {
     expect(mount.getAttribute('data-mui-workspace-lock')).toBeNull();
     expect(workspace.getAttribute('data-mui-workspace-lock')).toBeNull();
   });
+
+  it('automatically exits Messenger search mode (clicks Back button, sends Escape, blurs input) when collapsing the left sidebar', () => {
+    document.body.innerHTML = `
+      <div id="mount_0_0_fb">
+        <div id="workspace">
+          <div id="nav" role="navigation" aria-label="Đoạn chat">
+            <div class="left-header"><h1>Đoạn chat</h1></div>
+            <div class="search-row">
+              <div id="search-back-btn" role="button" aria-label="Quay lại">←</div>
+              <label class="search-pill">
+                <svg></svg>
+                <input id="search-inp" type="search" aria-label="Tìm kiếm trên Messenger" aria-expanded="true" aria-controls="msgr-search-lb" />
+              </label>
+            </div>
+            <div role="grid"><div role="row"><a href="/messages/t/1/"><img width="56" height="56" /><span>Alice</span></a></div></div>
+          </div>
+          <div id="main" role="main">Chat</div>
+        </div>
+        <div class="__fb-dark-mode">
+          <div id="search-portal" style="position: absolute;">
+            <ul id="msgr-search-lb" role="listbox"><li role="option">Bùi Công Vinh</li></ul>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const backBtn = document.getElementById('search-back-btn')!;
+    const searchInput = document.getElementById('search-inp') as HTMLInputElement;
+    const portal = document.getElementById('search-portal')!;
+    const heading = document.querySelector<HTMLElement>('h1')!;
+
+    const backClickSpy = vi.fn(() => {
+      // Simulate Facebook closing search overlay on Back click
+      portal.remove();
+      backBtn.remove();
+      searchInput.setAttribute('aria-expanded', 'false');
+    });
+    backBtn.addEventListener('click', backClickSpy);
+
+    const escapeSpy = vi.fn();
+    searchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') escapeSpy();
+    });
+    const blurSpy = vi.spyOn(searchInput, 'blur');
+
+    let collapsed = false;
+    const ctrl = createLeftSidebarController(document, {
+      isCollapsed: () => collapsed,
+      onToggleCollapse: (next) => {
+        collapsed = next;
+      },
+    });
+    ctrl.start();
+
+    expect(document.getElementById('nav')?.getAttribute('data-mui-left-search-open')).toBe('true');
+
+    // Click "Đoạn chat" to collapse -> immediately exits search AND collapses cleanly!
+    heading.click();
+    expect(backClickSpy).toHaveBeenCalledTimes(1);
+    expect(escapeSpy).toHaveBeenCalledTimes(1);
+    expect(blurSpy).toHaveBeenCalled();
+    expect(collapsed).toBe(true);
+    expect(document.documentElement.getAttribute('data-mui-left-collapsed')).toBe('true');
+    expect(document.getElementById('nav')?.getAttribute('data-mui-left-search-open')).toBeNull();
+    // Outer workspace scroll lock stays active while collapsed
+    expect(document.getElementById('mount_0_0_fb')?.getAttribute('data-mui-workspace-lock')).toBe('full');
+
+    ctrl.destroy();
+  });
 });

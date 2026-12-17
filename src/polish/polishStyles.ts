@@ -1957,11 +1957,20 @@ html[data-mui-plus="on"][data-mui-skin="oled"] #mui-lightbox-modal {
   cursor: not-allowed;
 }
 
+[data-mui-lightbox-img="true"][data-mui-lightbox-zoomed="true"] {
+  cursor: grab !important;
+}
+
+[data-mui-lightbox-img="true"][data-mui-lightbox-dragging="true"] {
+  cursor: grabbing !important;
+  user-select: none !important;
+}
+
 #mui-media-controls {
   position: fixed;
   top: 72px;
   right: 18px;
-  z-index: 3;
+  z-index: 2147483002;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1975,6 +1984,11 @@ html[data-mui-plus="on"][data-mui-skin="oled"] #mui-lightbox-modal {
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.52);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
+  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
+}
+
+#mui-lightbox-modal #mui-media-controls {
+  z-index: 3;
 }
 
 html[data-mui-plus="on"][data-mui-skin="oled"] #mui-media-controls {

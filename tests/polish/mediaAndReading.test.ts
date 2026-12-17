@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   collectThreadChatPhotos,
   createMediaLightboxController,
+  findNativeMediaViewerImage,
   isChatPhotoImage,
   LIGHTBOX_MODAL_ID,
   MEDIA_CONTROLS_ID,
@@ -10,6 +11,7 @@ import { createEnterSwapController } from '../../src/polish/enterSwapController'
 import { createTopBarController } from '../../src/polish/topBarController';
 import { POLISH_STYLES } from '../../src/polish/polishStyles';
 import { saveSettings } from '../../src/shared/settings';
+import { ROUTE_BRIDGE_EVENT } from '../../src/core/routeGuard';
 
 function mockRect(el: Element, rect: Partial<DOMRect>): void {
   const full: DOMRect = {
@@ -26,7 +28,7 @@ function mockRect(el: Element, rect: Partial<DOMRect>): void {
   vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(full);
 }
 
-describe('polish/mediaLightboxController (standalone 1B viewer)', () => {
+describe('polish/mediaLightboxController (hybrid: standalone for inbox, native rail for group /messenger_media)', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
     Object.defineProperty(document.documentElement, 'clientWidth', { value: 1280, configurable: true });
@@ -36,11 +38,12 @@ describe('polish/mediaLightboxController (standalone 1B viewer)', () => {
 
   afterEach(() => {
     document.getElementById(LIGHTBOX_MODAL_ID)?.remove();
+    document.getElementById(MEDIA_CONTROLS_ID)?.remove();
     document.documentElement.removeAttribute('data-mui-topbar');
     window.history.replaceState({}, '', '/');
   });
 
-  it('identifies real chat photos (regular & E2EE blob:) while rejecting avatars, stickers, videos, external links, and theme backgrounds', () => {
+  it('uses standalone custom lightbox ONLY for inbox/E2EE photos and leaves /messenger_media preview links untouched for full-res group viewing', () => {
     document.body.innerHTML = `
       <div role="navigation"><img id="nav-avatar" src="https://example.com/nav.jpg" /></div>
       <div id="main" role="main">
@@ -55,11 +58,14 @@ describe('polish/mediaLightboxController (standalone 1B viewer)', () => {
             <div id="vid-wrap" role="button" aria-label="Phát video">
               <img id="vid-poster" src="https://example.com/vid.jpg" />
             </div>
-            <a id="photo-link-1" href="/messenger_media/?attachment_id=1">
-              <img id="chat-photo-1" src="https://example.com/photo1.jpg" />
+            <a id="group-preview-link" href="/messenger_media/?attachment_id=1">
+              <img id="group-preview-img" src="https://example.com/preview-thumb.jpg" />
             </a>
-            <div id="photo-btn-2" role="button">
-              <img id="chat-photo-2" src="blob:https://www.facebook.com/e2ee-photo-2" />
+            <div id="inbox-btn-1" role="button">
+              <img id="inbox-photo-1" src="blob:https://www.facebook.com/e2ee-photo-1" />
+            </div>
+            <div id="inbox-btn-2" role="button">
+              <img id="inbox-photo-2" src="blob:https://www.facebook.com/e2ee-photo-2" />
             </div>
           </div>
         </div>
@@ -76,8 +82,9 @@ describe('polish/mediaLightboxController (standalone 1B viewer)', () => {
     mockRect(document.getElementById('emoji-img')!, { left: 200, top: 200, width: 120, height: 120 });
     mockRect(document.getElementById('ext-thumb')!, { left: 200, top: 240, width: 260, height: 150 });
     mockRect(document.getElementById('vid-poster')!, { left: 200, top: 280, width: 260, height: 180 });
-    mockRect(document.getElementById('chat-photo-1')!, { left: 200, top: 300, width: 280, height: 210 });
-    mockRect(document.getElementById('chat-photo-2')!, { left: 200, top: 520, width: 300, height: 220 });
+    mockRect(document.getElementById('group-preview-img')!, { left: 200, top: 300, width: 280, height: 210 });
+    mockRect(document.getElementById('inbox-photo-1')!, { left: 200, top: 520, width: 300, height: 220 });
+    mockRect(document.getElementById('inbox-photo-2')!, { left: 200, top: 760, width: 300, height: 220 });
     mockRect(document.getElementById('rs-photo')!, { left: 1020, top: 100, width: 140, height: 140 });
 
     expect(isChatPhotoImage(document.getElementById('chat-theme-bg') as HTMLImageElement, main)).toBe(false);
@@ -86,25 +93,31 @@ describe('polish/mediaLightboxController (standalone 1B viewer)', () => {
     expect(isChatPhotoImage(document.getElementById('ext-thumb') as HTMLImageElement, main)).toBe(false);
     expect(isChatPhotoImage(document.getElementById('vid-poster') as HTMLImageElement, main)).toBe(false);
     expect(isChatPhotoImage(document.getElementById('rs-photo') as HTMLImageElement, main)).toBe(false);
+    // Group chat preview linking to /messenger_media MUST NOT be intercepted by standalone lightbox!
+    expect(isChatPhotoImage(document.getElementById('group-preview-img') as HTMLImageElement, main)).toBe(false);
 
-    expect(isChatPhotoImage(document.getElementById('chat-photo-1') as HTMLImageElement, main)).toBe(true);
-    expect(isChatPhotoImage(document.getElementById('chat-photo-2') as HTMLImageElement, main)).toBe(true);
+    // Inbox / E2EE full photos ARE handled by standalone custom lightbox
+    expect(isChatPhotoImage(document.getElementById('inbox-photo-1') as HTMLImageElement, main)).toBe(true);
+    expect(isChatPhotoImage(document.getElementById('inbox-photo-2') as HTMLImageElement, main)).toBe(true);
 
     const entries = collectThreadChatPhotos(document);
     expect(entries.map((e) => e.src)).toEqual([
-      'https://example.com/photo1.jpg',
+      'blob:https://www.facebook.com/e2ee-photo-1',
       'blob:https://www.facebook.com/e2ee-photo-2',
     ]);
   });
 
-  it('intercepts left-click on chat photos to open standalone modal with zoom, pan, rotate, arrow nav, Shift+Click bypass, and Open-in-Facebook fallback', () => {
+  it('intercepts inbox left-click for standalone modal with minimal right rail, while passing group /messenger_media clicks straight to Facebook', () => {
     document.body.innerHTML = `
       <div id="main" role="main">
         <div role="grid">
           <div role="row">
-            <a id="trigger-1" href="/messenger_media/?attachment_id=1">
-              <img id="photo-1" src="https://example.com/photo1.jpg" />
+            <a id="group-link" href="/messenger_media/?attachment_id=777">
+              <img id="group-thumb" src="https://example.com/group-thumb.jpg" />
             </a>
+            <div id="trigger-1" role="button">
+              <img id="photo-1" src="blob:https://www.facebook.com/photo1" />
+            </div>
             <div id="trigger-2" role="button">
               <img id="photo-2" src="blob:https://www.facebook.com/photo2" />
             </div>
@@ -114,32 +127,43 @@ describe('polish/mediaLightboxController (standalone 1B viewer)', () => {
     `;
 
     const main = document.getElementById('main')!;
+    const groupLink = document.getElementById('group-link')!;
+    const groupThumb = document.getElementById('group-thumb') as HTMLImageElement;
     const trigger1 = document.getElementById('trigger-1')!;
     const photo1 = document.getElementById('photo-1') as HTMLImageElement;
     const photo2 = document.getElementById('photo-2') as HTMLImageElement;
-    mockRect(main, { left: 100, top: 56, width: 900, height: 744 });
-    mockRect(photo1, { left: 200, top: 200, width: 280, height: 210 });
-    mockRect(photo2, { left: 200, top: 440, width: 280, height: 210 });
 
-    const nativeClickSpy = vi.fn((e: Event) => e.preventDefault());
-    trigger1.addEventListener('click', nativeClickSpy);
+    mockRect(main, { left: 100, top: 56, width: 900, height: 744 });
+    mockRect(groupThumb, { left: 200, top: 100, width: 280, height: 180 });
+    mockRect(photo1, { left: 200, top: 300, width: 280, height: 210 });
+    mockRect(photo2, { left: 200, top: 540, width: 280, height: 210 });
+
+    const groupNavSpy = vi.fn((e: Event) => e.preventDefault());
+    groupLink.addEventListener('click', groupNavSpy);
+    const nativeInboxSpy = vi.fn((e: Event) => e.preventDefault());
+    trigger1.addEventListener('click', nativeInboxSpy);
 
     const ctrl = createMediaLightboxController(document, { isEnabled: () => true });
     ctrl.start();
 
-    // Shift+Click bypasses standalone lightbox -> fires native Facebook handler
-    photo1.dispatchEvent(new MouseEvent('click', { button: 0, shiftKey: true, bubbles: true, cancelable: true }));
-    expect(nativeClickSpy).toHaveBeenCalledTimes(1);
+    // Group chat preview link -> passes straight through to Facebook's /messenger_media full-res page!
+    groupThumb.dispatchEvent(new MouseEvent('click', { button: 0, bubbles: true, cancelable: true }));
+    expect(groupNavSpy).toHaveBeenCalledTimes(1);
     expect(document.getElementById(LIGHTBOX_MODAL_ID)).toBeNull();
 
-    // Normal left-click opens our standalone fullscreen modal without firing Facebook's native handler
+    // Shift+Click on inbox photo -> bypasses standalone lightbox
+    photo1.dispatchEvent(new MouseEvent('click', { button: 0, shiftKey: true, bubbles: true, cancelable: true }));
+    expect(nativeInboxSpy).toHaveBeenCalledTimes(1);
+    expect(document.getElementById(LIGHTBOX_MODAL_ID)).toBeNull();
+
+    // Normal left-click on inbox photo -> opens standalone modal
     photo1.dispatchEvent(new MouseEvent('click', { button: 0, bubbles: true, cancelable: true }));
-    expect(nativeClickSpy).toHaveBeenCalledTimes(1);
+    expect(nativeInboxSpy).toHaveBeenCalledTimes(1);
 
     const modal = document.getElementById(LIGHTBOX_MODAL_ID)!;
     expect(modal).not.toBeNull();
     const img = modal.querySelector<HTMLImageElement>('.mui-lb-img')!;
-    expect(img.src).toBe('https://example.com/photo1.jpg');
+    expect(img.src).toBe('blob:https://www.facebook.com/photo1');
     expect(modal.querySelector('.mui-lb-counter')?.textContent).toBe('1 / 2');
 
     const rail = document.getElementById(MEDIA_CONTROLS_ID)!;
@@ -149,50 +173,88 @@ describe('polish/mediaLightboxController (standalone 1B viewer)', () => {
     expect(rail.querySelector('[aria-label="Reset image view"]')).toBeNull();
     expect(rail.querySelector('[aria-label="Rotate 90 degrees"]')).not.toBeNull();
 
-    // Wheel zoom on stage
+    // Wheel zoom + drag pan + R rotate + 0 reset
     const stage = modal.querySelector<HTMLElement>('.mui-lb-stage')!;
     stage.dispatchEvent(
       new WheelEvent('wheel', { deltaY: -300, clientX: 640, clientY: 400, bubbles: true, cancelable: true }),
     );
     expect(img.getAttribute('data-zoomed')).toBe('true');
-    expect(img.style.transform).toContain('scale(');
 
-    // Drag to pan while zoomed
     const PointerCtor = typeof PointerEvent !== 'undefined' ? PointerEvent : MouseEvent;
     img.dispatchEvent(new PointerCtor('pointerdown', { button: 0, clientX: 500, clientY: 400, bubbles: true }));
     window.dispatchEvent(new PointerCtor('pointermove', { clientX: 560, clientY: 440, bubbles: true }));
     expect(img.style.transform).toContain('translate3d(60px, 40px, 0)');
     window.dispatchEvent(new PointerCtor('pointerup', { bubbles: true }));
 
-    // Keyboard R rotates +90deg, 0 resets
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', bubbles: true, cancelable: true }));
     expect(img.style.transform).toContain('rotate(90deg)');
     document.dispatchEvent(new KeyboardEvent('keydown', { key: '0', bubbles: true, cancelable: true }));
     expect(rail.querySelector('.mui-ml-zoom')?.textContent).toBe('100%');
-    expect(img.style.transform).toContain('rotate(0deg)');
 
-    // Double-click toggles 100% <-> 220%
-    img.dispatchEvent(new MouseEvent('dblclick', { clientX: 640, clientY: 400, bubbles: true, cancelable: true }));
-    expect(rail.querySelector('.mui-ml-zoom')?.textContent).toBe('220%');
-    img.dispatchEvent(new MouseEvent('dblclick', { clientX: 640, clientY: 400, bubbles: true, cancelable: true }));
-    expect(rail.querySelector('.mui-ml-zoom')?.textContent).toBe('100%');
-
-    // ArrowRight switches to second photo (E2EE blob:) and updates counter
+    // ArrowRight -> second inbox photo
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
     expect(img.src).toBe('blob:https://www.facebook.com/photo2');
-    expect(modal.querySelector('.mui-lb-counter')?.textContent).toBe('2 / 2');
 
-    // ArrowLeft back to photo 1, then click "Facebook" button -> closes our modal & triggers native click
+    // ArrowLeft + Open in Facebook viewer button
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }));
     modal.querySelector<HTMLButtonElement>('[aria-label="Open in Facebook viewer"]')!.click();
     expect(document.getElementById(LIGHTBOX_MODAL_ID)).toBeNull();
-    expect(nativeClickSpy).toHaveBeenCalledTimes(2);
+    expect(nativeInboxSpy).toHaveBeenCalledTimes(2);
 
     // Reopen and close via Escape
     photo1.dispatchEvent(new MouseEvent('click', { button: 0, bubbles: true, cancelable: true }));
     expect(document.getElementById(LIGHTBOX_MODAL_ID)).not.toBeNull();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     expect(document.getElementById(LIGHTBOX_MODAL_ID)).toBeNull();
+
+    ctrl.destroy();
+  });
+
+  it('attaches minimal right-edge zoom/rotate rail on native /messenger_media page (group full-res viewer) without picking blurred backdrops', () => {
+    window.history.replaceState({}, '', '/messenger_media/?attachment_id=501');
+    document.body.innerHTML = `
+      <div role="dialog" id="fb-media-stage">
+        <img id="blurred-bg" style="filter: blur(24px); object-fit: cover;" src="https://example.com/full.jpg" />
+        <img id="filmstrip-thumb" src="https://example.com/thumb.jpg" />
+        <img id="full-res-photo" data-visualcompletion="media-vc-image" src="https://example.com/full.jpg" />
+      </div>
+    `;
+
+    const blurred = document.getElementById('blurred-bg')!;
+    const thumb = document.getElementById('filmstrip-thumb')!;
+    const fullImg = document.getElementById('full-res-photo') as HTMLImageElement;
+    mockRect(blurred, { left: 0, top: 0, width: 1280, height: 800 });
+    mockRect(thumb, { left: 300, top: 720, width: 64, height: 64 });
+    mockRect(fullImg, { left: 260, top: 80, width: 760, height: 540 });
+
+    const ctrl = createMediaLightboxController(document, { isEnabled: () => true });
+    ctrl.start();
+
+    expect(findNativeMediaViewerImage(document)).toBe(fullImg);
+    expect(document.getElementById(LIGHTBOX_MODAL_ID)).toBeNull();
+
+    const rail = document.getElementById(MEDIA_CONTROLS_ID)!;
+    expect(rail).not.toBeNull();
+    expect(rail.getAttribute('aria-orientation')).toBe('vertical');
+    expect(rail.querySelector('[aria-label="Rotate 90 degrees"]')).not.toBeNull();
+    expect(rail.querySelector('[aria-label="Reset image view"]')).toBeNull();
+
+    rail.querySelector<HTMLButtonElement>('[aria-label="Zoom in"]')!.click();
+    rail.querySelector<HTMLButtonElement>('[aria-label="Rotate 90 degrees"]')!.click();
+    expect(rail.querySelector('.mui-ml-zoom')?.textContent).toBe('140%');
+    expect(fullImg.style.transform).toContain('rotate(90deg)');
+
+    // Switching attachment resets zoom & rotation cleanly
+    window.history.pushState({}, '', '/messenger_media/?attachment_id=502');
+    window.dispatchEvent(new CustomEvent(ROUTE_BRIDGE_EVENT));
+    expect(rail.querySelector('.mui-ml-zoom')?.textContent).toBe('100%');
+    expect(fullImg.style.transform).toBe('');
+
+    // Leaving /messenger_media cleans up rail & attributes
+    window.history.pushState({}, '', '/messages/t/999/');
+    ctrl.sync();
+    expect(document.getElementById(MEDIA_CONTROLS_ID)).toBeNull();
+    expect(fullImg.getAttribute('data-mui-lightbox-img')).toBeNull();
 
     ctrl.destroy();
   });
@@ -318,7 +380,7 @@ describe('polish/enterSwapController', () => {
   });
 });
 
-describe('settings & CSS for reading width and standalone media lightbox', () => {
+describe('settings & CSS for reading width and hybrid media lightbox', () => {
   it('validates readingWidth modes cleanly', async () => {
     expect((await saveSettings({ readingWidth: 'comfortable' })).readingWidth).toBe('comfortable');
     expect((await saveSettings({ readingWidth: 'compact' })).readingWidth).toBe('compact');

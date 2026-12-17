@@ -720,7 +720,7 @@ export const PopupApp: FunctionComponent = () => {
 
             <MiniToggleRow
               label="Media lightbox"
-              description="Open chat photos in a fast fullscreen viewer with zoom, pan, rotate, copy, and download (Shift+Click for Facebook viewer)."
+              description="Fast fullscreen viewer for inbox photos and right-edge zoom & rotate controls on group media pages."
               checked={settings.mediaLightbox}
               disabled={controlsDisabled}
               onChange={(mediaLightbox) => update({ mediaLightbox })}

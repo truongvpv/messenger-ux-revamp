@@ -109,7 +109,7 @@ describe('content/controller & popup/PopupApp', () => {
       expect(getByText('Instant type')).toBeTruthy();
       expect(getByText('Enter for newline')).toBeTruthy();
       expect(getByText('Confirm quick like')).toBeTruthy();
-      expect(getByText('Media zoom & rotate')).toBeTruthy();
+      expect(getByText('Media lightbox')).toBeTruthy();
       expect(getByText('Off')).toBeTruthy();
     });
     expect(queryByText(/17 chats/i)).toBeNull();

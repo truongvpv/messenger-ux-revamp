@@ -1766,22 +1766,202 @@ html[data-mui-plus="on"][data-mui-reading-width="compact"] [data-mui-right-sideb
 }
 
 /* ==========================================================================
-   Media Lightbox Controls (vertical right-edge rail for zoom, pan & rotate)
+   Standalone Media Lightbox (instant fullscreen photo viewer + right rail)
+   Mounted on document.body outside Facebook's React tree: zero DOM clashes,
+   unclipped rotation & cursor-centered zoom across regular, E2EE & channel chats
    ========================================================================== */
-[data-mui-lightbox-img="true"][data-mui-lightbox-zoomed="true"] {
-  cursor: grab !important;
+@keyframes mui-lb-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
-[data-mui-lightbox-img="true"][data-mui-lightbox-dragging="true"] {
-  cursor: grabbing !important;
-  user-select: none !important;
+@keyframes mui-lb-img-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+#mui-lightbox-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483050;
+  background: rgba(10, 10, 12, 0.92);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: #f4f4f5;
+  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
+  animation: mui-lb-fade-in 150ms ease-out both;
+  user-select: none;
+}
+
+html[data-mui-plus="on"][data-mui-skin="oled"] #mui-lightbox-modal {
+  background: rgba(0, 0, 0, 0.96);
+}
+
+#mui-lightbox-modal .mui-lb-stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 58px 84px 44px;
+  box-sizing: border-box;
+}
+
+#mui-lightbox-modal .mui-lb-img {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 6px;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65);
+  transform-origin: center center;
+  will-change: transform;
+  animation: mui-lb-img-in 180ms var(--mui-spring-ease) both;
+  cursor: zoom-in;
+}
+
+#mui-lightbox-modal .mui-lb-img[data-zoomed="true"] {
+  cursor: grab;
+}
+
+#mui-lightbox-modal .mui-lb-img[data-dragging="true"] {
+  cursor: grabbing;
+}
+
+#mui-lightbox-modal .mui-lb-topbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 58px;
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+  z-index: 2;
+}
+
+#mui-lightbox-modal .mui-lb-counter {
+  pointer-events: auto;
+  font-size: 12px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  color: #e4e4e7;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(24, 24, 27, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+#mui-lightbox-modal .mui-lb-actions {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+#mui-lightbox-modal .mui-lb-pill-btn,
+#mui-lightbox-modal .mui-lb-icon-btn {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(24, 24, 27, 0.86);
+  color: #f4f4f5;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 9px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 120ms ease, border-color 120ms ease, transform 90ms ease;
+}
+
+#mui-lightbox-modal .mui-lb-icon-btn {
+  width: 32px;
+  padding: 0;
+  font-size: 18px;
+  line-height: 1;
+}
+
+#mui-lightbox-modal .mui-lb-pill-btn:hover,
+#mui-lightbox-modal .mui-lb-icon-btn:hover {
+  background: rgba(45, 45, 50, 0.95);
+  border-color: rgba(255, 255, 255, 0.26);
+}
+
+#mui-lightbox-modal .mui-lb-pill-btn:active,
+#mui-lightbox-modal .mui-lb-icon-btn:active {
+  transform: scale(0.96);
+}
+
+#mui-lightbox-modal .mui-lb-pill-btn:focus-visible,
+#mui-lightbox-modal .mui-lb-icon-btn:focus-visible,
+#mui-lightbox-modal .mui-lb-nav-btn:focus-visible,
+#mui-media-controls .mui-ml-btn:focus-visible {
+  outline: 2px solid #fafafa;
+  outline-offset: 2px;
+}
+
+#mui-lightbox-modal .mui-lb-nav-btn {
+  position: fixed;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(24, 24, 27, 0.82);
+  color: #f4f4f5;
+  font-family: inherit;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+  transition: background-color 120ms ease, opacity 120ms ease, transform 110ms ease;
+}
+
+#mui-lightbox-modal .mui-lb-prev {
+  left: 18px;
+}
+
+#mui-lightbox-modal .mui-lb-next {
+  right: 18px;
+}
+
+#mui-lightbox-modal .mui-lb-nav-btn:hover:not(:disabled) {
+  background: rgba(45, 45, 50, 0.95);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+#mui-lightbox-modal .mui-lb-nav-btn:disabled {
+  opacity: 0.25;
+  cursor: not-allowed;
 }
 
 #mui-media-controls {
   position: fixed;
   top: 72px;
   right: 18px;
-  z-index: 2147483002;
+  z-index: 3;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1789,25 +1969,17 @@ html[data-mui-plus="on"][data-mui-reading-width="compact"] [data-mui-right-sideb
   width: 48px;
   padding: 6px 5px;
   border-radius: 14px;
-  background: rgba(36, 37, 38, 0.94);
-  color: #e4e6eb;
+  background: rgba(24, 24, 27, 0.9);
+  color: #f4f4f5;
   border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.52);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
 }
 
 html[data-mui-plus="on"][data-mui-skin="oled"] #mui-media-controls {
   background: rgba(8, 8, 10, 0.96);
   color: #fafafa;
-}
-
-html[data-mui-plus="on"][data-mui-theme="light"]:not([data-mui-skin="oled"]) #mui-media-controls {
-  background: rgba(255, 255, 255, 0.96);
-  color: #111827;
-  border-color: rgba(15, 23, 42, 0.12);
-  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.16);
 }
 
 #mui-media-controls .mui-ml-btn {
@@ -1832,17 +2004,8 @@ html[data-mui-plus="on"][data-mui-theme="light"]:not([data-mui-skin="oled"]) #mu
   background: rgba(255, 255, 255, 0.14);
 }
 
-html[data-mui-plus="on"][data-mui-theme="light"]:not([data-mui-skin="oled"]) #mui-media-controls .mui-ml-btn:hover:not(:disabled) {
-  background: rgba(15, 23, 42, 0.08);
-}
-
-#mui-media-controls .mui-ml-btn:focus-visible {
-  outline: 2px solid #fafafa;
-  outline-offset: 1px;
-}
-
 #mui-media-controls .mui-ml-btn:disabled {
-  opacity: 0.35;
+  opacity: 0.32;
   cursor: not-allowed;
 }
 
@@ -1868,10 +2031,6 @@ html[data-mui-plus="on"][data-mui-theme="light"]:not([data-mui-skin="oled"]) #mu
   height: 1px;
   background: rgba(255, 255, 255, 0.16);
   margin: 2px 0;
-}
-
-html[data-mui-plus="on"][data-mui-theme="light"]:not([data-mui-skin="oled"]) #mui-media-controls .mui-ml-sep {
-  background: rgba(15, 23, 42, 0.14);
 }
 `;
 

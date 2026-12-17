@@ -719,8 +719,8 @@ export const PopupApp: FunctionComponent = () => {
             />
 
             <MiniToggleRow
-              label="Media zoom & rotate"
-              description="Scroll to zoom (100% to 400%), drag to pan, and rotate images inside Messenger media viewer."
+              label="Media lightbox"
+              description="Open chat photos in a fast fullscreen viewer with zoom, pan, rotate, copy, and download (Shift+Click for Facebook viewer)."
               checked={settings.mediaLightbox}
               disabled={controlsDisabled}
               onChange={(mediaLightbox) => update({ mediaLightbox })}

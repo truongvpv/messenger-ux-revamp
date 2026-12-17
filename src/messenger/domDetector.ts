@@ -18,22 +18,47 @@ const INFO_BUTTON_PATTERNS = [
   /thông tin về cuộc trò chuyện/i,
   /thông tin về đoạn chat/i,
   /thông tin đoạn chat/i,
+  /thông tin về kênh/i,
+  /thông tin kênh/i,
+  /thông tin về cộng đồng/i,
+  /thông tin cộng đồng/i,
   /đóng thông tin/i,
   /mở thông tin/i,
   /conversation information/i,
   /close conversation information/i,
+  /channel information/i,
+  /channel info/i,
+  /community information/i,
+  /community info/i,
+  /close channel/i,
+  /close community/i,
   /chat info/i,
+];
+
+const INFO_BUTTON_OPEN_LABEL_PATTERNS = [
+  /đóng thông tin/i,
+  /close conversation/i,
+  /close chat/i,
+  /close channel/i,
+  /close community/i,
 ];
 
 const RIGHT_SIDEBAR_SECTION_PATTERNS = [
   /thông tin về đoạn chat/i,
+  /thông tin về kênh/i,
+  /thông tin về cộng đồng/i,
   /tùy chỉnh đoạn chat/i,
   /tùy chọn nhóm/i,
   /thành viên trong đoạn chat/i,
+  /quản trị viên kênh/i,
   /file phương tiện và file/i,
+  /file phương tiện,\s*file/i,
   /quyền riêng tư và hỗ trợ/i,
   /xem tin nhắn đã ghim/i,
   /chat info/i,
+  /channel info/i,
+  /community info/i,
+  /channel admins?/i,
   /customize chat/i,
   /group options/i,
   /chat members/i,
@@ -226,12 +251,23 @@ export function hasOpenFacebookDialogOrMenu(
   return false;
 }
 
+export function isInfoButtonOpen(el: Element | null): boolean | null {
+  if (!el) return null;
+  const pressed = el.getAttribute('aria-pressed') ?? el.getAttribute('aria-expanded');
+  if (pressed === 'true') return true;
+  if (pressed === 'false') return false;
+  const label = el.getAttribute('aria-label') ?? el.getAttribute('title') ?? '';
+  if (label && INFO_BUTTON_OPEN_LABEL_PATTERNS.some((rx) => rx.test(label))) {
+    return true;
+  }
+  return null;
+}
+
 export function isRightSidebarOpen(doc: Document): boolean {
   if (findRightSidebarContainer(doc) !== null) return true;
   const infoBtn = findInfoButton(doc);
-  if (infoBtn) {
-    const pressed = infoBtn.getAttribute('aria-pressed') ?? infoBtn.getAttribute('aria-expanded');
-    if (pressed === 'true') return true;
+  if (infoBtn && isInfoButtonOpen(infoBtn) === true) {
+    return true;
   }
   return false;
 }

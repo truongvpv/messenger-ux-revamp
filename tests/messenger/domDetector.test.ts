@@ -133,4 +133,36 @@ describe('messenger/domDetector', () => {
     document.body.style.backgroundColor = 'rgb(255, 255, 255)';
     expect(isDarkTheme(document)).toBe(false);
   });
+
+  it('detects broadcast/community channel "i" button and right sidebar without composer', () => {
+    document.body.innerHTML = `
+      <div id="mount_0_0_fb">
+        <div role="banner" style="height:56px">Nav</div>
+        <div class="shell">
+          <div role="navigation" aria-label="Đoạn chat">
+            <a href="/messages/t/1210274197964775/" aria-current="page"><span>Hội anh em học dốt FTU</span></a>
+          </div>
+          <div role="main">
+            <div class="chat-header">
+              <h2>Hội anh em học dốt FTU</h2>
+              <div role="button" aria-label="Thông tin về kênh" aria-pressed="true">i</div>
+            </div>
+            <div role="grid"><div role="row">Channel message</div></div>
+          </div>
+          <div class="channel-right-col" data-testid="channel-rs">
+            <div><span>Thông tin về kênh</span></div>
+            <div><span>File phương tiện, file và liên kết</span></div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const infoBtn = findInfoButton(document);
+    expect(infoBtn).not.toBeNull();
+    expect(infoBtn?.getAttribute('aria-label')).toBe('Thông tin về kênh');
+
+    const panel = findRightSidebarContainer(document);
+    expect(panel).not.toBeNull();
+    expect(panel?.getAttribute('data-testid')).toBe('channel-rs');
+  });
 });

@@ -160,7 +160,8 @@ html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [data-
 }
 
 /* Right sidebar true OLED black when no custom right wallpaper is set */
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] {
+html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"],
+html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] [data-mui-rs-card="true"] {
   background-color: #000000 !important;
 }
 
@@ -169,13 +170,16 @@ html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-
 html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] > div > div > div,
 html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] > div > div > div > div,
 html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] > div > div > div > div > div,
+html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] > div > div > div > div > div > div,
+html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] [data-mui-rs-surface="true"],
 html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] [role="complementary"],
 html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] [role="region"] {
   background-color: transparent !important;
 }
 
 html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [data-mui-left-surface="true"],
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] {
+html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"][data-mui-rs-card="true"],
+html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] [data-mui-rs-card="true"] {
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
 
@@ -269,6 +273,11 @@ html[data-mui-plus="on"] [data-mui-right-sidebar="true"] {
   margin-left: 12px !important;
 }
 
+/* Suppress auto-opened right sidebar on thread switch when user's persisted state is CLOSED */
+html[data-mui-plus="on"] [data-mui-right-sidebar="true"][data-mui-rs-suppress="true"] {
+  display: none !important;
+}
+
 html[data-mui-plus="on"][data-mui-sidebar-anim="on"] [data-mui-right-sidebar="true"][data-mui-sidebar-state="pre-enter"] {
   width: 0 !important;
   min-width: 0 !important;
@@ -283,10 +292,10 @@ html[data-mui-plus="on"][data-mui-sidebar-anim="on"] [data-mui-right-sidebar="tr
 }
 
 html[data-mui-plus="on"][data-mui-sidebar-anim="on"] [data-mui-right-sidebar="true"][data-mui-sidebar-state="entering"] {
-  width: var(--mui-rs-width, 360px) !important;
+  width: var(--mui-rs-col-width, var(--mui-rs-width, 360px)) !important;
   min-width: 0 !important;
-  max-width: var(--mui-rs-width, 360px) !important;
-  flex-basis: var(--mui-rs-width, 360px) !important;
+  max-width: var(--mui-rs-col-width, var(--mui-rs-width, 360px)) !important;
+  flex-basis: var(--mui-rs-col-width, var(--mui-rs-width, 360px)) !important;
   flex-shrink: 0 !important;
   margin-left: 12px !important;
   opacity: 1 !important;
@@ -299,10 +308,10 @@ html[data-mui-plus="on"][data-mui-sidebar-anim="on"] [data-mui-right-sidebar="tr
 }
 
 html[data-mui-plus="on"][data-mui-sidebar-anim="on"] [data-mui-right-sidebar="true"][data-mui-sidebar-state="pre-close"] {
-  width: var(--mui-rs-width, 360px) !important;
+  width: var(--mui-rs-col-width, var(--mui-rs-width, 360px)) !important;
   min-width: 0 !important;
-  max-width: var(--mui-rs-width, 360px) !important;
-  flex-basis: var(--mui-rs-width, 360px) !important;
+  max-width: var(--mui-rs-col-width, var(--mui-rs-width, 360px)) !important;
+  flex-basis: var(--mui-rs-col-width, var(--mui-rs-width, 360px)) !important;
   flex-shrink: 0 !important;
   margin-left: 12px !important;
   opacity: 1 !important;
@@ -333,7 +342,7 @@ html[data-mui-plus="on"][data-mui-sidebar-anim="on"] [data-mui-right-sidebar="tr
 html[data-mui-plus="on"][data-mui-sidebar-anim="on"] [data-mui-right-sidebar="true"][data-mui-sidebar-state="entering"] > *,
 html[data-mui-plus="on"][data-mui-sidebar-anim="on"] [data-mui-right-sidebar="true"][data-mui-sidebar-state="pre-close"] > *,
 html[data-mui-plus="on"][data-mui-sidebar-anim="on"] [data-mui-right-sidebar="true"][data-mui-sidebar-state="closing"] > * {
-  min-width: var(--mui-rs-width, 360px) !important;
+  min-width: var(--mui-rs-col-width, var(--mui-rs-width, 360px)) !important;
   box-sizing: border-box !important;
 }
 
@@ -396,16 +405,25 @@ html[data-mui-plus="on"][data-mui-press="on"] [data-mui-right-sidebar="true"] [d
    Uses position: fixed on ::before when open so scrolling NEVER moves the image,
    and switches to position: absolute during enter/close slide animations!
    ========================================================================== */
-html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"] {
-  position: relative !important;
-  isolation: isolate !important;
-  background-color: transparent !important;
+html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"],
+html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"] .__fb-dark-mode,
+html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"] [data-mui-rs-card="true"] {
   --surface-background: transparent !important;
   --card-background: transparent !important;
   --card-background-flat: transparent !important;
   --messenger-card-background: transparent !important;
+  --messenger-surface-background: transparent !important;
   --web-wash: transparent !important;
+  --wash: transparent !important;
+  --bg-primary: transparent !important;
+  --bg-secondary: transparent !important;
   --secondary-button-background: rgba(255, 255, 255, 0.16) !important;
+}
+
+html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"] {
+  position: relative !important;
+  isolation: isolate !important;
+  background-color: transparent !important;
 }
 
 html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"]::before {
@@ -429,18 +447,18 @@ html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"]::b
   z-index: 0;
 }
 
-/* During slide-in/slide-out animations, glide the wallpaper seamlessly with the sidebar */
+/* During slide-in/slide-out animations, glide the wallpaper seamlessly with the sidebar card */
 html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"][data-mui-sidebar-state="pre-enter"]::before,
 html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"][data-mui-sidebar-state="entering"]::before,
 html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"][data-mui-sidebar-state="pre-close"]::before,
 html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"][data-mui-sidebar-state="closing"]::before {
   position: absolute !important;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  top: var(--mui-rs-inset-top, 0px);
+  left: var(--mui-rs-inset-left, 0px);
+  right: var(--mui-rs-inset-right, 0px);
+  bottom: var(--mui-rs-inset-bottom, 0px);
   width: var(--mui-rs-width, 360px);
-  height: 100%;
+  height: calc(100% - var(--mui-rs-inset-top, 0px) - var(--mui-rs-inset-bottom, 0px));
 }
 
 /* Keep all interactive sidebar content layered cleanly above the fixed ::before background */
@@ -449,14 +467,19 @@ html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"] > 
   z-index: 1;
 }
 
-/* Make Facebook's structural wrapper divs transparent so the fixed wallpaper fills 100% edge-to-edge
-   (including under scrollbars!) without touching colored badges, online dots, theme swatches, or avatars */
+/* Make Facebook's structural wrapper divs & deep channel cards transparent so the fixed wallpaper
+   fills 100% edge-to-edge (including Community/Broadcast Channels & scrollbars!) without touching
+   colored badges, online dots, theme swatches, or avatars */
 html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"] > div,
 html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"] > div > div,
 html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"] > div > div > div,
 html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"] > div > div > div > div,
 html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"] > div > div > div > div > div,
 html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"] > div > div > div > div > div > div,
+html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"] > div > div > div > div > div > div > div,
+html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"] > div > div > div > div > div > div > div > div,
+html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"] [data-mui-rs-card="true"],
+html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"] [data-mui-rs-surface="true"],
 html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"] [role="complementary"],
 html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"] [role="region"] {
   background-color: transparent !important;

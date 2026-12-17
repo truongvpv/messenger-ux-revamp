@@ -9,6 +9,7 @@ export interface PolishSettings {
   chatRowPress: boolean;
   sidebarAnimation: boolean;
   leftSidebarCollapsed: boolean;
+  rightSidebarPreferredOpen: boolean | null;
   rightClickMenus: boolean;
   nativePolish: boolean;
 }
@@ -21,6 +22,7 @@ export const DEFAULT_SETTINGS: PolishSettings = {
   chatRowPress: true,
   sidebarAnimation: true,
   leftSidebarCollapsed: false,
+  rightSidebarPreferredOpen: null,
   rightClickMenus: true,
   nativePolish: true,
 };
@@ -87,6 +89,12 @@ function mergeSettings(raw: unknown): PolishSettings {
       typeof obj.leftSidebarCollapsed === 'boolean'
         ? obj.leftSidebarCollapsed
         : DEFAULT_SETTINGS.leftSidebarCollapsed,
+    rightSidebarPreferredOpen:
+      typeof obj.rightSidebarPreferredOpen === 'boolean'
+        ? obj.rightSidebarPreferredOpen
+        : obj.rightSidebarPreferredOpen === null
+          ? null
+          : DEFAULT_SETTINGS.rightSidebarPreferredOpen,
     rightClickMenus:
       typeof obj.rightClickMenus === 'boolean'
         ? obj.rightClickMenus

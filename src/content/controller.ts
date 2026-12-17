@@ -209,7 +209,13 @@ export function createPolishController(doc: Document = document): PolishControll
     });
     leftSidebarController.start();
 
-    sidebarController = createSidebarController(doc, () => settings);
+    sidebarController = createSidebarController(doc, () => settings, {
+      getPreferredOpen: () => settings.rightSidebarPreferredOpen,
+      onPreferredOpenChange: (next) => {
+        settings = { ...settings, rightSidebarPreferredOpen: next };
+        void saveSettings({ rightSidebarPreferredOpen: next });
+      },
+    });
     sidebarController.start();
 
     observer = new MutationObserver(() => {
@@ -264,7 +270,10 @@ export function createPolishController(doc: Document = document): PolishControll
       routeGuard = createRouteGuard({
         onEnter: () => mountSession(),
         onRouteChange: () => {
-          if (mounted) runSync();
+          if (mounted) {
+            sidebarController?.onRouteChange();
+            runSync();
+          }
         },
         onLeave: () => unmountSession(),
       });

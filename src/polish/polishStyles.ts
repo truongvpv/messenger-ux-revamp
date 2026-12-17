@@ -40,12 +40,29 @@ html[data-mui-plus="on"][data-mui-intensity="snappy"] {
   --mui-press-scale: 0.962;
 }
 
-/* Remove Facebook's unused root-page scrollbar track on the far right edge of /messages */
+/* Remove Facebook's unused root-page & outer-shell scrollbars on /messages
+   and prevent browser focus auto-scroll / search dropdowns from scrolling the whole page */
 html[data-mui-plus="on"],
 html[data-mui-plus="on"] body {
   overflow: hidden !important;
+  overflow: clip !important;
   height: 100vh !important;
   max-height: 100vh !important;
+  overscroll-behavior: none !important;
+}
+
+html[data-mui-plus="on"] [data-mui-workspace-lock="full"] {
+  overflow: hidden !important;
+  overflow: clip !important;
+  max-height: 100vh !important;
+  overscroll-behavior: none !important;
+}
+
+html[data-mui-plus="on"] [data-mui-workspace-lock="below-banner"] {
+  overflow: hidden !important;
+  overflow: clip !important;
+  max-height: calc(100vh - var(--mui-topbar-h, 56px)) !important;
+  overscroll-behavior: none !important;
 }
 
 /* Native+ global typography & scrollbar polish */
@@ -653,6 +670,103 @@ html[data-mui-plus="on"][data-mui-ls-bg="on"] [data-mui-left-search-wrap="true"]
 
 html[data-mui-plus="on"][data-mui-ls-bg="on"] [data-mui-chat-card="true"][data-mui-chat-active="true"] a {
   backdrop-filter: blur(8px);
+}
+
+/* ==========================================================================
+   Messenger Left Search Results Panel Optimization
+   Keeps search dropdown strictly inside the floating left sidebar card bounds,
+   prevents full-page scroll overflow, and harmonizes with OLED & left wallpapers
+   ========================================================================== */
+html[data-mui-plus="on"] [data-mui-search-panel="true"] {
+  height: var(--mui-search-max-h) !important;
+  min-height: 0 !important;
+  max-height: var(--mui-search-max-h) !important;
+  max-width: var(--mui-search-width, 100%) !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  overscroll-behavior: contain !important;
+  box-sizing: border-box !important;
+  border-bottom-left-radius: var(--mui-search-radius, 12px) !important;
+  border-bottom-right-radius: var(--mui-search-radius, 12px) !important;
+  box-shadow: none !important;
+  scrollbar-width: thin;
+  scrollbar-color: var(--mui-scrollbar-thumb) transparent;
+}
+
+html[data-mui-plus="on"] [data-mui-search-panel="true"] [data-mui-search-inner="true"] {
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+html[data-mui-plus="on"][data-mui-native-polish="on"] [data-mui-search-panel="true"]::-webkit-scrollbar,
+html[data-mui-plus="on"][data-mui-native-polish="on"] [data-mui-search-panel="true"] ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+html[data-mui-plus="on"] [data-mui-search-panel="true"]::-webkit-scrollbar-track,
+html[data-mui-plus="on"] [data-mui-search-panel="true"] ::-webkit-scrollbar-track {
+  background: transparent !important;
+}
+
+html[data-mui-plus="on"][data-mui-native-polish="on"] [data-mui-search-panel="true"]::-webkit-scrollbar-thumb,
+html[data-mui-plus="on"][data-mui-native-polish="on"] [data-mui-search-panel="true"] ::-webkit-scrollbar-thumb {
+  background: var(--mui-scrollbar-thumb);
+  border-radius: 999px;
+}
+
+html[data-mui-plus="on"][data-mui-native-polish="on"] [data-mui-search-panel="true"]::-webkit-scrollbar-thumb:hover,
+html[data-mui-plus="on"][data-mui-native-polish="on"] [data-mui-search-panel="true"] ::-webkit-scrollbar-thumb:hover {
+  background: var(--mui-scrollbar-thumb-hover);
+}
+
+/* OLED Black parity for search results panel */
+html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [data-mui-search-panel="true"] {
+  background-color: #000000 !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow:
+    inset 1px 0 0 0 rgba(255, 255, 255, 0.08),
+    inset -1px 0 0 0 rgba(255, 255, 255, 0.08),
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [data-mui-search-panel="true"] > div:not([role="button"]):not(button),
+html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [data-mui-search-panel="true"] > div > div:not([role="button"]):not(button),
+html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [data-mui-search-panel="true"] > div > div > div:not([role="button"]):not(button),
+html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [data-mui-search-panel="true"] [role="listbox"],
+html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [data-mui-search-panel="true"] ul {
+  background-color: transparent !important;
+}
+
+/* Custom Left Sidebar Wallpaper parity: fade underlying chat list & blend search seamlessly */
+html[data-mui-plus="on"][data-mui-ls-bg="on"] [data-mui-left-surface="true"][data-mui-left-search-open="true"] [role="grid"],
+html[data-mui-plus="on"][data-mui-ls-bg="on"] [data-mui-left-surface="true"][data-mui-left-search-open="true"] [data-mui-left-fade-collapsed="true"] {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+html[data-mui-plus="on"][data-mui-ls-bg="on"] [data-mui-search-panel="true"] {
+  background-color: transparent !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.1) !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+
+html[data-mui-plus="on"][data-mui-ls-bg="on"] [data-mui-search-panel="true"] > div:not([role="button"]):not(button),
+html[data-mui-plus="on"][data-mui-ls-bg="on"] [data-mui-search-panel="true"] > div > div:not([role="button"]):not(button),
+html[data-mui-plus="on"][data-mui-ls-bg="on"] [data-mui-search-panel="true"] > div > div > div:not([role="button"]):not(button),
+html[data-mui-plus="on"][data-mui-ls-bg="on"] [data-mui-search-panel="true"] > div > div > div > div:not([role="button"]):not(button),
+html[data-mui-plus="on"][data-mui-ls-bg="on"] [data-mui-search-panel="true"] [role="listbox"],
+html[data-mui-plus="on"][data-mui-ls-bg="on"] [data-mui-search-panel="true"] ul {
+  background-color: transparent !important;
+}
+
+html[data-mui-plus="on"][data-mui-ls-bg="on"][data-mui-theme="light"] [data-mui-search-panel="true"] {
+  color: #f9fafb;
+  --primary-text: #f9fafb;
+  --secondary-text: rgba(243, 244, 246, 0.82);
+  --primary-icon: #f9fafb;
 }
 
 /* Reduced motion respect */

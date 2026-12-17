@@ -510,4 +510,126 @@ describe('polish/leftSidebarController', () => {
 
     ctrl.destroy();
   });
+
+  it('constrains Messenger search results portal strictly inside left sidebar bounds, locks outer page scroll, and keeps card intact even if [role="grid"] unmounts', () => {
+    const setRect = (el: Element, rect: Partial<DOMRect>) => {
+      el.getBoundingClientRect = () =>
+        ({
+          x: rect.left ?? 0,
+          y: rect.top ?? 0,
+          left: rect.left ?? 0,
+          top: rect.top ?? 0,
+          width: rect.width ?? 0,
+          height: rect.height ?? 0,
+          right: (rect.left ?? 0) + (rect.width ?? 0),
+          bottom: (rect.top ?? 0) + (rect.height ?? 0),
+          toJSON: () => ({}),
+        }) as DOMRect;
+    };
+
+    document.body.innerHTML = `
+      <div id="mount_0_0_fb">
+        <div id="banner" role="banner">
+          <div role="listbox" id="fb-global-search-lb">Global search</div>
+        </div>
+        <div id="workspace-below-banner">
+          <div id="col-wrap">
+            <div id="nav" role="navigation" aria-label="Đoạn chat">
+              <div class="left-header"><h1>Đoạn chat</h1></div>
+              <div class="search-row">
+                <label class="search-pill">
+                  <svg></svg>
+                  <input type="search" aria-label="Tìm kiếm trên Messenger" aria-expanded="true" aria-controls="msgr-search-lb" />
+                </label>
+              </div>
+              <div role="grid"><div role="row"><a href="/messages/t/1/"><img width="56" height="56" /><span>Alice</span></a></div></div>
+            </div>
+          </div>
+          <div id="main" role="main">
+            <div id="main-card" style="border-radius: 12px;">Chat</div>
+          </div>
+        </div>
+        <div class="__fb-dark-mode">
+          <div id="search-portal-shell" style="position: absolute; background-color: rgb(36, 37, 38);">
+            <div id="search-inner-wrap">
+              <ul id="msgr-search-lb" role="listbox">
+                <li>Nội dung tìm kiếm mới đây</li>
+                <li role="option">Bùi Công Vinh</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    Object.defineProperty(document.documentElement, 'clientHeight', { value: 900, configurable: true });
+    const mount = document.getElementById('mount_0_0_fb')!;
+    const banner = document.getElementById('banner')!;
+    const workspace = document.getElementById('workspace-below-banner')!;
+    const nav = document.getElementById('nav')!;
+    const main = document.getElementById('main')!;
+    const mainCard = document.getElementById('main-card')!;
+    const searchPill = document.querySelector<HTMLElement>('.search-pill')!;
+    const portalShell = document.getElementById('search-portal-shell')!;
+    const innerWrap = document.getElementById('search-inner-wrap')!;
+    const lb = document.getElementById('msgr-search-lb')!;
+    const globalLb = document.getElementById('fb-global-search-lb')!;
+
+    setRect(mount, { left: 0, top: 0, width: 1440, height: 900 });
+    setRect(banner, { left: 0, top: 0, width: 1440, height: 56 });
+    setRect(workspace, { left: 0, top: 56, width: 1440, height: 844 });
+    setRect(nav, { left: 12, top: 72, width: 348, height: 812 }); // bottom = 884 (16px bottom gap)
+    setRect(main, { left: 372, top: 56, width: 700, height: 844 });
+    setRect(mainCard, { left: 372, top: 72, width: 700, height: 812 });
+    setRect(searchPill, { left: 28, top: 132, width: 316, height: 36 });
+    // Search portal starts at y=184 and originally overflows past 900px viewport!
+    setRect(portalShell, { left: 12, top: 184, width: 348, height: 880 });
+    setRect(lb, { left: 12, top: 184, width: 348, height: 880 });
+    setRect(globalLb, { left: 12, top: 48, width: 320, height: 400 });
+
+    // Simulate unwanted page scroll before sync
+    workspace.scrollTop = 24;
+
+    const ctrl = createLeftSidebarController(document, {
+      isCollapsed: () => false,
+      onToggleCollapse: vi.fn(),
+    });
+    ctrl.start();
+
+    // Outer workspace containers are scroll-locked and snapped back to top
+    expect(mount.getAttribute('data-mui-workspace-lock')).toBe('full');
+    expect(workspace.getAttribute('data-mui-workspace-lock')).toBe('below-banner');
+    expect(workspace.scrollTop).toBe(0);
+
+    // Search results portal is constrained strictly to navBottom - panelTop (884 - 184 = 700px)
+    expect(portalShell.getAttribute('data-mui-search-panel')).toBe('true');
+    expect(portalShell.style.getPropertyValue('--mui-search-max-h')).toBe('700px');
+    expect(portalShell.style.getPropertyValue('--mui-search-width')).toBe('348px');
+    expect(portalShell.style.getPropertyValue('--mui-search-radius')).toBe('12px');
+    expect(innerWrap.getAttribute('data-mui-search-inner')).toBe('true');
+    expect(nav.getAttribute('data-mui-left-search-open')).toBe('true');
+    // Global Facebook top-bar search dropdown is NEVER touched
+    expect(globalLb.getAttribute('data-mui-search-panel')).toBeNull();
+
+    // Even if Facebook unmounts [role="grid"] during search, left sidebar surface stays intact!
+    nav.querySelector('[role="grid"]')!.remove();
+    ctrl.sync();
+    expect(nav.getAttribute('data-mui-left-surface')).toBe('true');
+    expect(portalShell.getAttribute('data-mui-search-panel')).toBe('true');
+
+    // Closing search cleans up search tags cleanly
+    portalShell.remove();
+    ctrl.sync();
+    expect(nav.getAttribute('data-mui-left-search-open')).toBeNull();
+    expect(document.documentElement.getAttribute('data-mui-left-search-open')).toBeNull();
+
+    // CSS includes overflow: clip scroll locks & search panel rounding/theme rules
+    expect(POLISH_STYLES).toContain('overflow: clip !important;');
+    expect(POLISH_STYLES).toContain('[data-mui-workspace-lock="below-banner"]');
+    expect(POLISH_STYLES).toContain('[data-mui-search-panel="true"]');
+
+    ctrl.destroy();
+    expect(mount.getAttribute('data-mui-workspace-lock')).toBeNull();
+    expect(workspace.getAttribute('data-mui-workspace-lock')).toBeNull();
+  });
 });

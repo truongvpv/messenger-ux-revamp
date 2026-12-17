@@ -1,4 +1,5 @@
 import { findChatRowCards } from '../messenger/domDetector';
+import { createLeftSearchOverlayManager } from './leftSearchOverlay';
 
 export interface LeftSidebarControllerOptions {
   isCollapsed: () => boolean;
@@ -20,12 +21,19 @@ const FALLBACK_EXPANDED_WIDTH = 360;
 type LeftAnimPhase = 'idle' | 'pre-collapse' | 'collapsing' | 'pre-expand' | 'expanding';
 
 function findLeftNavigation(doc: Document): HTMLElement | null {
-  const navs = Array.from(doc.querySelectorAll<HTMLElement>('[role="navigation"]'));
+  const navs = Array.from(doc.querySelectorAll<HTMLElement>('[role="navigation"]')).filter(
+    (nav) => !nav.closest('[role="banner"]'),
+  );
   for (const nav of navs) {
     if (
       nav.querySelector('a[href*="/messages/t/"], a[href*="/messages/e2ee/t/"]') ||
       CHATS_HEADING_RX.test(nav.getAttribute('aria-label') ?? '')
     ) {
+      return nav;
+    }
+  }
+  for (const nav of navs) {
+    if (findChatsHeading(nav) || findSearchElements(nav)) {
       return nav;
     }
   }
@@ -218,8 +226,12 @@ export function createLeftSidebarController(
   const taggedSearchRows = new Set<HTMLElement>();
   const taggedChatFlex = new Set<HTMLElement>();
   const taggedAvatarBoxes = new Set<HTMLElement>();
+  const searchOverlay = createLeftSearchOverlayManager();
 
   let lastLayoutReady = false;
+  let lastBottomGap = 16;
+  let lastCardRadius = '12px';
+  let searchOverlayRaf: number | null = null;
   let prevAppliedCollapsed: boolean | null = null;
   let animPhase: LeftAnimPhase = 'idle';
   let cachedExpandedWidth = FALLBACK_EXPANDED_WIDTH;
@@ -346,14 +358,50 @@ export function createLeftSidebarController(
     applyCollapsedAttr(lastLayoutReady);
   };
 
-  const onSearchWrapClick = (): void => {
-    if (!options.isCollapsed()) return;
-    options.onToggleCollapse(false);
-    applyCollapsedAttr(lastLayoutReady);
-    if (boundSearchInput) {
-      boundSearchInput.focus();
-      queueMicrotask(() => boundSearchInput?.focus());
+  const scheduleSearchOverlaySync = (): void => {
+    if (!trackedNav || !trackedNav.isConnected) return;
+    const run = (): void => {
+      searchOverlayRaf = null;
+      const main = doc.querySelector<HTMLElement>('[role="main"]');
+      if (!trackedNav || !trackedNav.isConnected || !main) return;
+      searchOverlay.sync({
+        doc,
+        nav: trackedNav,
+        main,
+        searchWrap: boundSearchWrap,
+        searchInput: boundSearchInput,
+        bottomGap: lastBottomGap,
+        radius: lastCardRadius,
+      });
+    };
+    if (typeof requestAnimationFrame === 'function') {
+      if (searchOverlayRaf !== null) cancelAnimationFrame(searchOverlayRaf);
+      searchOverlayRaf = requestAnimationFrame(run);
+    } else {
+      run();
     }
+  };
+
+  const onSearchInputActivity = (): void => {
+    searchOverlay.resetPageScroll(doc);
+    scheduleSearchOverlaySync();
+  };
+
+  const onSearchWrapClick = (): void => {
+    if (options.isCollapsed()) {
+      options.onToggleCollapse(false);
+      applyCollapsedAttr(lastLayoutReady);
+      if (boundSearchInput) {
+        boundSearchInput.focus();
+        queueMicrotask(() => boundSearchInput?.focus());
+      }
+    }
+    searchOverlay.resetPageScroll(doc);
+    scheduleSearchOverlaySync();
+  };
+
+  const onWindowScroll = (): void => {
+    searchOverlay.resetPageScroll(doc);
   };
 
   const unbindHeading = (): void => {
@@ -372,6 +420,9 @@ export function createLeftSidebarController(
       boundSearchWrap = null;
     }
     if (boundSearchInput) {
+      boundSearchInput.removeEventListener('focus', onSearchInputActivity);
+      boundSearchInput.removeEventListener('input', onSearchInputActivity);
+      boundSearchInput.removeEventListener('blur', onSearchInputActivity);
       boundSearchInput.removeAttribute('data-mui-left-search-input');
       boundSearchInput = null;
     }
@@ -441,6 +492,8 @@ export function createLeftSidebarController(
         : 56;
     const viewportH = doc.documentElement?.clientHeight || window.innerHeight;
     const refGeom = measureReferenceCardGeometry(bannerBottom, viewportH);
+    lastBottomGap = refGeom.bottomGap;
+    lastCardRadius = refGeom.radius;
 
     nav.style.setProperty('--mui-banner-h', `${bannerBottom}px`);
     nav.style.setProperty('--mui-ls-card-top-gap', `${refGeom.topGap}px`);
@@ -622,6 +675,7 @@ export function createLeftSidebarController(
   const onWindowResize = (): void => {
     if (trackedNav && trackedNav.isConnected) {
       syncLeftSurfaceMetrics(trackedNav);
+      scheduleSearchOverlaySync();
     }
   };
 
@@ -660,6 +714,11 @@ export function createLeftSidebarController(
   };
 
   const clearTrackedTags = (): void => {
+    if (searchOverlayRaf !== null) {
+      cancelAnimationFrame(searchOverlayRaf);
+      searchOverlayRaf = null;
+    }
+    searchOverlay.clear(doc);
     clearLeftSurface();
     for (const el of taggedCols) el.removeAttribute('data-mui-left-column');
     for (const el of taggedHidden) el.removeAttribute('data-mui-left-hide-collapsed');
@@ -685,7 +744,11 @@ export function createLeftSidebarController(
     const main = doc.querySelector<HTMLElement>('[role="main"]');
     const grid = nav?.querySelector<HTMLElement>('[role="grid"]') ?? null;
     const chatRows = nav ? findChatRowCards(doc) : [];
-    const layoutReady = Boolean(nav && main && (grid || chatRows.length > 0));
+    const heading = nav ? findChatsHeading(nav) : null;
+    const search = nav ? findSearchElements(nav) : null;
+    const layoutReady = Boolean(
+      nav && main && (grid || chatRows.length > 0 || (heading && search)),
+    );
 
     // Guard against Facebook cold-load / skeleton transitions where [role="navigation"] mounts
     // BEFORE [role="main"] or [role="grid"]: NEVER tag page roots or hide containers until ready!
@@ -720,7 +783,6 @@ export function createLeftSidebarController(
     }
 
     // 2. Bind "Đoạn chat" / "Chats" heading
-    const heading = findChatsHeading(nav);
     if (heading) {
       if (boundHeading !== heading) {
         unbindHeading();
@@ -737,7 +799,6 @@ export function createLeftSidebarController(
     }
 
     // 3. Bind Search pill container
-    const search = findSearchElements(nav);
     if (search) {
       if (boundSearchWrap !== search.wrap || boundSearchInput !== search.input) {
         unbindSearch();
@@ -746,6 +807,9 @@ export function createLeftSidebarController(
         search.wrap.setAttribute('data-mui-left-search-wrap', 'true');
         search.input.setAttribute('data-mui-left-search-input', 'true');
         search.wrap.addEventListener('click', onSearchWrapClick, true);
+        search.input.addEventListener('focus', onSearchInputActivity);
+        search.input.addEventListener('input', onSearchInputActivity);
+        search.input.addEventListener('blur', onSearchInputActivity);
       }
       let sRow: HTMLElement | null = search.wrap.parentElement;
       while (sRow && sRow !== nav && (!grid || !sRow.contains(grid)) && (!heading || !sRow.contains(heading))) {
@@ -845,9 +909,23 @@ export function createLeftSidebarController(
     taggedAvatarBoxes.clear();
     nextAvatarBoxes.forEach((e) => taggedAvatarBoxes.add(e));
 
+    // Lock outer workspace scroll containers & constrain/theme any open Messenger search dropdown
+    const isSearchOpen = searchOverlay.sync({
+      doc,
+      nav,
+      main,
+      searchWrap: boundSearchWrap,
+      searchInput: boundSearchInput,
+      bottomGap: lastBottomGap,
+      radius: lastCardRadius,
+    });
+
     // Capture exact live expanded geometry AFTER avatar boxes, heading, faded bars, and search wrap are tagged
-    syncExpandedComponentMetrics(nav);
-    syncCollapsedGridYCompensation(nav);
+    // (skip while search is open so the narrowed search-with-back-button pill doesn't corrupt collapse metrics)
+    if (!isSearchOpen) {
+      syncExpandedComponentMetrics(nav);
+      syncCollapsedGridYCompensation(nav);
+    }
   };
 
   return {
@@ -855,6 +933,7 @@ export function createLeftSidebarController(
       if (!resizeBound) {
         resizeBound = true;
         window.addEventListener('resize', onWindowResize, { passive: true });
+        window.addEventListener('scroll', onWindowScroll, { passive: true });
       }
       sync();
     },
@@ -867,6 +946,7 @@ export function createLeftSidebarController(
       animPhase = 'idle';
       if (resizeBound) {
         window.removeEventListener('resize', onWindowResize);
+        window.removeEventListener('scroll', onWindowScroll);
         resizeBound = false;
       }
       unbindHeading();
@@ -874,6 +954,7 @@ export function createLeftSidebarController(
       clearTrackedTags();
       doc.documentElement?.removeAttribute('data-mui-left-collapsed');
       doc.documentElement?.removeAttribute('data-mui-left-anim');
+      doc.documentElement?.removeAttribute('data-mui-left-search-open');
       doc.documentElement?.style.removeProperty('--mui-ls-expanded-width');
     },
   };

@@ -65,6 +65,7 @@ const ROOT_ATTRS = [
   'data-mui-sidebar-anim',
   'data-mui-left-collapsed',
   'data-mui-left-anim',
+  'data-mui-left-search-open',
   'data-mui-native-polish',
   'data-mui-rs-bg',
   'data-mui-rs-blur',

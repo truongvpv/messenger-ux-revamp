@@ -257,12 +257,12 @@ describe('polish/topBarController (Focus / Zen Mode — Hide & Auto-Hide Faceboo
     hotzone!.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
     expect(document.documentElement.getAttribute('data-mui-topbar-revealed')).toBe('true');
 
-    // Leave banner -> stays visible during 260ms grace, then tucks away
+    // Leave banner -> stays visible during 380ms grace, then glides smoothly away
     const banner = document.getElementById('fb-banner')!;
     banner.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }));
-    vi.advanceTimersByTime(150);
+    vi.advanceTimersByTime(300);
     expect(document.documentElement.getAttribute('data-mui-topbar-revealed')).toBe('true');
-    vi.advanceTimersByTime(150);
+    vi.advanceTimersByTime(120);
     expect(document.documentElement.getAttribute('data-mui-topbar-revealed')).toBeNull();
 
     // CSS includes full Focus Mode and Rail Tooltip styling

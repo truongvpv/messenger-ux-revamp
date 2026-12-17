@@ -12,7 +12,7 @@ export interface TopBarController {
 }
 
 export const TOPBAR_HOTZONE_ID = 'mui-topbar-hotzone';
-const HIDE_GRACE_MS = 260;
+const HIDE_GRACE_MS = 380;
 const FALLBACK_BANNER_HEIGHT = 56;
 
 function parsePx(raw: string | null | undefined): number {

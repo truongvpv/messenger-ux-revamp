@@ -143,6 +143,14 @@ describe('polish/likeConfirmController', () => {
     document.getElementById('composer')!.textContent = 'hello';
     likeBtn.click();
     expect(nativeSend).toHaveBeenCalledTimes(2);
+    document.getElementById('composer')!.textContent = '';
+
+    // Pressing and holding (>= 240ms) bypasses confirmation so Facebook's giant growing Like sends natively!
+    likeBtn.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+    vi.advanceTimersByTime(320);
+    likeBtn.click();
+    expect(nativeSend).toHaveBeenCalledTimes(3);
+    expect(likeBtn.getAttribute('data-mui-like-armed')).toBeNull();
 
     ctrl.destroy();
     expect(document.getElementById(LIKE_CONFIRM_PILL_ID)).toBeNull();
@@ -198,6 +206,9 @@ describe('polish/privacyShieldController', () => {
     expect(document.querySelector('.chat-header-div')?.getAttribute('data-mui-chat-header')).toBe(
       'true',
     );
+    // Must NEVER tag a shared parent wrapping both center chat and right sidebar!
+    expect(document.querySelector('[role="main"]')?.getAttribute('data-mui-chat-header')).toBeNull();
+    expect(POLISH_STYLES).toContain('filter: none !important;');
     const toast = document.getElementById(PRIVACY_TOAST_ID);
     expect(toast?.getAttribute('data-visible')).toBe('true');
     expect(toast?.textContent).toBe('Privacy Shield: ON');
@@ -221,5 +232,52 @@ describe('polish/privacyShieldController', () => {
 
     ctrl.destroy();
     expect(document.getElementById(PRIVACY_TOAST_ID)).toBeNull();
+  });
+
+  it('NEVER tags a shared parent wrapping both center chat and right sidebar when [role="grid"] is absent', () => {
+    document.body.innerHTML = `
+      <div id="mount_0_0_fb">
+        <div role="main">
+          <div class="shared-chat-and-rs-wrapper">
+            <div class="center-chat-col">
+              <div class="real-chat-header">
+                <h2>Sunday Detox</h2>
+                <div role="button" aria-label="Thông tin về cuộc trò chuyện">i</div>
+              </div>
+              <div class="messages-scroll" style="overflow-y: auto;">
+                <div>Message 1</div>
+              </div>
+              <div role="textbox" contenteditable="true"></div>
+            </div>
+            <div class="right-sidebar-col" data-mui-right-sidebar="true">
+              <div>Thông tin về đoạn chat</div>
+              <div>File phương tiện và file</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const ctrl = createPrivacyShieldController(document, {
+      isEnabled: () => true,
+      getMode: () => 'on',
+      onModeChange: vi.fn(),
+    });
+    ctrl.start();
+
+    expect(
+      document.querySelector('.shared-chat-and-rs-wrapper')?.getAttribute('data-mui-chat-header'),
+    ).toBeNull();
+    expect(
+      document.querySelector('.center-chat-col')?.getAttribute('data-mui-chat-header'),
+    ).toBeNull();
+    expect(
+      document.querySelector('.real-chat-header')?.getAttribute('data-mui-chat-header'),
+    ).toBe('true');
+    expect(
+      document.querySelector('.messages-scroll')?.getAttribute('data-mui-privacy-msgs'),
+    ).toBe('true');
+
+    ctrl.destroy();
   });
 });

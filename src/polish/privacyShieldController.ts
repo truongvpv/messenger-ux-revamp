@@ -1,4 +1,4 @@
-import { findInfoButton } from '../messenger/domDetector';
+import { findInfoButton, findRightSidebarContainer } from '../messenger/domDetector';
 import type { PrivacyMode } from '../shared/settings';
 
 export interface PrivacyShieldOptions {
@@ -24,31 +24,90 @@ export function createPrivacyShieldController(
   let toastEl: HTMLDivElement | null = null;
   let toastTimer: ReturnType<typeof setTimeout> | null = null;
   let taggedChatHeader: HTMLElement | null = null;
+  let taggedMessageScroller: HTMLElement | null = null;
 
-  const syncChatHeaderTag = (active: boolean): void => {
+  const findStrictChatHeader = (
+    main: HTMLElement,
+    rightSidebar: HTMLElement | null,
+  ): HTMLElement | null => {
+    const grid = main.querySelector<HTMLElement>('[role="grid"]');
+    const composer = main.querySelector<HTMLElement>('[role="textbox"]');
+
+    const isSafeHeader = (el: HTMLElement): boolean => {
+      if (rightSidebar && (el === rightSidebar || el.contains(rightSidebar) || rightSidebar.contains(el))) {
+        return false;
+      }
+      if (grid && (el === grid || el.contains(grid))) return false;
+      if (composer && (el === composer || el.contains(composer))) return false;
+      const rect = el.getBoundingClientRect();
+      if (rect.height > 110) return false;
+      return true;
+    };
+
+    const explicit = main.querySelector<HTMLElement>('header');
+    if (explicit && isSafeHeader(explicit)) {
+      return explicit;
+    }
+
+    const infoBtn = findInfoButton(doc);
+    if (infoBtn && main.contains(infoBtn)) {
+      let curr = infoBtn.parentElement;
+      // Pick the INNERMOST safe header bar holding the conversation title/avatar + "i" button
+      // (NEVER walk up to a shared ancestor wrapping messages or the right sidebar!)
+      while (curr && curr !== main) {
+        if (!isSafeHeader(curr)) break;
+        if (curr.querySelector('h1, h2, h3, a[href], img')) {
+          return curr;
+        }
+        curr = curr.parentElement;
+      }
+    }
+
+    return null;
+  };
+
+  const findFallbackMessageScroller = (
+    main: HTMLElement,
+    rightSidebar: HTMLElement | null,
+    chatHeader: HTMLElement | null,
+  ): HTMLElement | null => {
+    // Only needed if Facebook renders messages WITHOUT [role="row"] inside [role="main"]
+    const rows = Array.from(main.querySelectorAll<HTMLElement>('[role="row"]')).filter(
+      (r) => !rightSidebar || !rightSidebar.contains(r),
+    );
+    if (rows.length > 0) return null;
+
+    const composer = main.querySelector<HTMLElement>('[role="textbox"]');
+    const candidates = Array.from(main.querySelectorAll<HTMLElement>('div'));
+    for (const el of candidates) {
+      if (rightSidebar && (el === rightSidebar || el.contains(rightSidebar) || rightSidebar.contains(el))) {
+        continue;
+      }
+      if (chatHeader && (el === chatHeader || el.contains(chatHeader) || chatHeader.contains(el))) {
+        continue;
+      }
+      if (composer && (el === composer || el.contains(composer))) continue;
+      const style = window.getComputedStyle(el);
+      if (style.overflowY === 'auto' || style.overflowY === 'scroll') {
+        const rect = el.getBoundingClientRect();
+        if (rect.height >= 200 || rect.height === 0) {
+          return el;
+        }
+      }
+    }
+    return null;
+  };
+
+  const syncPrivacyRegions = (active: boolean): void => {
     let nextHeader: HTMLElement | null = null;
+    let nextScroller: HTMLElement | null = null;
+
     if (active) {
       const main = doc.querySelector<HTMLElement>('[role="main"]');
       if (main) {
-        const explicit = main.querySelector<HTMLElement>('header');
-        if (explicit) {
-          nextHeader = explicit;
-        } else {
-          const grid = main.querySelector('[role="grid"]');
-          const infoBtn = findInfoButton(doc);
-          if (infoBtn && main.contains(infoBtn)) {
-            let curr = infoBtn.parentElement;
-            while (curr && curr !== main) {
-              if (
-                (!grid || !curr.contains(grid)) &&
-                curr.querySelector('h1, h2, h3, a[href], img')
-              ) {
-                nextHeader = curr;
-              }
-              curr = curr.parentElement;
-            }
-          }
-        }
+        const rightSidebar = findRightSidebarContainer(doc);
+        nextHeader = findStrictChatHeader(main, rightSidebar);
+        nextScroller = findFallbackMessageScroller(main, rightSidebar, nextHeader);
       }
     }
 
@@ -60,6 +119,17 @@ export function createPrivacyShieldController(
       taggedChatHeader = nextHeader;
       if (nextHeader.getAttribute('data-mui-chat-header') !== 'true') {
         nextHeader.setAttribute('data-mui-chat-header', 'true');
+      }
+    }
+
+    if (taggedMessageScroller && taggedMessageScroller !== nextScroller) {
+      taggedMessageScroller.removeAttribute('data-mui-privacy-msgs');
+      taggedMessageScroller = null;
+    }
+    if (nextScroller) {
+      taggedMessageScroller = nextScroller;
+      if (nextScroller.getAttribute('data-mui-privacy-msgs') !== 'true') {
+        nextScroller.setAttribute('data-mui-privacy-msgs', 'true');
       }
     }
   };
@@ -104,7 +174,7 @@ export function createPrivacyShieldController(
     } else {
       root.removeAttribute('data-mui-privacy');
     }
-    syncChatHeaderTag(active);
+    syncPrivacyRegions(active);
   };
 
   const onKeyDown = (event: KeyboardEvent): void => {
@@ -141,7 +211,7 @@ export function createPrivacyShieldController(
         started = false;
       }
       hideToast();
-      syncChatHeaderTag(false);
+      syncPrivacyRegions(false);
       toastEl?.remove();
       toastEl = null;
       doc.documentElement?.removeAttribute('data-mui-privacy');

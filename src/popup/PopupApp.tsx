@@ -223,11 +223,6 @@ export const PopupApp: FunctionComponent = () => {
             <h1 class="popup-title">Messenger UX Revamp</h1>
             {status && <span class="live-dot" title="Connected to Messenger" />}
           </div>
-          <div class="popup-subtitle">
-            {status
-              ? `${status.chatRowsCount} chats${status.activeConversationName ? ` · ${status.activeConversationName}` : ''}`
-              : 'facebook.com/messages'}
-          </div>
         </div>
         <label class="switch" title="Enable or disable Messenger UX Revamp">
           <input

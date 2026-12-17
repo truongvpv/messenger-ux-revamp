@@ -1274,7 +1274,6 @@ html[data-mui-plus="on"][data-mui-topbar="auto-hide"] [role="banner"] .__fb-ligh
 }
 
 html[data-mui-plus="on"][data-mui-topbar="auto-hide"] [role="banner"] {
-  --header-height: var(--mui-topbar-h, 56px) !important;
   position: fixed !important;
   top: 0 !important;
   left: 0 !important;
@@ -1291,10 +1290,10 @@ html[data-mui-plus="on"][data-mui-topbar="auto-hide"] [role="banner"] {
   pointer-events: none !important;
   will-change: transform, opacity;
   transition:
-    transform 280ms var(--mui-spring-ease),
-    opacity 200ms ease,
-    visibility 0ms linear 280ms,
-    box-shadow 240ms ease !important;
+    transform 460ms var(--mui-spring-ease),
+    opacity 380ms ease,
+    visibility 0ms linear 460ms,
+    box-shadow 360ms ease !important;
 }
 
 html[data-mui-plus="on"][data-mui-skin="oled"][data-mui-topbar="auto-hide"] [role="banner"] {
@@ -1308,10 +1307,10 @@ html[data-mui-plus="on"][data-mui-topbar="auto-hide"][data-mui-topbar-revealed="
   pointer-events: auto !important;
   box-shadow: 0 12px 34px rgba(0, 0, 0, 0.48) !important;
   transition:
-    transform 280ms var(--mui-spring-ease),
-    opacity 180ms ease,
+    transform 300ms var(--mui-spring-ease),
+    opacity 200ms ease,
     visibility 0ms linear 0ms,
-    box-shadow 240ms ease !important;
+    box-shadow 260ms ease !important;
 }
 
 #mui-topbar-hotzone {
@@ -1504,12 +1503,12 @@ html[data-mui-plus="on"][data-mui-theme="light"]:not([data-mui-skin="oled"]) #mu
 }
 
 /* ==========================================================================
-   Privacy Shield (Blur conversations, messages & profile; peek on hover)
-   Toggle anytime with Option+B / Alt+B, or auto-blur on window unfocus
+   Privacy Shield (Blur conversations, messages, header & right sidebar independently;
+   unblur cleanly on hover using filter: none so position: fixed is NEVER trapped!)
    ========================================================================== */
 html[data-mui-plus="on"][data-mui-privacy="on"] [role="navigation"] [role="row"] a,
-html[data-mui-plus="on"][data-mui-privacy="on"] [role="main"] [role="grid"] [role="row"],
-html[data-mui-plus="on"][data-mui-privacy="on"] [role="main"] header,
+html[data-mui-plus="on"][data-mui-privacy="on"] [role="main"] [role="row"],
+html[data-mui-plus="on"][data-mui-privacy="on"] [role="main"] [data-mui-privacy-msgs="true"],
 html[data-mui-plus="on"][data-mui-privacy="on"] [role="main"] [data-mui-chat-header="true"],
 html[data-mui-plus="on"][data-mui-privacy="on"] [role="main"] [role="textbox"],
 html[data-mui-plus="on"][data-mui-privacy="on"] [data-mui-right-sidebar="true"] > * {
@@ -1522,13 +1521,14 @@ html[data-mui-plus="on"][data-mui-privacy="on"] [role="main"] [role="textbox"] {
 }
 
 html[data-mui-plus="on"][data-mui-privacy="on"] [role="navigation"] [role="row"]:hover a,
-html[data-mui-plus="on"][data-mui-privacy="on"] [role="main"] [role="grid"] [role="row"]:hover,
-html[data-mui-plus="on"][data-mui-privacy="on"] [role="main"] header:hover,
+html[data-mui-plus="on"][data-mui-privacy="on"] [role="main"] [role="row"]:hover,
+html[data-mui-plus="on"][data-mui-privacy="on"] [role="main"] [data-mui-privacy-msgs="true"]:hover,
 html[data-mui-plus="on"][data-mui-privacy="on"] [role="main"] [data-mui-chat-header="true"]:hover,
 html[data-mui-plus="on"][data-mui-privacy="on"] [role="main"] [role="textbox"]:hover,
 html[data-mui-plus="on"][data-mui-privacy="on"] [role="main"] [role="textbox"]:focus,
-html[data-mui-plus="on"][data-mui-privacy="on"] [data-mui-right-sidebar="true"]:hover > * {
-  filter: blur(0px) !important;
+html[data-mui-plus="on"][data-mui-privacy="on"] [data-mui-right-sidebar="true"]:hover > *,
+html[data-mui-plus="on"][data-mui-privacy="on"] [data-mui-right-sidebar="true"]:hover [role="row"] {
+  filter: none !important;
 }
 
 #mui-privacy-toast {

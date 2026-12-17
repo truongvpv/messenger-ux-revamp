@@ -12,6 +12,7 @@ export interface LikeConfirmController {
 
 export const LIKE_CONFIRM_PILL_ID = 'mui-like-confirm-pill';
 const ARM_TIMEOUT_MS = 1600;
+const HOLD_TO_GROW_MS = 240;
 
 const EXCLUDE_LABEL_RX =
   /nhấn enter để gửi|press enter to send|chọn biểu tượng cảm xúc|choose an emoji|bày tỏ cảm xúc|react/i;
@@ -55,7 +56,21 @@ export function createLikeConfirmController(
   let started = false;
   let armedBtn: HTMLElement | null = null;
   let armTimer: ReturnType<typeof setTimeout> | null = null;
+  let holdTimer: ReturnType<typeof setTimeout> | null = null;
+  let pressDownBtn: HTMLElement | null = null;
+  let pressDownAt = 0;
+  let holdBypassActive = false;
   let pillEl: HTMLDivElement | null = null;
+
+  const clearHoldTracking = (): void => {
+    if (holdTimer !== null) {
+      clearTimeout(holdTimer);
+      holdTimer = null;
+    }
+    pressDownBtn = null;
+    pressDownAt = 0;
+    holdBypassActive = false;
+  };
 
   const ensurePill = (): HTMLDivElement => {
     if (pillEl && pillEl.isConnected) return pillEl;
@@ -114,15 +129,56 @@ export function createLikeConfirmController(
     }, ARM_TIMEOUT_MS);
   };
 
+  // Track press-and-hold duration so holding the quick-like button bypasses confirmation
+  // and lets Facebook's native growing big-like animation & send work seamlessly!
+  const onPointerDownCapture = (event: MouseEvent): void => {
+    if (!options.isEnabled()) return;
+    if (event.button !== 0) return;
+
+    const btn = findQuickLikeButtonFromTarget(doc, event.target);
+    if (!btn) {
+      clearHoldTracking();
+      return;
+    }
+
+    clearHoldTracking();
+    pressDownBtn = btn;
+    pressDownAt = Date.now();
+    holdTimer = setTimeout(() => {
+      holdTimer = null;
+      if (pressDownBtn === btn) {
+        holdBypassActive = true;
+        disarm();
+      }
+    }, HOLD_TO_GROW_MS);
+  };
+
+  const onPointerCancel = (): void => {
+    clearHoldTracking();
+  };
+
   const onClickCapture = (event: MouseEvent): void => {
     if (!options.isEnabled()) {
       disarm();
+      clearHoldTracking();
       return;
     }
 
     const btn = findQuickLikeButtonFromTarget(doc, event.target);
     if (!btn) {
       if (armedBtn) disarm();
+      clearHoldTracking();
+      return;
+    }
+
+    const isLongHold =
+      pressDownBtn === btn &&
+      (holdBypassActive || (pressDownAt > 0 && Date.now() - pressDownAt >= HOLD_TO_GROW_MS));
+    clearHoldTracking();
+
+    // Holding the like button -> bypass confirmation and send the grown big-like natively!
+    if (isLongHold) {
+      disarm();
       return;
     }
 
@@ -133,13 +189,13 @@ export function createLikeConfirmController(
       return;
     }
 
-    // Second click while armed -> allow native send cleanly!
+    // Second quick click while armed -> allow native send cleanly!
     if (armedBtn === btn) {
       disarm();
       return;
     }
 
-    // First click -> block accidental send and arm confirmation pill
+    // First quick click -> block accidental send and arm confirmation pill
     event.preventDefault();
     event.stopImmediatePropagation();
     armButton(btn);
@@ -153,21 +209,29 @@ export function createLikeConfirmController(
     start() {
       if (started) return;
       started = true;
+      doc.addEventListener('pointerdown', onPointerDownCapture, true);
+      doc.addEventListener('mousedown', onPointerDownCapture, true);
+      doc.addEventListener('pointercancel', onPointerCancel, true);
       doc.addEventListener('click', onClickCapture, true);
       doc.addEventListener('keydown', onKeyDown, true);
     },
 
     onRouteChange() {
       disarm();
+      clearHoldTracking();
     },
 
     destroy() {
       if (started) {
+        doc.removeEventListener('pointerdown', onPointerDownCapture, true);
+        doc.removeEventListener('mousedown', onPointerDownCapture, true);
+        doc.removeEventListener('pointercancel', onPointerCancel, true);
         doc.removeEventListener('click', onClickCapture, true);
         doc.removeEventListener('keydown', onKeyDown, true);
         started = false;
       }
       disarm();
+      clearHoldTracking();
       pillEl?.remove();
       pillEl = null;
     },

@@ -92,18 +92,18 @@ describe('content/controller & popup/PopupApp', () => {
       activeConversationName: 'Phạm Hiếu',
     });
 
-    const { getByText, getByLabelText } = render(<PopupApp />);
+    const { getByText, getByLabelText, queryByText } = render(<PopupApp />);
 
     await waitFor(() => {
       expect(getByText('Messenger UX Revamp')).toBeTruthy();
-      expect(getByText(/17 chats/i)).toBeTruthy();
-      expect(getByText(/Phạm Hiếu/i)).toBeTruthy();
       expect(getByText('Hide')).toBeTruthy();
       expect(getByText('Rail hover tooltips')).toBeTruthy();
       expect(getByText('Instant type')).toBeTruthy();
       expect(getByText('Confirm quick like')).toBeTruthy();
       expect(getByText('Off')).toBeTruthy();
     });
+    expect(queryByText(/17 chats/i)).toBeNull();
+    expect(queryByText(/Phạm Hiếu/i)).toBeNull();
 
     const masterToggle = getByLabelText('Enable Messenger UX Revamp') as HTMLInputElement;
     expect(masterToggle.checked).toBe(true);

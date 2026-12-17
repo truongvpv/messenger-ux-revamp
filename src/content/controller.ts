@@ -75,7 +75,6 @@ const ROOT_ATTRS = [
   'data-mui-topbar-revealed',
   'data-mui-privacy',
   'data-mui-reading-width',
-  'data-mui-font-scaled',
 ] as const;
 
 export function createPolishController(doc: Document = document): PolishController {
@@ -156,13 +155,6 @@ export function createPolishController(doc: Document = document): PolishControll
     root.setAttribute('data-mui-sidebar-anim', settings.sidebarAnimation ? 'on' : 'off');
     root.setAttribute('data-mui-native-polish', settings.nativePolish ? 'on' : 'off');
     root.setAttribute('data-mui-reading-width', settings.readingWidth);
-    if (settings.chatFontSize !== 100) {
-      root.setAttribute('data-mui-font-scaled', 'on');
-      root.style.setProperty('--mui-chat-font-scale', String(settings.chatFontSize / 100));
-    } else {
-      root.removeAttribute('data-mui-font-scaled');
-      root.style.removeProperty('--mui-chat-font-scale');
-    }
     applyBackgroundStyles();
   };
 
@@ -180,7 +172,6 @@ export function createPolishController(doc: Document = document): PolishControll
     root.style.removeProperty('--mui-ls-bg-blur');
     root.style.removeProperty('--mui-ls-expanded-width');
     root.style.removeProperty('--mui-topbar-h');
-    root.style.removeProperty('--mui-chat-font-scale');
   };
 
   const isContextInvalidated = (): boolean => {

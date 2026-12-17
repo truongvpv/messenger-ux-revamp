@@ -1,4 +1,4 @@
-import { isMessengerMediaRoute, ROUTE_BRIDGE_EVENT } from '../core/routeGuard';
+import { isMessagesRoute, isMessengerMediaRoute, ROUTE_BRIDGE_EVENT } from '../core/routeGuard';
 
 export interface MediaLightboxOptions {
   isEnabled: () => boolean;
@@ -10,10 +10,18 @@ export interface MediaLightboxController {
   destroy: () => void;
 }
 
+export interface LightboxDetection {
+  img: HTMLImageElement;
+  root: HTMLElement | null;
+}
+
 export const MEDIA_CONTROLS_ID = 'mui-media-controls';
 const MIN_SCALE = 1;
 const MAX_SCALE = 4;
 const ZOOM_STEP = 0.35;
+
+const LIGHTBOX_ACTION_RX =
+  /(tải xuống|download|chuyển tiếp|forward|chia sẻ|share|đóng|close|ảnh tiếp theo|next photo|ảnh trước|previous photo|phóng to|thu nhỏ|zoom)/i;
 
 function isEditableElement(node: EventTarget | Element | null): boolean {
   if (!(node instanceof HTMLElement)) return false;
@@ -23,65 +31,301 @@ function isEditableElement(node: EventTarget | Element | null): boolean {
   return Boolean(node.closest('[contenteditable="true"], [role="textbox"], [role="combobox"]'));
 }
 
-export function findLightboxImage(doc: Document): HTMLImageElement | null {
-  if (!isMessengerMediaRoute(window.location.pathname)) return null;
+function isElementVisible(el: HTMLElement): boolean {
+  if (!el.isConnected) return false;
+  const style = window.getComputedStyle(el);
+  return style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0';
+}
 
-  // Don't attach image zoom controls when the lightbox is playing a video
-  const videos = Array.from(doc.querySelectorAll<HTMLVideoElement>('video'));
-  for (const video of videos) {
-    if (video.closest('[role="navigation"], [role="banner"], [data-mui-right-sidebar="true"]')) {
-      continue;
-    }
-    const vr = video.getBoundingClientRect();
-    if (vr.width >= 160 && vr.height >= 120) {
-      return null;
-    }
+function hasBlurFilterInChain(el: HTMLElement, stopAt: HTMLElement | null): boolean {
+  let curr: HTMLElement | null = el;
+  for (let depth = 0; depth < 6 && curr; depth++) {
+    const filter = window.getComputedStyle(curr).filter || curr.style.filter || '';
+    if (/blur\(/i.test(filter)) return true;
+    if (curr === stopAt || curr.tagName === 'BODY') break;
+    curr = curr.parentElement;
   }
+  return false;
+}
 
-  const viewportH = doc.documentElement?.clientHeight || window.innerHeight || 800;
-  const imgs = Array.from(doc.querySelectorAll<HTMLImageElement>('img'));
-
-  let bestMeasured: { img: HTMLImageElement; area: number } | null = null;
-  let bestFallback: HTMLImageElement | null = null;
-
-  for (const img of imgs) {
+function hasVisibleVideoInScope(scope: ParentNode): boolean {
+  const videos = Array.from(scope.querySelectorAll<HTMLVideoElement>('video'));
+  for (const video of videos) {
     if (
-      img.closest(
-        `[role="navigation"], [role="banner"], [data-mui-right-sidebar="true"], #${MEDIA_CONTROLS_ID}`,
+      video.closest(
+        `[role="navigation"], [role="banner"], [data-mui-right-sidebar="true"], [role="grid"], #${MEDIA_CONTROLS_ID}`,
       )
     ) {
       continue;
     }
+    if (!isElementVisible(video)) continue;
+    const vr = video.getBoundingClientRect();
+    if (vr.width >= 160 && vr.height >= 120) {
+      return true;
+    }
+  }
+  return false;
+}
 
-    const style = window.getComputedStyle(img);
-    if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
+function hasLightboxActionButton(container: HTMLElement): boolean {
+  const btns = Array.from(container.querySelectorAll<HTMLElement>('button, [role="button"], a[download]'));
+  for (const btn of btns) {
+    if (btn.hasAttribute('download')) return true;
+    const label = (btn.getAttribute('aria-label') ?? btn.getAttribute('title') ?? '').trim();
+    if (label && LIGHTBOX_ACTION_RX.test(label)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isFullViewportCoverBackdrop(
+  img: HTMLImageElement,
+  rect: DOMRect,
+  vw: number,
+  vh: number,
+): boolean {
+  const style = window.getComputedStyle(img);
+  if (rect.width >= vw * 0.94 && rect.height >= vh * 0.94 && style.objectFit === 'cover') {
+    return true;
+  }
+  if (rect.width >= vw * 0.96 && rect.height >= vh * 0.96 && style.pointerEvents === 'none') {
+    return true;
+  }
+  return false;
+}
+
+function findInlineLightboxRoot(doc: Document, vw: number, vh: number): HTMLElement | null {
+  // 1. Check topmost visible [role="dialog"] overlays (E2EE & personal chat media viewers)
+  const dialogs = Array.from(doc.querySelectorAll<HTMLElement>('[role="dialog"]')).reverse();
+  for (const dialog of dialogs) {
+    if (!isElementVisible(dialog)) continue;
+    if (dialog.closest('[role="navigation"], [role="banner"], [data-mui-right-sidebar="true"]')) {
       continue;
     }
+    const rect = dialog.getBoundingClientRect();
+    const isMeasured = rect.width > 0 && rect.height > 0;
+    const isLargeOverlay = isMeasured
+      ? rect.width >= vw * 0.5 && rect.height >= vh * 0.48
+      : true;
+
+    const hasMediaVc = Boolean(dialog.querySelector('img[data-visualcompletion="media-vc-image"]'));
+    const hasActions = hasLightboxActionButton(dialog);
+    const hasImg = Boolean(dialog.querySelector('img'));
+
+    if (isLargeOverlay && hasImg && (hasMediaVc || hasActions)) {
+      return dialog;
+    }
+  }
+
+  // 2. Fallback: fullscreen media overlay without role="dialog" (portal layer OR fixed overlay)
+  //    Strictly excludes chat message bubbles ([role="grid"], [role="row"]), nav, banner, and sidebars!
+  const portalImgs = Array.from(doc.querySelectorAll<HTMLImageElement>('img'));
+  for (const img of portalImgs) {
+    if (
+      img.closest(
+        `[role="navigation"], [role="banner"], [role="grid"], [role="row"], [data-mui-right-sidebar="true"], [data-mui-chat-header="true"], #${MEDIA_CONTROLS_ID}`,
+      )
+    ) {
+      continue;
+    }
+    if (!isElementVisible(img)) continue;
+    if (img.closest('[aria-hidden="true"]')) continue;
+    if (hasBlurFilterInChain(img, null)) continue;
 
     const rect = img.getBoundingClientRect();
     if (rect.width > 0 && rect.height > 0) {
-      // Skip small avatars & bottom filmstrip thumbnails
-      if (rect.width < 120 || rect.height < 120) continue;
-      if (rect.top > viewportH * 0.82 && rect.height < 140) continue;
-      const area = rect.width * rect.height;
-      if (!bestMeasured || area > bestMeasured.area) {
-        bestMeasured = { img, area };
+      if (rect.width < 160 || rect.height < 140) continue;
+      if (isFullViewportCoverBackdrop(img, rect, vw, vh)) continue;
+    } else if (img.getAttribute('data-visualcompletion') !== 'media-vc-image') {
+      continue;
+    }
+
+    const insideMain = Boolean(img.closest('[role="main"]'));
+
+    // Walk up to find the fullscreen overlay root wrapping this image + lightbox controls
+    let curr: HTMLElement | null = img.parentElement;
+    let overlayRoot: HTMLElement | null = null;
+    while (curr && curr !== doc.body && curr !== doc.documentElement) {
+      if (curr.id && curr.id.startsWith('mount_0_0')) break;
+      if (curr.getAttribute('role') === 'main' || curr.querySelector('[role="navigation"]')) break;
+      if (!insideMain && curr.querySelector('[role="main"]')) break;
+      const cr = curr.getBoundingClientRect();
+      const style = window.getComputedStyle(curr);
+      const isFixedFullscreen =
+        style.position === 'fixed' &&
+        (cr.width === 0 || (cr.width >= vw * 0.6 && cr.height >= vh * 0.55));
+      const coversViewport = cr.width >= vw * 0.6 && cr.height >= vh * 0.55;
+
+      if (insideMain) {
+        if (isFixedFullscreen && hasLightboxActionButton(curr)) {
+          overlayRoot = curr;
+        }
+      } else if (coversViewport || hasLightboxActionButton(curr)) {
+        overlayRoot = curr;
       }
+      curr = curr.parentElement;
+    }
+
+    if (
+      overlayRoot &&
+      (hasLightboxActionButton(overlayRoot) ||
+        (!insideMain && img.getAttribute('data-visualcompletion') === 'media-vc-image'))
+    ) {
+      return overlayRoot;
+    }
+  }
+
+  return null;
+}
+
+function scoreImageCandidate(
+  doc: Document,
+  img: HTMLImageElement,
+  rect: DOMRect,
+  vw: number,
+  vh: number,
+  allCandidateSet: Set<HTMLImageElement>,
+): number {
+  let score = 0;
+  const style = window.getComputedStyle(img);
+
+  if (img.getAttribute('data-visualcompletion') === 'media-vc-image') {
+    score += 500;
+  }
+
+  // Strongly prefer foreground images with natural aspect ratio / contain fit over cover backdrops
+  if (!isFullViewportCoverBackdrop(img, rect, vw, vh)) {
+    score += 350;
+  } else {
+    score -= 600;
+  }
+
+  if (style.pointerEvents !== 'none') {
+    score += 100;
+  }
+
+  // Center proximity bonus (displayed lightbox photo is centered on screen)
+  if (rect.width > 0 && rect.height > 0) {
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const dx = Math.abs(cx - vw / 2) / Math.max(1, vw);
+    const dy = Math.abs(cy - vh / 2) / Math.max(1, vh);
+    if (dx < 0.25 && dy < 0.25) {
+      score += 220;
+    }
+
+    // Real browser hit-test verification: guarantees we pick the TOPMOST displayed foreground photo
+    // and NEVER a hidden/underneath Messenger chat background or backdrop <img>!
+    if (typeof doc.elementsFromPoint === 'function') {
+      const sampleX = Math.min(vw - 2, Math.max(2, Math.round(cx)));
+      const sampleY = Math.min(vh - 2, Math.max(2, Math.round(cy)));
+      const stack = doc.elementsFromPoint(sampleX, sampleY);
+      if (stack.length > 0) {
+        const myIdx = stack.indexOf(img);
+        if (myIdx !== -1) {
+          // Check if any OTHER candidate image sits visually ABOVE this one
+          let anotherCandidateAbove = false;
+          for (let i = 0; i < myIdx; i++) {
+            const above = stack[i];
+            if (above instanceof HTMLImageElement && allCandidateSet.has(above)) {
+              anotherCandidateAbove = true;
+              break;
+            }
+          }
+          if (!anotherCandidateAbove) {
+            score += 1000 - Math.min(200, myIdx * 20);
+          } else {
+            score -= 800;
+          }
+        }
+      }
+    }
+
+    // Capped area tie-breaker (max +180 so a 100vw backdrop can never outrank foreground photo)
+    const areaRatio = Math.min(1, (rect.width * rect.height) / Math.max(1, vw * vh));
+    score += Math.round(areaRatio * 180);
+  }
+
+  return score;
+}
+
+export function detectLightbox(doc: Document): LightboxDetection | null {
+  const pathname = window.location.pathname;
+  if (!isMessagesRoute(pathname)) return null;
+
+  const vw = doc.documentElement?.clientWidth || window.innerWidth || 1280;
+  const vh = doc.documentElement?.clientHeight || window.innerHeight || 800;
+  const onMediaRoute = isMessengerMediaRoute(pathname);
+
+  let scopeRoot: HTMLElement | null = null;
+  if (onMediaRoute) {
+    scopeRoot = findInlineLightboxRoot(doc, vw, vh);
+  } else {
+    scopeRoot = findInlineLightboxRoot(doc, vw, vh);
+    if (!scopeRoot) return null;
+  }
+
+  const searchScope: ParentNode = scopeRoot ?? doc;
+  if (hasVisibleVideoInScope(searchScope)) {
+    return null;
+  }
+
+  const rawImgs = Array.from(searchScope.querySelectorAll<HTMLImageElement>('img'));
+  const candidates: Array<{ img: HTMLImageElement; rect: DOMRect }> = [];
+
+  for (const img of rawImgs) {
+    if (
+      img.closest(
+        `[role="navigation"], [role="banner"], [data-mui-right-sidebar="true"], [role="grid"], [role="row"], #${MEDIA_CONTROLS_ID}`,
+      )
+    ) {
+      continue;
+    }
+    if (!isElementVisible(img)) continue;
+    if (img.closest('[aria-hidden="true"]')) continue;
+    if (hasBlurFilterInChain(img, scopeRoot)) continue;
+
+    const src = img.currentSrc || img.src || '';
+    if (src.startsWith('data:image/svg')) continue;
+
+    const rect = img.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      // Skip small avatars, icons, and bottom filmstrip thumbnails
+      if (rect.width < 120 || rect.height < 120) continue;
+      if (rect.top > vh * 0.78 && rect.height < 160) continue;
+      candidates.push({ img, rect });
       continue;
     }
 
     // JSDOM / unmeasured layout fallback
     if (
-      !bestFallback &&
-      (img.getAttribute('data-visualcompletion') === 'media-vc-image' ||
-        img.closest('[role="dialog"], [role="main"]') ||
-        Number(img.getAttribute('width') ?? 0) >= 120)
+      img.getAttribute('data-visualcompletion') === 'media-vc-image' ||
+      Boolean(scopeRoot) ||
+      Number(img.getAttribute('width') ?? 0) >= 120
     ) {
-      bestFallback = img;
+      candidates.push({ img, rect });
     }
   }
 
-  return bestMeasured?.img ?? bestFallback;
+  if (candidates.length === 0) return null;
+
+  const candidateSet = new Set(candidates.map((c) => c.img));
+  let best: { img: HTMLImageElement; score: number } | null = null;
+
+  for (const { img, rect } of candidates) {
+    const score = scoreImageCandidate(doc, img, rect, vw, vh, candidateSet);
+    if (!best || score > best.score) {
+      best = { img, score };
+    }
+  }
+
+  if (!best) return null;
+  return { img: best.img, root: scopeRoot };
+}
+
+export function findLightboxImage(doc: Document): HTMLImageElement | null {
+  return detectLightbox(doc)?.img ?? null;
 }
 
 export function createMediaLightboxController(
@@ -90,6 +334,7 @@ export function createMediaLightboxController(
 ): MediaLightboxController {
   let started = false;
   let activeImg: HTMLImageElement | null = null;
+  let activeRoot: HTMLElement | null = null;
   let lastImgSrc = '';
   let lastSearch = '';
   let scale = 1;
@@ -135,10 +380,13 @@ export function createMediaLightboxController(
 
     if (isIdentity) {
       activeImg.style.removeProperty('transform');
+      activeImg.style.removeProperty('transform-origin');
       activeImg.style.removeProperty('transition');
       activeImg.setAttribute('data-mui-lightbox-zoomed', 'false');
     } else {
-      activeImg.style.transition = animate && !dragging ? 'transform 160ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none';
+      activeImg.style.transformOrigin = 'center center';
+      activeImg.style.transition =
+        animate && !dragging ? 'transform 160ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none';
       activeImg.style.transform = `translate(${panX}px, ${panY}px) scale(${scale}) rotate(${rotation}deg)`;
       activeImg.setAttribute('data-mui-lightbox-zoomed', scale > 1 ? 'true' : 'false');
     }
@@ -170,13 +418,19 @@ export function createMediaLightboxController(
   };
 
   const releaseActiveImage = (): void => {
-    if (!activeImg) return;
-    activeImg.style.removeProperty('transform');
-    activeImg.style.removeProperty('transition');
-    activeImg.removeAttribute('data-mui-lightbox-img');
-    activeImg.removeAttribute('data-mui-lightbox-zoomed');
-    activeImg.removeAttribute('data-mui-lightbox-dragging');
-    activeImg = null;
+    if (activeImg) {
+      activeImg.style.removeProperty('transform');
+      activeImg.style.removeProperty('transform-origin');
+      activeImg.style.removeProperty('transition');
+      activeImg.removeAttribute('data-mui-lightbox-img');
+      activeImg.removeAttribute('data-mui-lightbox-zoomed');
+      activeImg.removeAttribute('data-mui-lightbox-dragging');
+      activeImg = null;
+    }
+    if (activeRoot) {
+      activeRoot.removeAttribute('data-mui-lightbox-root');
+      activeRoot = null;
+    }
     lastImgSrc = '';
     dragging = false;
     scale = 1;
@@ -223,23 +477,24 @@ export function createMediaLightboxController(
     const bar = doc.createElement('div');
     bar.id = MEDIA_CONTROLS_ID;
     bar.setAttribute('role', 'toolbar');
+    bar.setAttribute('aria-orientation', 'vertical');
     bar.setAttribute('aria-label', 'Media lightbox controls');
 
-    const zoomOutBtn = createBtn('Zoom out', '−', 'Zoom out (-)', () => setZoom(scale - ZOOM_STEP));
+    const zoomInBtn = createBtn('Zoom in', '+', 'Zoom in (+)', () => setZoom(scale + ZOOM_STEP));
     const zoomLabel = doc.createElement('span');
     zoomLabel.className = 'mui-ml-zoom';
     zoomLabel.textContent = '100%';
-    const zoomInBtn = createBtn('Zoom in', '+', 'Zoom in (+)', () => setZoom(scale + ZOOM_STEP));
+    const zoomOutBtn = createBtn('Zoom out', '−', 'Zoom out (-)', () => setZoom(scale - ZOOM_STEP));
 
     const div1 = doc.createElement('span');
     div1.className = 'mui-ml-sep';
     div1.setAttribute('aria-hidden', 'true');
 
-    const rotLeftBtn = createBtn('Rotate left 90 degrees', '⟲', 'Rotate left (Shift+R)', () =>
-      rotateBy(-90),
-    );
     const rotRightBtn = createBtn('Rotate right 90 degrees', '⟳', 'Rotate right (R)', () =>
       rotateBy(90),
+    );
+    const rotLeftBtn = createBtn('Rotate left 90 degrees', '⟲', 'Rotate left (Shift+R)', () =>
+      rotateBy(-90),
     );
 
     const div2 = doc.createElement('span');
@@ -249,7 +504,7 @@ export function createMediaLightboxController(
     const resetBtn = createBtn('Reset image view', 'Reset', 'Reset (0)', () => resetTransform(true));
     resetBtn.classList.add('mui-ml-reset');
 
-    bar.append(zoomOutBtn, zoomLabel, zoomInBtn, div1, rotLeftBtn, rotRightBtn, div2, resetBtn);
+    bar.append(zoomInBtn, zoomLabel, zoomOutBtn, div1, rotRightBtn, rotLeftBtn, div2, resetBtn);
     (doc.body ?? doc.documentElement)?.appendChild(bar);
 
     barEl = bar;
@@ -258,23 +513,40 @@ export function createMediaLightboxController(
     updateToolbarDisplay();
   };
 
+  const isInteractiveControlTarget = (target: Element): boolean =>
+    Boolean(
+      target.closest(
+        `#${MEDIA_CONTROLS_ID}, button, [role="button"], a, [role="navigation"], [role="menu"]`,
+      ),
+    );
+
+  const isEventOverActiveImage = (
+    target: Element | null,
+    clientX: number,
+    clientY: number,
+  ): boolean => {
+    if (!activeImg || !target) return false;
+    if (isInteractiveControlTarget(target)) return false;
+    if (target === activeImg || activeImg.contains(target)) return true;
+
+    const rect = activeImg.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      const insideBox =
+        clientX >= rect.left &&
+        clientX <= rect.right &&
+        clientY >= rect.top &&
+        clientY <= rect.bottom;
+      if (insideBox && (!activeRoot || activeRoot.contains(target))) {
+        return true;
+      }
+    }
+    return false;
+  };
+
   const onWheel = (event: WheelEvent): void => {
     if (!options.isEnabled() || !activeImg || !activeImg.isConnected) return;
-    if (!isMessengerMediaRoute(window.location.pathname)) return;
     const target = event.target instanceof Element ? event.target : null;
-    if (!target) return;
-    if (
-      target.closest(
-        `#${MEDIA_CONTROLS_ID}, button, [role="button"], [role="navigation"], [role="menu"]`,
-      )
-    ) {
-      return;
-    }
-    const isOverMedia =
-      target === activeImg ||
-      activeImg.contains(target) ||
-      Boolean(activeImg.parentElement?.contains(target));
-    if (!isOverMedia) return;
+    if (!isEventOverActiveImage(target, event.clientX, event.clientY)) return;
 
     event.preventDefault();
     event.stopPropagation();
@@ -284,8 +556,9 @@ export function createMediaLightboxController(
 
   const onDblClick = (event: MouseEvent): void => {
     if (!options.isEnabled() || !activeImg || !activeImg.isConnected) return;
-    if (!isMessengerMediaRoute(window.location.pathname)) return;
-    if (event.target !== activeImg) return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (!isEventOverActiveImage(target, event.clientX, event.clientY)) return;
+
     event.preventDefault();
     event.stopPropagation();
     setZoom(scale > 1.05 ? 1 : 2, true);
@@ -294,7 +567,9 @@ export function createMediaLightboxController(
   const onPointerDown = (event: PointerEvent): void => {
     if (!options.isEnabled() || !activeImg || !activeImg.isConnected) return;
     if (event.button !== 0 || scale <= 1) return;
-    if (event.target !== activeImg) return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (!isEventOverActiveImage(target, event.clientX, event.clientY)) return;
+
     event.preventDefault();
     dragging = true;
     dragStartX = event.clientX;
@@ -330,7 +605,6 @@ export function createMediaLightboxController(
 
   const onKeyDown = (event: KeyboardEvent): void => {
     if (!options.isEnabled() || !activeImg || !activeImg.isConnected) return;
-    if (!isMessengerMediaRoute(window.location.pathname)) return;
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     if (isEditableElement(doc.activeElement) || isEditableElement(event.target)) return;
 
@@ -350,20 +624,21 @@ export function createMediaLightboxController(
   };
 
   const sync = (): void => {
-    if (!options.isEnabled() || !isMessengerMediaRoute(window.location.pathname)) {
+    if (!options.isEnabled() || !isMessagesRoute(window.location.pathname)) {
       releaseActiveImage();
       removeToolbar();
       lastSearch = '';
       return;
     }
 
-    const found = findLightboxImage(doc);
-    if (!found) {
+    const detected = detectLightbox(doc);
+    if (!detected) {
       releaseActiveImage();
       removeToolbar();
       return;
     }
 
+    const { img: found, root: foundRoot } = detected;
     const currentSrc = found.currentSrc || found.src || '';
     const currentSearch = window.location.search || '';
     const mediaChanged =
@@ -373,6 +648,12 @@ export function createMediaLightboxController(
       releaseActiveImage();
       activeImg = found;
       activeImg.setAttribute('data-mui-lightbox-img', 'true');
+    }
+
+    if (foundRoot !== activeRoot) {
+      activeRoot?.removeAttribute('data-mui-lightbox-root');
+      activeRoot = foundRoot;
+      activeRoot?.setAttribute('data-mui-lightbox-root', 'true');
     }
 
     if (mediaChanged) {

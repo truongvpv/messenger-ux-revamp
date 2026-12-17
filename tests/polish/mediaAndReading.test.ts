@@ -5,6 +5,7 @@ import {
   MEDIA_CONTROLS_ID,
 } from '../../src/polish/mediaLightboxController';
 import { createEnterSwapController } from '../../src/polish/enterSwapController';
+import { createTopBarController } from '../../src/polish/topBarController';
 import { POLISH_STYLES } from '../../src/polish/polishStyles';
 import { saveSettings } from '../../src/shared/settings';
 import { ROUTE_BRIDGE_EVENT } from '../../src/core/routeGuard';
@@ -27,51 +28,80 @@ function mockRect(el: Element, rect: Partial<DOMRect>): void {
 describe('polish/mediaLightboxController', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
+    Object.defineProperty(document.documentElement, 'clientWidth', { value: 1280, configurable: true });
+    Object.defineProperty(document.documentElement, 'clientHeight', { value: 800, configurable: true });
     window.history.replaceState({}, '', '/messenger_media/?attachment_id=101');
   });
 
   afterEach(() => {
     document.getElementById(MEDIA_CONTROLS_ID)?.remove();
+    document.documentElement.removeAttribute('data-mui-topbar');
     window.history.replaceState({}, '', '/');
   });
 
-  it('activates only on /messenger_media, finds main image while skipping avatars and videos', () => {
+  it('picks strictly the foreground photo and rejects larger blurred backdrops, chat theme images, avatars, and videos', () => {
     document.body.innerHTML = `
       <div role="navigation"><img id="nav-avatar" src="https://example.com/nav.jpg" /></div>
-      <div role="dialog">
+      <div role="main">
+        <img id="chat-theme-bg" style="object-fit: cover; pointer-events: none;" src="https://example.com/theme.jpg" />
+        <div role="grid"><div role="row"><img id="bubble-img" src="https://example.com/bubble.jpg" /></div></div>
+      </div>
+      <div role="dialog" id="lb-dialog">
+        <button aria-label="Tải xuống">DL</button>
+        <img id="blurred-backdrop" style="filter: blur(28px); object-fit: cover;" src="https://example.com/photo1.jpg" />
+        <img id="aria-hidden-bg" aria-hidden="true" src="https://example.com/photo1.jpg" />
         <img id="thumb" src="https://example.com/thumb.jpg" />
         <img id="main-photo" data-visualcompletion="media-vc-image" src="https://example.com/photo1.jpg" />
       </div>
     `;
+    const dialog = document.getElementById('lb-dialog')!;
     const navAvatar = document.getElementById('nav-avatar')!;
+    const chatThemeBg = document.getElementById('chat-theme-bg')!;
+    const bubbleImg = document.getElementById('bubble-img')!;
+    const blurredBackdrop = document.getElementById('blurred-backdrop')!;
+    const ariaHiddenBg = document.getElementById('aria-hidden-bg')!;
     const thumb = document.getElementById('thumb')!;
     const mainPhoto = document.getElementById('main-photo') as HTMLImageElement;
 
+    mockRect(dialog, { left: 0, top: 0, width: 1280, height: 800 });
     mockRect(navAvatar, { left: 20, top: 80, width: 200, height: 200 });
+    mockRect(chatThemeBg, { left: 320, top: 56, width: 960, height: 744 });
+    mockRect(bubbleImg, { left: 420, top: 200, width: 320, height: 280 });
+    // Backdrop is LARGER than the displayed photo — must NEVER be picked!
+    mockRect(blurredBackdrop, { left: 0, top: 0, width: 1280, height: 800 });
+    mockRect(ariaHiddenBg, { left: 0, top: 0, width: 1280, height: 800 });
     mockRect(thumb, { left: 300, top: 720, width: 64, height: 64 });
-    mockRect(mainPhoto, { left: 240, top: 80, width: 800, height: 540 });
+    mockRect(mainPhoto, { left: 280, top: 90, width: 720, height: 520 });
 
+    // Works on /messenger_media/
     expect(findLightboxImage(document)).toBe(mainPhoto);
 
-    // On a regular thread route -> returns null
-    window.history.replaceState({}, '', '/messages/t/123/');
+    // ALSO works on personal / E2EE chat routes (/messages/t/... and /messages/e2ee/t/...) when modal is open!
+    window.history.replaceState({}, '', '/messages/e2ee/t/999111/');
+    expect(findLightboxImage(document)).toBe(mainPhoto);
+
+    // When modal closes on /messages/e2ee/t/... -> returns null (never triggers on chat theme or message bubbles!)
+    dialog.remove();
     expect(findLightboxImage(document)).toBeNull();
 
     // Back on media route with a visible <video> -> skips image lightbox controls
     window.history.replaceState({}, '', '/messenger_media/?attachment_id=102');
     const video = document.createElement('video');
-    document.querySelector('[role="dialog"]')!.appendChild(video);
+    document.body.appendChild(video);
     mockRect(video, { left: 240, top: 80, width: 640, height: 360 });
     expect(findLightboxImage(document)).toBeNull();
   });
 
-  it('supports wheel zoom, double-click toggle, drag pan, +/-90deg rotation, shortcuts, photo-switch reset, and cleanup', () => {
+  it('renders vertical right-edge toolbar and supports wheel zoom, double-click, drag pan, +/-90deg rotate, shortcuts, and cleanup', () => {
     document.body.innerHTML = `
       <div role="dialog" id="stage">
+        <button aria-label="Download">DL</button>
         <img id="main-photo" data-visualcompletion="media-vc-image" src="https://example.com/photo1.jpg" />
       </div>
     `;
+    const stage = document.getElementById('stage')!;
     const img = document.getElementById('main-photo') as HTMLImageElement;
+    mockRect(stage, { left: 0, top: 0, width: 1280, height: 800 });
     mockRect(img, { left: 200, top: 80, width: 760, height: 520 });
 
     const ctrl = createMediaLightboxController(document, { isEnabled: () => true });
@@ -79,19 +109,28 @@ describe('polish/mediaLightboxController', () => {
 
     const bar = document.getElementById(MEDIA_CONTROLS_ID)!;
     expect(bar).not.toBeNull();
+    expect(bar.getAttribute('aria-orientation')).toBe('vertical');
+    expect(stage.getAttribute('data-mui-lightbox-root')).toBe('true');
     expect(bar.querySelector('.mui-ml-zoom')?.textContent).toBe('100%');
     const resetBtn = bar.querySelector<HTMLButtonElement>('.mui-ml-reset')!;
     expect(resetBtn.disabled).toBe(true);
 
     // Scroll wheel zoom in
-    const wheelEvent = new WheelEvent('wheel', { deltaY: -300, bubbles: true, cancelable: true });
+    const wheelEvent = new WheelEvent('wheel', {
+      deltaY: -300,
+      clientX: 400,
+      clientY: 300,
+      bubbles: true,
+      cancelable: true,
+    });
     img.dispatchEvent(wheelEvent);
     expect(wheelEvent.defaultPrevented).toBe(true);
     expect(img.getAttribute('data-mui-lightbox-zoomed')).toBe('true');
     expect(img.style.transform).toContain('scale(');
+    expect(img.style.transformOrigin).toBe('center center');
     expect(resetBtn.disabled).toBe(false);
 
-    // Drag to pan while zoomed (use MouseEvent fallback if PointerEvent unavailable in jsdom)
+    // Drag to pan while zoomed
     const PointerCtor = typeof PointerEvent !== 'undefined' ? PointerEvent : MouseEvent;
     img.dispatchEvent(new PointerCtor('pointerdown', { button: 0, clientX: 300, clientY: 300, bubbles: true }));
     expect(img.getAttribute('data-mui-lightbox-dragging')).toBe('true');
@@ -115,9 +154,9 @@ describe('polish/mediaLightboxController', () => {
     expect(resetBtn.disabled).toBe(true);
 
     // Double-click toggles 100% <-> 200%
-    img.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+    img.dispatchEvent(new MouseEvent('dblclick', { clientX: 400, clientY: 300, bubbles: true, cancelable: true }));
     expect(bar.querySelector('.mui-ml-zoom')?.textContent).toBe('200%');
-    img.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+    img.dispatchEvent(new MouseEvent('dblclick', { clientX: 400, clientY: 300, bubbles: true, cancelable: true }));
     expect(bar.querySelector('.mui-ml-zoom')?.textContent).toBe('100%');
 
     // Toolbar buttons zoom & rotate, then switching photo query resets cleanly
@@ -131,13 +170,38 @@ describe('polish/mediaLightboxController', () => {
     expect(bar.querySelector('.mui-ml-zoom')?.textContent).toBe('100%');
     expect(img.style.transform).toBe('');
 
-    // Leaving /messenger_media cleans up toolbar & attributes
+    // Closing dialog & leaving media route cleans up toolbar & attributes
+    stage.remove();
     window.history.pushState({}, '', '/messages/t/123/');
     ctrl.sync();
     expect(document.getElementById(MEDIA_CONTROLS_ID)).toBeNull();
     expect(img.getAttribute('data-mui-lightbox-img')).toBeNull();
 
     ctrl.destroy();
+  });
+
+  it('suspends topBarController collapse on /messenger_media so Share/Download buttons never clip off the top edge', () => {
+    document.body.innerHTML = `
+      <div id="mount_0_0_fb">
+        <div role="banner" style="height: 56px;">Banner</div>
+        <div id="media-main" role="main" style="padding-top: 56px;">Media Viewer</div>
+      </div>
+    `;
+    window.history.replaceState({}, '', '/messenger_media/?attachment_id=123');
+
+    const topCtrl = createTopBarController(document, { getMode: () => 'hidden' });
+    topCtrl.start();
+
+    // On /messenger_media -> topbar collapse is suspended so --header-height stays 56px and media-main is untouched!
+    expect(document.documentElement.getAttribute('data-mui-topbar')).toBe('visible');
+    expect(document.getElementById('media-main')?.getAttribute('data-mui-fb-workspace-top')).toBeNull();
+
+    // Back on /messages/t/1/ -> user's 'hidden' top bar mode resumes immediately
+    window.history.replaceState({}, '', '/messages/t/1/');
+    topCtrl.sync();
+    expect(document.documentElement.getAttribute('data-mui-topbar')).toBe('hidden');
+
+    topCtrl.destroy();
   });
 });
 
@@ -246,22 +310,21 @@ describe('polish/enterSwapController', () => {
   });
 });
 
-describe('settings & CSS for reading width, chat font size, and media lightbox', () => {
-  it('normalizes chatFontSize to 90..125 in steps of 5 and validates readingWidth', async () => {
-    expect((await saveSettings({ chatFontSize: 113 })).chatFontSize).toBe(115);
-    expect((await saveSettings({ chatFontSize: 50 })).chatFontSize).toBe(90);
-    expect((await saveSettings({ chatFontSize: 200 })).chatFontSize).toBe(125);
+describe('settings & CSS for reading width and vertical media lightbox', () => {
+  it('validates readingWidth modes cleanly', async () => {
     expect((await saveSettings({ readingWidth: 'comfortable' })).readingWidth).toBe('comfortable');
     expect((await saveSettings({ readingWidth: 'compact' })).readingWidth).toBe('compact');
     expect((await saveSettings({ readingWidth: 'invalid' as 'full' })).readingWidth).toBe('full');
   });
 
-  it('includes CSS rules for chat font scaling, centered reading widths, and lightbox toolbar', () => {
-    expect(POLISH_STYLES).toContain('html[data-mui-plus="on"][data-mui-font-scaled="on"]');
-    expect(POLISH_STYLES).toContain('--mui-chat-font-scale');
+  it('includes centered reading widths, vertical right-side lightbox rail, dialog header-height guard, and excludes removed font scaling', () => {
+    expect(POLISH_STYLES).not.toContain('data-mui-font-scaled');
     expect(POLISH_STYLES).toContain('html[data-mui-plus="on"][data-mui-reading-width="comfortable"]');
     expect(POLISH_STYLES).toContain('--mui-reading-max-w: 900px;');
     expect(POLISH_STYLES).toContain('--mui-reading-max-w: 760px;');
     expect(POLISH_STYLES).toContain('#mui-media-controls');
+    expect(POLISH_STYLES).toContain('flex-direction: column;');
+    expect(POLISH_STYLES).toContain('right: 18px;');
+    expect(POLISH_STYLES).toContain('[data-mui-lightbox-root="true"]');
   });
 });

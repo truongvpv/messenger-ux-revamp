@@ -574,49 +574,6 @@ export const PopupApp: FunctionComponent = () => {
                 ))}
               </div>
             </div>
-
-            <label
-              class={`range-row compact font-size-row ${controlsDisabled ? 'is-disabled' : ''}`}
-              onMouseEnter={(e) =>
-                startHoverTip(
-                  e.currentTarget as HTMLElement,
-                  'Scale message text and composer font size (90% to 125%) without resizing sidebars.',
-                )
-              }
-              onMouseLeave={clearHoverTip}
-            >
-              <div class="range-header">
-                <span class="row-label">Chat font size</span>
-                <span class="font-val-group">
-                  <span class="row-value">{settings.chatFontSize}%</span>
-                  {settings.chatFontSize !== 100 && (
-                    <button
-                      type="button"
-                      class="inline-reset-btn"
-                      disabled={controlsDisabled}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        update({ chatFontSize: 100 });
-                      }}
-                    >
-                      Reset
-                    </button>
-                  )}
-                </span>
-              </div>
-              <input
-                type="range"
-                aria-label="Chat font size"
-                min="90"
-                max="125"
-                step="5"
-                value={settings.chatFontSize}
-                disabled={controlsDisabled}
-                onInput={(e) =>
-                  update({ chatFontSize: Number((e.currentTarget as HTMLInputElement).value) })
-                }
-              />
-            </label>
           </section>
         </div>
 

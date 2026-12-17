@@ -10,7 +10,6 @@ export interface PolishSettings {
   topBarMode: TopBarMode;
   privacyMode: PrivacyMode;
   readingWidth: ReadingWidthMode;
-  chatFontSize: number;
   chatRowHover: boolean;
   hoverIntensity: HoverIntensity;
   chatRowPress: boolean;
@@ -32,7 +31,6 @@ export const DEFAULT_SETTINGS: PolishSettings = {
   topBarMode: 'visible',
   privacyMode: 'off',
   readingWidth: 'full',
-  chatFontSize: 100,
   chatRowHover: true,
   hoverIntensity: 'medium',
   chatRowPress: true,
@@ -109,10 +107,6 @@ function mergeSettings(raw: unknown): PolishSettings {
       obj.readingWidth === 'compact'
         ? obj.readingWidth
         : DEFAULT_SETTINGS.readingWidth,
-    chatFontSize:
-      typeof obj.chatFontSize === 'number' && Number.isFinite(obj.chatFontSize)
-        ? Math.min(125, Math.max(90, Math.round(obj.chatFontSize / 5) * 5))
-        : DEFAULT_SETTINGS.chatFontSize,
     chatRowHover:
       typeof obj.chatRowHover === 'boolean' ? obj.chatRowHover : DEFAULT_SETTINGS.chatRowHover,
     hoverIntensity:

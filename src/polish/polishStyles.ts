@@ -1383,7 +1383,11 @@ html[data-mui-plus="on"][data-mui-topbar="hidden"] [role="banner"] {
 
 html[data-mui-plus="on"][data-mui-topbar="auto-hide"] [role="banner"],
 html[data-mui-plus="on"][data-mui-topbar="auto-hide"] [role="banner"] .__fb-dark-mode,
-html[data-mui-plus="on"][data-mui-topbar="auto-hide"] [role="banner"] .__fb-light-mode {
+html[data-mui-plus="on"][data-mui-topbar="auto-hide"] [role="banner"] .__fb-light-mode,
+html[data-mui-plus="on"][data-mui-topbar="hidden"] [role="dialog"],
+html[data-mui-plus="on"][data-mui-topbar="auto-hide"] [role="dialog"],
+html[data-mui-plus="on"][data-mui-topbar="hidden"] [data-mui-lightbox-root="true"],
+html[data-mui-plus="on"][data-mui-topbar="auto-hide"] [data-mui-lightbox-root="true"] {
   --header-height: var(--mui-topbar-h, 56px) !important;
 }
 
@@ -1729,22 +1733,6 @@ html[data-mui-plus="on"] [data-mui-emote-popover="true"] {
 }
 
 /* ==========================================================================
-   Chat Font Size (scales message text & composer only, never sidebars/headers)
-   ========================================================================== */
-html[data-mui-plus="on"][data-mui-font-scaled="on"] [role="main"] [role="row"] [dir="auto"]:not(h1):not(h2):not(h3):not(h4),
-html[data-mui-plus="on"][data-mui-font-scaled="on"] [role="main"] [data-mui-privacy-msgs="true"] [dir="auto"]:not(h1):not(h2):not(h3):not(h4),
-html[data-mui-plus="on"][data-mui-font-scaled="on"] [role="main"] [role="textbox"] {
-  font-size: calc(0.9375rem * var(--mui-chat-font-scale, 1)) !important;
-  line-height: 1.44 !important;
-}
-
-html[data-mui-plus="on"][data-mui-font-scaled="on"] [data-mui-right-sidebar="true"] [dir="auto"],
-html[data-mui-plus="on"][data-mui-font-scaled="on"] [data-mui-chat-header="true"] [dir="auto"] {
-  font-size: revert !important;
-  line-height: revert !important;
-}
-
-/* ==========================================================================
    Centered Reading Width (keeps wide-screen chat streams comfortable to read)
    ========================================================================== */
 html[data-mui-plus="on"][data-mui-reading-width="comfortable"] {
@@ -1772,7 +1760,7 @@ html[data-mui-plus="on"][data-mui-reading-width="compact"] [data-mui-right-sideb
 }
 
 /* ==========================================================================
-   Media Lightbox Controls (/messenger_media zoom, pan & rotate)
+   Media Lightbox Controls (vertical right-edge rail for zoom, pan & rotate)
    ========================================================================== */
 [data-mui-lightbox-img="true"][data-mui-lightbox-zoomed="true"] {
   cursor: grab !important;
@@ -1785,19 +1773,20 @@ html[data-mui-plus="on"][data-mui-reading-width="compact"] [data-mui-right-sideb
 
 #mui-media-controls {
   position: fixed;
-  top: 14px;
-  left: 50%;
-  transform: translateX(-50%);
+  top: 82px;
+  right: 18px;
   z-index: 2147483002;
-  display: inline-flex;
+  display: flex;
+  flex-direction: column;
   align-items: center;
   gap: 4px;
-  padding: 5px 8px;
-  border-radius: 10px;
+  width: 48px;
+  padding: 7px 5px;
+  border-radius: 14px;
   background: rgba(36, 37, 38, 0.94);
   color: #e4e6eb;
   border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.52);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
@@ -1820,12 +1809,12 @@ html[data-mui-plus="on"][data-mui-theme="light"]:not([data-mui-skin="oled"]) #mu
   background: transparent;
   color: inherit;
   font-family: inherit;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
-  min-width: 28px;
-  height: 28px;
-  padding: 0 7px;
-  border-radius: 7px;
+  width: 36px;
+  height: 30px;
+  padding: 0;
+  border-radius: 8px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -1852,23 +1841,27 @@ html[data-mui-plus="on"][data-mui-theme="light"]:not([data-mui-skin="oled"]) #mu
 }
 
 #mui-media-controls .mui-ml-reset {
-  font-size: 11.5px;
+  font-size: 10px;
   font-weight: 500;
+  height: 26px;
+  letter-spacing: -0.01em;
 }
 
 #mui-media-controls .mui-ml-zoom {
-  min-width: 42px;
+  width: 100%;
   text-align: center;
-  font-size: 11.5px;
+  font-size: 10.5px;
   font-variant-numeric: tabular-nums;
   opacity: 0.88;
+  line-height: 1.2;
+  padding: 2px 0;
 }
 
 #mui-media-controls .mui-ml-sep {
-  width: 1px;
-  height: 16px;
+  width: 24px;
+  height: 1px;
   background: rgba(255, 255, 255, 0.16);
-  margin: 0 2px;
+  margin: 2px 0;
 }
 
 html[data-mui-plus="on"][data-mui-theme="light"]:not([data-mui-skin="oled"]) #mui-media-controls .mui-ml-sep {

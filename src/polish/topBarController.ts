@@ -1,3 +1,4 @@
+import { isMessengerMediaRoute } from '../core/routeGuard';
 import type { TopBarMode } from '../shared/settings';
 
 export interface TopBarControllerOptions {
@@ -361,7 +362,11 @@ export function createTopBarController(
   };
 
   const sync = (): void => {
-    const mode = options.getMode();
+    // On /messenger_media* (full-screen photo/video viewer), never force --header-height: 0px
+    // or strip top offsets from [role="main"], otherwise Facebook's top-right Share/Download/Close
+    // toolbar gets clipped half off the top edge of the viewport.
+    const onMediaRoute = isMessengerMediaRoute(window.location.pathname);
+    const mode: TopBarMode = onMediaRoute ? 'visible' : options.getMode();
     const modeChanged = lastAppliedMode !== mode;
     const wasCollapsedLayout = lastAppliedMode === 'hidden' || lastAppliedMode === 'auto-hide';
     const isCollapsedLayout = mode === 'hidden' || mode === 'auto-hide';

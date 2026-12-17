@@ -2,11 +2,20 @@
   box-sizing: border-box;
 }
 
+html {
+  background: #09090b;
+  color-scheme: dark;
+  border-radius: 14px;
+  overflow: hidden;
+}
+
 body {
   margin: 0;
   width: 590px;
   background: #09090b;
   color: #fafafa;
+  border-radius: 14px;
+  overflow: hidden;
   font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
   font-size: 12.5px;
   -webkit-font-smoothing: antialiased;
@@ -36,6 +45,9 @@ input:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #09090b;
 }
 
 .popup-header {
@@ -177,7 +189,7 @@ input:focus-visible {
 .panel {
   background: #111114;
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 11px;
+  border-radius: 13px;
   padding: 10px 12px;
   display: flex;
   flex-direction: column;
@@ -352,31 +364,6 @@ input:focus-visible {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
-}
-
-.font-size-row {
-  padding-top: 2px;
-}
-
-.font-val-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.inline-reset-btn {
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: #18181b;
-  color: #e4e4e7;
-  font-family: inherit;
-  font-size: 10px;
-  font-weight: 500;
-  padding: 1px 6px;
-  border-radius: 5px;
-}
-
-.inline-reset-btn:hover:not(:disabled) {
-  background: #27272a;
 }
 
 /* Minimal Toggle Rows */

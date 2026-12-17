@@ -98,6 +98,9 @@ describe('content/controller & popup/PopupApp', () => {
       expect(getByText('Messenger UX Revamp')).toBeTruthy();
       expect(getByText(/17 chats/i)).toBeTruthy();
       expect(getByText(/Phạm Hiếu/i)).toBeTruthy();
+      expect(getByText('Auto')).toBeTruthy();
+      expect(getByText('Hide')).toBeTruthy();
+      expect(getByText('Rail hover tooltips')).toBeTruthy();
     });
 
     const masterToggle = getByLabelText('Enable Messenger UX Revamp') as HTMLInputElement;

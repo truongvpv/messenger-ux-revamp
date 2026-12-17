@@ -77,17 +77,6 @@ function findSearchElements(nav: HTMLElement): {
   return { input, wrap };
 }
 
-function extractTooltipName(anchor: HTMLAnchorElement): string {
-  const leaves = Array.from(anchor.querySelectorAll('span, div'))
-    .filter((el) => el.children.length === 0)
-    .map((el) => el.textContent?.trim() ?? '')
-    .filter(Boolean);
-  for (const txt of leaves) {
-    if (!STATUS_NOISE_RX.test(txt)) return txt;
-  }
-  return '';
-}
-
 function hasMeaningfulText(el: Element): boolean {
   const leaves = Array.from(el.querySelectorAll('span, div, h1, h2, h3, h4, p, abbr'));
   if (leaves.length === 0) {
@@ -441,10 +430,13 @@ export function createLeftSidebarController(
   };
 
   const syncLeftSurfaceMetrics = (nav: HTMLElement): void => {
+    const topBarMode = doc.documentElement?.getAttribute('data-mui-topbar');
+    const topBarCollapsed = topBarMode === 'hidden' || topBarMode === 'auto-hide';
     const banner = doc.querySelector<HTMLElement>('[role="banner"]');
     const bannerRect = banner?.getBoundingClientRect();
-    const bannerBottom =
-      bannerRect && bannerRect.bottom > 0 && bannerRect.bottom < 200
+    const bannerBottom = topBarCollapsed
+      ? 0
+      : bannerRect && bannerRect.bottom > 0 && bannerRect.bottom < 200
         ? Math.round(bannerRect.bottom)
         : 56;
     const viewportH = doc.documentElement?.clientHeight || window.innerHeight;
@@ -734,7 +726,6 @@ export function createLeftSidebarController(
         unbindHeading();
         boundHeading = heading;
         heading.setAttribute('data-mui-chats-heading', 'true');
-        heading.setAttribute('title', 'Thu gọn / Mở rộng danh sách đoạn chat');
         heading.addEventListener('click', onHeadingClick);
       }
       // Tag heading ancestors up to nav (stopping before any container that also holds search/grid)
@@ -782,11 +773,6 @@ export function createLeftSidebarController(
     // 5. STRICT WHITELIST inside each conversation row:
     // Keep ONLY the avatar box (SVG or IMG + online dot); hide EVERY text/mute/seen/"..." sibling!
     for (const ref of chatRows) {
-      if (!ref.anchor.getAttribute('title')) {
-        const tooltipName = extractTooltipName(ref.anchor);
-        if (tooltipName) ref.anchor.setAttribute('title', tooltipName);
-      }
-
       const avatarBox = findAvatarBox(ref.anchor);
       if (!avatarBox) continue;
 

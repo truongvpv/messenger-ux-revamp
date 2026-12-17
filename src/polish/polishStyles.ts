@@ -613,7 +613,9 @@ html[data-mui-plus="on"][data-mui-ls-bg="on"] [data-mui-chat-card="true"][data-m
   html[data-mui-plus="on"] [data-mui-chat-card="true"] img,
   html[data-mui-plus="on"] [data-mui-info-btn="true"],
   html[data-mui-plus="on"] [data-mui-left-column="true"],
-  html[data-mui-plus="on"] [data-mui-right-sidebar="true"] [data-mui-rs-item] {
+  html[data-mui-plus="on"] [data-mui-right-sidebar="true"] [data-mui-rs-item],
+  html[data-mui-plus="on"][data-mui-topbar="auto-hide"] [role="banner"],
+  #mui-rail-tooltip {
     transition-duration: 0.01ms !important;
   }
   html[data-mui-plus="on"] [data-mui-chat-card="true"]:hover,
@@ -1168,6 +1170,191 @@ html[data-mui-plus="on"][data-mui-hover="on"] [data-mui-chat-card="true"] svg {
 
 html[data-mui-plus="on"][data-mui-hover="on"] [data-mui-chat-card="true"]:hover svg {
   transform: scale(1.06);
+}
+
+/* ==========================================================================
+   Focus / Zen Mode: Hide or Auto-Hide Facebook Top Navigation Bar
+   Reclaims the 56px banner slot cleanly for full-height Messenger workspace
+   ========================================================================== */
+html[data-mui-plus="on"][data-mui-topbar="hidden"],
+html[data-mui-plus="on"][data-mui-topbar="hidden"] .__fb-dark-mode,
+html[data-mui-plus="on"][data-mui-topbar="hidden"] .__fb-light-mode,
+html[data-mui-plus="on"][data-mui-topbar="auto-hide"],
+html[data-mui-plus="on"][data-mui-topbar="auto-hide"] .__fb-dark-mode,
+html[data-mui-plus="on"][data-mui-topbar="auto-hide"] .__fb-light-mode {
+  --header-height: 0px !important;
+}
+
+html[data-mui-plus="on"][data-mui-topbar="hidden"] [data-mui-fb-banner-spacer="true"],
+html[data-mui-plus="on"][data-mui-topbar="auto-hide"] [data-mui-fb-banner-spacer="true"] {
+  display: none !important;
+  height: 0 !important;
+  min-height: 0 !important;
+}
+
+html[data-mui-plus="on"][data-mui-topbar="hidden"] [data-mui-fb-banner-shell="true"],
+html[data-mui-plus="on"][data-mui-topbar="auto-hide"] [data-mui-fb-banner-shell="true"] {
+  height: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: visible !important;
+}
+
+html[data-mui-plus="on"][data-mui-topbar="hidden"] [data-mui-fb-workspace-top="true"],
+html[data-mui-plus="on"][data-mui-topbar="auto-hide"] [data-mui-fb-workspace-top="true"] {
+  top: 0 !important;
+  margin-top: 0 !important;
+  padding-top: 0 !important;
+}
+
+html[data-mui-plus="on"][data-mui-topbar="hidden"] [data-mui-fb-workspace-fullh="true"],
+html[data-mui-plus="on"][data-mui-topbar="auto-hide"] [data-mui-fb-workspace-fullh="true"] {
+  height: 100vh !important;
+  min-height: 100vh !important;
+  max-height: 100vh !important;
+}
+
+html[data-mui-plus="on"][data-mui-topbar="hidden"] [role="banner"] {
+  display: none !important;
+}
+
+html[data-mui-plus="on"][data-mui-topbar="auto-hide"] [role="banner"] {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  z-index: 2147482800 !important;
+  transform: translateY(-104%) !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition-property: transform, opacity, box-shadow !important;
+  transition-duration: 240ms !important;
+  transition-timing-function: var(--mui-spring-ease) !important;
+}
+
+html[data-mui-plus="on"][data-mui-topbar="auto-hide"][data-mui-topbar-revealed="true"] [role="banner"] {
+  transform: translateY(0) !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.42) !important;
+}
+
+#mui-topbar-hotzone {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 8px;
+  z-index: 2147482799;
+  background: transparent;
+  pointer-events: auto;
+}
+
+/* ==========================================================================
+   Collapsed Left Rail Floating Tooltip
+   Appended outside Facebook's React tree; glides smoothly between avatars
+   ========================================================================== */
+#mui-rail-tooltip {
+  position: fixed;
+  z-index: 2147483000;
+  pointer-events: none;
+  max-width: 248px;
+  padding: 7px 11px;
+  border-radius: 10px;
+  background: rgba(16, 16, 20, 0.94);
+  color: #f4f4f5;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
+  line-height: 1.32;
+  opacity: 0;
+  transform: translate(-6px, -50%) scale(0.96);
+  transition-property: opacity, transform, top;
+  transition-duration: 140ms, 160ms, 110ms;
+  transition-timing-function: ease-out, var(--mui-spring-ease), ease-out;
+  will-change: transform, opacity, top;
+}
+
+#mui-rail-tooltip[data-visible="true"] {
+  opacity: 1;
+  transform: translate(0, -50%) scale(1);
+}
+
+#mui-rail-tooltip::before {
+  content: '';
+  position: absolute;
+  left: -5px;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  background: rgba(16, 16, 20, 0.94);
+  border-left: 1px solid rgba(255, 255, 255, 0.11);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.11);
+  transform: translateY(-50%) rotate(45deg);
+}
+
+html[data-mui-plus="on"][data-mui-theme="light"] #mui-rail-tooltip {
+  background: rgba(255, 255, 255, 0.96);
+  color: #111827;
+  border-color: rgba(15, 23, 42, 0.1);
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.14);
+}
+
+html[data-mui-plus="on"][data-mui-theme="light"] #mui-rail-tooltip::before {
+  background: rgba(255, 255, 255, 0.96);
+  border-left-color: rgba(15, 23, 42, 0.1);
+  border-bottom-color: rgba(15, 23, 42, 0.1);
+}
+
+#mui-rail-tooltip .mui-rt-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+#mui-rail-tooltip .mui-rt-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#mui-rail-tooltip .mui-rt-online {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #22c55e;
+  box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.22);
+  flex-shrink: 0;
+}
+
+#mui-rail-tooltip .mui-rt-unread {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #3b82f6;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+#mui-rail-tooltip .mui-rt-snippet {
+  margin-top: 2px;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: #a1a1aa;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html[data-mui-plus="on"][data-mui-theme="light"] #mui-rail-tooltip .mui-rt-snippet {
+  color: #64748b;
 }
 `;
 

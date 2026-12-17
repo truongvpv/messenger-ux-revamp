@@ -226,8 +226,12 @@ export function createSidebarController(
 
   const measureSidebarTop = (sidebar: HTMLElement): number => {
     const rect = sidebar.getBoundingClientRect();
-    if (rect.top > 0 && rect.top < 200) {
+    if (rect.top >= 0 && rect.top < 200) {
       return Math.round(rect.top);
+    }
+    const topBarMode = doc.documentElement?.getAttribute('data-mui-topbar');
+    if (topBarMode === 'hidden' || topBarMode === 'auto-hide') {
+      return 0;
     }
     const banner = doc.querySelector<HTMLElement>('[role="banner"]');
     const bannerRect = banner?.getBoundingClientRect();
@@ -388,6 +392,7 @@ export function createSidebarController(
     const hasCardBox = cardRect.width >= 200 && cardRect.height >= 200;
     const hasSidebarBox = sidebarRect.width >= 200 && sidebarRect.height >= 200;
     const activeRect = hasCardBox ? cardRect : sidebarRect;
+    const hasValidBox = activeRect.width >= 200 && activeRect.height >= 200;
 
     const colWidthPx = measureSidebarWidth(sidebar);
     const widthPx =
@@ -395,7 +400,7 @@ export function createSidebarController(
         ? Math.round(activeRect.width)
         : colWidthPx;
     const topPx =
-      activeRect.top > 0 && activeRect.top < 200
+      hasValidBox && activeRect.top >= 0 && activeRect.top < 200
         ? Math.round(activeRect.top)
         : measureSidebarTop(sidebar);
 
@@ -403,7 +408,6 @@ export function createSidebarController(
     // browser scrollbars and shifts `right` leftward by ~16px!).
     const viewportW = doc.documentElement?.clientWidth || window.innerWidth;
     const viewportH = doc.documentElement?.clientHeight || window.innerHeight;
-    const hasValidBox = activeRect.width >= 200 && activeRect.height >= 200;
     const rightPx = hasValidBox ? Math.max(0, Math.round(viewportW - activeRect.right)) : 0;
     const bottomPx = hasValidBox ? Math.max(0, Math.round(viewportH - activeRect.bottom)) : 0;
     const computedRadius = window.getComputedStyle(visualCard).borderRadius;

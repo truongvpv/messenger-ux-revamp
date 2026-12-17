@@ -1,14 +1,17 @@
 export type HoverIntensity = 'subtle' | 'medium' | 'snappy';
 export type SkinId = 'native-plus' | 'oled';
+export type TopBarMode = 'visible' | 'auto-hide' | 'hidden';
 
 export interface PolishSettings {
   enabled: boolean;
   skin: SkinId;
+  topBarMode: TopBarMode;
   chatRowHover: boolean;
   hoverIntensity: HoverIntensity;
   chatRowPress: boolean;
   sidebarAnimation: boolean;
   leftSidebarCollapsed: boolean;
+  railTooltips: boolean;
   rightSidebarPreferredOpen: boolean | null;
   rightClickMenus: boolean;
   nativePolish: boolean;
@@ -17,11 +20,13 @@ export interface PolishSettings {
 export const DEFAULT_SETTINGS: PolishSettings = {
   enabled: true,
   skin: 'native-plus',
+  topBarMode: 'visible',
   chatRowHover: true,
   hoverIntensity: 'medium',
   chatRowPress: true,
   sidebarAnimation: true,
   leftSidebarCollapsed: false,
+  railTooltips: true,
   rightSidebarPreferredOpen: null,
   rightClickMenus: true,
   nativePolish: true,
@@ -71,6 +76,12 @@ function mergeSettings(raw: unknown): PolishSettings {
     enabled: typeof obj.enabled === 'boolean' ? obj.enabled : DEFAULT_SETTINGS.enabled,
     skin:
       obj.skin === 'native-plus' || obj.skin === 'oled' ? obj.skin : DEFAULT_SETTINGS.skin,
+    topBarMode:
+      obj.topBarMode === 'visible' ||
+      obj.topBarMode === 'auto-hide' ||
+      obj.topBarMode === 'hidden'
+        ? obj.topBarMode
+        : DEFAULT_SETTINGS.topBarMode,
     chatRowHover:
       typeof obj.chatRowHover === 'boolean' ? obj.chatRowHover : DEFAULT_SETTINGS.chatRowHover,
     hoverIntensity:
@@ -89,6 +100,8 @@ function mergeSettings(raw: unknown): PolishSettings {
       typeof obj.leftSidebarCollapsed === 'boolean'
         ? obj.leftSidebarCollapsed
         : DEFAULT_SETTINGS.leftSidebarCollapsed,
+    railTooltips:
+      typeof obj.railTooltips === 'boolean' ? obj.railTooltips : DEFAULT_SETTINGS.railTooltips,
     rightSidebarPreferredOpen:
       typeof obj.rightSidebarPreferredOpen === 'boolean'
         ? obj.rightSidebarPreferredOpen

@@ -16,6 +16,7 @@ import {
   type PolishSettings,
   type SidebarBackground,
   type SkinId,
+  type TopBarMode,
 } from '../shared/settings';
 import { ImageCropModal } from './ImageCropModal';
 
@@ -202,6 +203,29 @@ export const PopupApp: FunctionComponent = () => {
             ))}
           </div>
         </div>
+
+        <div class="inline-row">
+          <span class="section-label">Top bar</span>
+          <div class="segmented" role="group" aria-label="Facebook top bar">
+            {(
+              [
+                { id: 'visible', label: 'Show' },
+                { id: 'auto-hide', label: 'Auto' },
+                { id: 'hidden', label: 'Hide' },
+              ] as Array<{ id: TopBarMode; label: string }>
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                class={`seg-btn ${settings.topBarMode === opt.id ? 'active' : ''}`}
+                disabled={controlsDisabled}
+                onClick={() => update({ topBarMode: opt.id })}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
       </section>
 
       <section class="panel">
@@ -358,6 +382,13 @@ export const PopupApp: FunctionComponent = () => {
           checked={settings.leftSidebarCollapsed}
           disabled={controlsDisabled}
           onChange={(leftSidebarCollapsed) => update({ leftSidebarCollapsed })}
+        />
+
+        <MiniToggleRow
+          label="Rail hover tooltips"
+          checked={settings.railTooltips}
+          disabled={controlsDisabled}
+          onChange={(railTooltips) => update({ railTooltips })}
         />
 
         <MiniToggleRow

@@ -10,7 +10,12 @@ import {
   type LeftSidebarController,
 } from '../polish/leftSidebarController';
 import { injectPolishStyles, removePolishStyles } from '../polish/polishStyles';
+import {
+  createRailTooltipController,
+  type RailTooltipController,
+} from '../polish/railTooltipController';
 import { createSidebarController, type SidebarController } from '../polish/sidebarController';
+import { createTopBarController, type TopBarController } from '../polish/topBarController';
 import {
   DEFAULT_SETTINGS,
   getLeftSidebarBg,
@@ -43,6 +48,8 @@ const ROOT_ATTRS = [
   'data-mui-native-polish',
   'data-mui-rs-bg',
   'data-mui-ls-bg',
+  'data-mui-topbar',
+  'data-mui-topbar-revealed',
 ] as const;
 
 export function createPolishController(doc: Document = document): PolishController {
@@ -53,6 +60,8 @@ export function createPolishController(doc: Document = document): PolishControll
   let chatRowEnhancer: ChatRowEnhancer | null = null;
   let contextMenuController: ContextMenuController | null = null;
   let leftSidebarController: LeftSidebarController | null = null;
+  let railTooltipController: RailTooltipController | null = null;
+  let topBarController: TopBarController | null = null;
   let sidebarController: SidebarController | null = null;
   let observer: MutationObserver | null = null;
   let syncTimer: ReturnType<typeof setTimeout> | null = null;
@@ -129,8 +138,10 @@ export function createPolishController(doc: Document = document): PolishControll
       return;
     }
     applyRootAttributes();
+    topBarController?.sync();
     const chatRowsCount = chatRowEnhancer?.sync() ?? 0;
     leftSidebarController?.sync();
+    railTooltipController?.sync();
     const sidebarState = sidebarController?.sync() ?? {
       infoButtonFound: false,
       rightSidebarOpen: false,
@@ -173,6 +184,10 @@ export function createPolishController(doc: Document = document): PolishControll
     contextMenuController = null;
     leftSidebarController?.destroy();
     leftSidebarController = null;
+    railTooltipController?.destroy();
+    railTooltipController = null;
+    topBarController?.destroy();
+    topBarController = null;
     sidebarController?.destroy();
     sidebarController = null;
     clearRootAttributes();
@@ -200,14 +215,30 @@ export function createPolishController(doc: Document = document): PolishControll
     contextMenuController = createContextMenuController(doc, () => settings);
     contextMenuController.start();
 
+    topBarController = createTopBarController(doc, {
+      getMode: () => settings.topBarMode,
+      onLayoutShift: () => {
+        if (!mounted) return;
+        leftSidebarController?.sync();
+        sidebarController?.sync();
+      },
+    });
+    topBarController.start();
+
     leftSidebarController = createLeftSidebarController(doc, {
       isCollapsed: () => settings.leftSidebarCollapsed,
       onToggleCollapse: (next) => {
         settings = { ...settings, leftSidebarCollapsed: next };
         void saveSettings({ leftSidebarCollapsed: next });
+        railTooltipController?.hide();
       },
     });
     leftSidebarController.start();
+
+    railTooltipController = createRailTooltipController(doc, {
+      isEnabled: () => settings.enabled && settings.railTooltips,
+    });
+    railTooltipController.start();
 
     sidebarController = createSidebarController(doc, () => settings, {
       getPreferredOpen: () => settings.rightSidebarPreferredOpen,

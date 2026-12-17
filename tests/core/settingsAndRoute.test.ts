@@ -74,21 +74,37 @@ describe('shared/settings & core/routeGuard', () => {
     unsub();
   });
 
-  it('matches only /messages* routes and reacts to MAIN-world CustomEvent bridge', () => {
+  it('matches /messages* and /messenger_media* routes without flashing off on media lightbox, and reacts to MAIN-world bridge', () => {
     expect(isMessagesRoute('/messages')).toBe(true);
     expect(isMessagesRoute('/messages/t/8024955687557313/')).toBe(true);
     expect(isMessagesRoute('/messages/e2ee/t/12345')).toBe(true);
+    expect(isMessagesRoute('/messenger_media')).toBe(true);
+    expect(isMessagesRoute('/messenger_media/')).toBe(true);
+    expect(isMessagesRoute('/messenger_video/123')).toBe(true);
     expect(isMessagesRoute('/')).toBe(false);
     expect(isMessagesRoute('/messages_other')).toBe(false);
 
     const onEnter = vi.fn();
     const onLeave = vi.fn();
-    const guard = createRouteGuard({ onEnter, onLeave }, 0);
+    const onRouteChange = vi.fn();
+    const guard = createRouteGuard({ onEnter, onLeave, onRouteChange }, 0);
     guard.start();
 
     window.history.pushState({}, '', '/messages/t/8024955687557313/');
     expect(guard.isActive()).toBe(true);
     expect(onEnter).toHaveBeenCalledWith('/messages/t/8024955687557313/');
+
+    // Opening a Messenger photo navigates to /messenger_media -> MUST stay active with zero onLeave flash!
+    window.history.pushState({}, '', '/messenger_media/?attachment_id=999');
+    expect(guard.isActive()).toBe(true);
+    expect(onLeave).not.toHaveBeenCalled();
+    expect(onRouteChange).toHaveBeenCalledWith('/messenger_media/');
+
+    // Closing photo returns to /messages/t/... -> still active, no remount
+    window.history.pushState({}, '', '/messages/t/8024955687557313/');
+    expect(guard.isActive()).toBe(true);
+    expect(onLeave).not.toHaveBeenCalled();
+    expect(onEnter).toHaveBeenCalledTimes(1);
 
     window.history.pushState({}, '', '/');
     window.dispatchEvent(new CustomEvent(ROUTE_BRIDGE_EVENT));

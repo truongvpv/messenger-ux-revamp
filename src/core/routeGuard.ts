@@ -1,7 +1,20 @@
 export const ROUTE_BRIDGE_EVENT = 'mui-plus:route-change';
 
+export function isMessengerMediaRoute(pathname: string): boolean {
+  return (
+    pathname === '/messenger_media' ||
+    pathname.startsWith('/messenger_media/') ||
+    pathname === '/messenger_video' ||
+    pathname.startsWith('/messenger_video/')
+  );
+}
+
 export function isMessagesRoute(pathname: string): boolean {
-  return pathname === '/messages' || pathname.startsWith('/messages/');
+  return (
+    pathname === '/messages' ||
+    pathname.startsWith('/messages/') ||
+    isMessengerMediaRoute(pathname)
+  );
 }
 
 export interface RouteGuardCallbacks {

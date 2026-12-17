@@ -1,3 +1,4 @@
+import { isMessengerMediaRoute } from '../core/routeGuard';
 import {
   findInfoButton,
   findRightSidebarContainer,
@@ -602,7 +603,10 @@ export function createSidebarController(
   };
 
   const handleThreadSwitch = (): void => {
-    lastKnownPath = getNormalizedPath();
+    const currentPath = getNormalizedPath();
+    if (isMessengerMediaRoute(currentPath)) return;
+    if (currentPath === lastKnownPath) return;
+    lastKnownPath = currentPath;
     enforceAttempts = 0;
     clearPendingUserOpenAnim();
     stopFastMountObserver();
@@ -704,7 +708,7 @@ export function createSidebarController(
 
   const sync = (): { infoButtonFound: boolean; rightSidebarOpen: boolean } => {
     const currentPath = getNormalizedPath();
-    if (currentPath !== lastKnownPath) {
+    if (!isMessengerMediaRoute(currentPath) && currentPath !== lastKnownPath) {
       handleThreadSwitch();
     }
 

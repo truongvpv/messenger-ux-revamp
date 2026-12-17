@@ -2009,13 +2009,6 @@ html[data-mui-plus="on"][data-mui-skin="oled"] #mui-media-controls {
   cursor: not-allowed;
 }
 
-#mui-media-controls .mui-ml-reset {
-  font-size: 10px;
-  font-weight: 500;
-  height: 26px;
-  letter-spacing: -0.01em;
-}
-
 #mui-media-controls .mui-ml-zoom {
   width: 100%;
   text-align: center;

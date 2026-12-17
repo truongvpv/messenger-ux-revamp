@@ -338,7 +338,6 @@ export function createMediaLightboxController(
   let imgEl: HTMLImageElement | null = null;
   let counterEl: HTMLSpanElement | null = null;
   let zoomLabelEl: HTMLSpanElement | null = null;
-  let resetBtnEl: HTMLButtonElement | null = null;
   let prevBtnEl: HTMLButtonElement | null = null;
   let nextBtnEl: HTMLButtonElement | null = null;
   let copyBtnEl: HTMLButtonElement | null = null;
@@ -360,10 +359,6 @@ export function createMediaLightboxController(
   const updateToolbarState = (): void => {
     if (zoomLabelEl) {
       zoomLabelEl.textContent = `${Math.round(scale * 100)}%`;
-    }
-    if (resetBtnEl) {
-      const modified = scale !== 1 || rotation % 360 !== 0 || panX !== 0 || panY !== 0;
-      resetBtnEl.disabled = !modified;
     }
     if (counterEl) {
       counterEl.textContent = photos.length > 1 ? `${currentIndex + 1} / ${photos.length}` : '';
@@ -461,7 +456,6 @@ export function createMediaLightboxController(
     imgEl = null;
     counterEl = null;
     zoomLabelEl = null;
-    resetBtnEl = null;
     prevBtnEl = null;
     nextBtnEl = null;
     copyBtnEl = null;
@@ -663,33 +657,14 @@ export function createMediaLightboxController(
     sep1.setAttribute('aria-hidden', 'true');
 
     const rotRightBtn = createActionBtn(
-      'Rotate right 90 degrees',
+      'Rotate 90 degrees',
       '⟳',
-      'Rotate right (R)',
+      'Rotate 90° (R)',
       'mui-ml-btn',
       () => rotateBy(90),
     );
-    const rotLeftBtn = createActionBtn(
-      'Rotate left 90 degrees',
-      '⟲',
-      'Rotate left (Shift+R)',
-      'mui-ml-btn',
-      () => rotateBy(-90),
-    );
 
-    const sep2 = doc.createElement('span');
-    sep2.className = 'mui-ml-sep';
-    sep2.setAttribute('aria-hidden', 'true');
-
-    const resetBtn = createActionBtn(
-      'Reset image view',
-      'Reset',
-      'Reset (0)',
-      'mui-ml-btn mui-ml-reset',
-      () => resetTransform(true),
-    );
-
-    rail.append(zoomInBtn, zoomLabel, zoomOutBtn, sep1, rotRightBtn, rotLeftBtn, sep2, resetBtn);
+    rail.append(zoomInBtn, zoomLabel, zoomOutBtn, sep1, rotRightBtn);
 
     modal.append(stage, topBar, prevBtn, nextBtn, rail);
     (doc.body ?? doc.documentElement)?.appendChild(modal);
@@ -698,7 +673,6 @@ export function createMediaLightboxController(
     imgEl = img;
     counterEl = counter;
     zoomLabelEl = zoomLabel;
-    resetBtnEl = resetBtn;
     prevBtnEl = prevBtn;
     nextBtnEl = nextBtn;
     copyBtnEl = copyBtn;

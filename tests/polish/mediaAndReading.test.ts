@@ -145,6 +145,9 @@ describe('polish/mediaLightboxController (standalone 1B viewer)', () => {
     const rail = document.getElementById(MEDIA_CONTROLS_ID)!;
     expect(rail.getAttribute('aria-orientation')).toBe('vertical');
     expect(rail.querySelector('.mui-ml-zoom')?.textContent).toBe('100%');
+    expect(rail.querySelector('[aria-label="Rotate left 90 degrees"]')).toBeNull();
+    expect(rail.querySelector('[aria-label="Reset image view"]')).toBeNull();
+    expect(rail.querySelector('[aria-label="Rotate 90 degrees"]')).not.toBeNull();
 
     // Wheel zoom on stage
     const stage = modal.querySelector<HTMLElement>('.mui-lb-stage')!;

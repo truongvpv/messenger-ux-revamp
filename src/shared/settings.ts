@@ -1,7 +1,7 @@
 export type HoverIntensity = 'subtle' | 'medium' | 'snappy';
 export type SkinId = 'native-plus' | 'oled';
 export type TopBarMode = 'visible' | 'auto-hide' | 'hidden';
-export type PrivacyMode = 'off' | 'auto' | 'on';
+export type PrivacyMode = 'off' | 'on';
 
 export interface PolishSettings {
   enabled: boolean;
@@ -91,7 +91,7 @@ function mergeSettings(raw: unknown): PolishSettings {
         ? obj.topBarMode
         : DEFAULT_SETTINGS.topBarMode,
     privacyMode:
-      obj.privacyMode === 'off' || obj.privacyMode === 'auto' || obj.privacyMode === 'on'
+      obj.privacyMode === 'off' || obj.privacyMode === 'on'
         ? obj.privacyMode
         : DEFAULT_SETTINGS.privacyMode,
     chatRowHover:

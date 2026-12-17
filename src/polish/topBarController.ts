@@ -375,6 +375,7 @@ export function createTopBarController(
         cachedBannerHeight = rectH;
       }
     }
+    doc.documentElement?.style.setProperty('--mui-topbar-h', `${cachedBannerHeight}px`);
 
     if (boundBanner !== banner) {
       unbindBanner();
@@ -443,6 +444,7 @@ export function createTopBarController(
       lastAppliedMode = null;
       doc.documentElement?.removeAttribute('data-mui-topbar');
       doc.documentElement?.removeAttribute('data-mui-topbar-revealed');
+      doc.documentElement?.style.removeProperty('--mui-topbar-h');
     },
   };
 }

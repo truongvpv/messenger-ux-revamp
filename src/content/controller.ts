@@ -158,6 +158,7 @@ export function createPolishController(doc: Document = document): PolishControll
     root.style.removeProperty('--mui-ls-bg-dim');
     root.style.removeProperty('--mui-ls-bg-blur');
     root.style.removeProperty('--mui-ls-expanded-width');
+    root.style.removeProperty('--mui-topbar-h');
   };
 
   const isContextInvalidated = (): boolean => {

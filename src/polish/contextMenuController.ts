@@ -18,8 +18,13 @@ const REACT_BUTTON_PATTERNS = [
 
 const REPLY_BUTTON_PATTERNS = [/^trả lời$/i, /^reply$/i, /trả lời tin nhắn/i, /reply to/i];
 const MORE_BUTTON_PATTERNS = [/^xem thêm$/i, /^thêm$/i, /^more$/i];
-
 const THREE_DOTS_PATTERNS = [/menu/i, /tùy chọn/i, /thêm/i, /more/i, /options/i, /actions/i];
+
+const EMOTE_PICKER_LABEL_RX =
+  /bày tỏ cảm xúc|chọn cảm xúc|react|haha|buồn|phẫn nộ|thương thương|yêu thích|thích|wow|angry|sad|love|care|like|👍|❤️|😆|😮|😢|😠/i;
+
+const GHOST_EXIT_MS = 150;
+const REOPEN_DELAY_MS = 32;
 
 function isEditableElement(target: Element | null): boolean {
   if (!target) return false;
@@ -74,15 +79,12 @@ function findThreadMenuButton(row: HTMLElement): HTMLElement | null {
 function findReactButtonInContainer(container: ParentNode): HTMLElement | null {
   const buttons = Array.from(container.querySelectorAll<HTMLElement>('button, [role="button"]'));
 
-  // 1. Direct aria-label / title match for Emote / React button
   for (const btn of buttons) {
     if (matchesAny(btn, REACT_BUTTON_PATTERNS)) {
       return btn;
     }
   }
 
-  // 2. Fallback: find the Reply ("Trả lời" / "Reply") button in the message hover toolbar
-  //    and pick its sibling Emote button (excluding "More" / "Xem thêm")!
   for (const btn of buttons) {
     if (!matchesAny(btn, REPLY_BUTTON_PATTERNS)) continue;
     const toolbar = btn.parentElement?.parentElement ?? btn.parentElement;
@@ -91,7 +93,6 @@ function findReactButtonInContainer(container: ParentNode): HTMLElement | null {
     for (const sib of siblings) {
       if (sib === btn) continue;
       if (matchesAny(sib, REPLY_BUTTON_PATTERNS) || matchesAny(sib, MORE_BUTTON_PATTERNS)) continue;
-      // Ignore composer/header buttons
       if (getButtonLabel(sib).match(/gửi|send|đính kèm|attach|gọi|call|thông tin|info/i)) continue;
       return sib;
     }
@@ -105,15 +106,11 @@ function findMessageReactButtonForTarget(
   target: Element,
   clientY: number,
 ): HTMLElement | null {
-  // 1. If Facebook wraps messages in [role="row"] or [role="listitem"], stay strictly inside THAT row
-  //    so we never steal another message's already-mounted emote button!
   const strictRow = target.closest<HTMLElement>('[role="row"], [role="listitem"]');
   if (strictRow && main.contains(strictRow)) {
     const inRow = findReactButtonInContainer(strictRow);
     if (inRow) return inRow;
   } else {
-    // 2. Non-row Facebook DOM: walk up from target while staying inside a single message container
-    //    (stop before any container that holds multiple message toolbars or the composer).
     let curr: HTMLElement | null = target instanceof HTMLElement ? target : target.parentElement;
     let depth = 0;
     while (curr && curr !== main && depth < 6) {
@@ -130,8 +127,6 @@ function findMessageReactButtonForTarget(
     }
   }
 
-  // 3. Fallback: if Facebook renders the hovered message's toolbar in a detached overlay inside [role="main"],
-  //    match ONLY a visible React button aligned vertically with the right-clicked clientY!
   if (clientY > 0) {
     const allButtons = Array.from(main.querySelectorAll<HTMLElement>('button, [role="button"]'));
     let bestBtn: HTMLElement | null = null;
@@ -158,13 +153,11 @@ function isInsideChatHeaderOrComposer(main: HTMLElement, target: Element): boole
   if (target.closest('header')) return true;
   if (target.closest('[data-mui-info-btn="true"]')) return true;
 
-  // Check if target is inside the top header bar (contains the "i" button or call buttons)
   const infoBtn = main.querySelector<HTMLElement>('[data-mui-info-btn="true"]');
   if (infoBtn) {
     let hdr: HTMLElement | null = infoBtn.parentElement;
     while (hdr && hdr !== main) {
       if (hdr.contains(target) && !hdr.querySelector('[role="textbox"]')) {
-        // Ensure we didn't walk up to a container that holds the whole chat messages area
         const rect = hdr.getBoundingClientRect();
         if (rect.height > 0 && rect.height <= 90) return true;
       }
@@ -172,7 +165,6 @@ function isInsideChatHeaderOrComposer(main: HTMLElement, target: Element): boole
     }
   }
 
-  // Check if target is inside the bottom composer region
   const composer = main.querySelector<HTMLElement>('[role="textbox"][contenteditable="true"]');
   if (composer) {
     let compBar: HTMLElement | null = composer.parentElement;
@@ -194,10 +186,7 @@ function collectMessageHoverTargets(main: HTMLElement, target: Element): HTMLEle
   let depth = 0;
   while (curr && curr !== main && depth < 6) {
     targets.push(curr);
-    if (
-      curr.getAttribute('role') === 'row' ||
-      curr.getAttribute('role') === 'listitem'
-    ) {
+    if (curr.getAttribute('role') === 'row' || curr.getAttribute('role') === 'listitem') {
       break;
     }
     curr = curr.parentElement;
@@ -206,17 +195,110 @@ function collectMessageHoverTargets(main: HTMLElement, target: Element): HTMLEle
   return targets;
 }
 
+function isVisibleElement(el: HTMLElement): boolean {
+  const style = window.getComputedStyle(el);
+  if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
+    return false;
+  }
+  return true;
+}
+
+function isReactionPopoverDialog(el: HTMLElement): boolean {
+  if (el.getAttribute('data-mui-emote-popover') === 'true') return true;
+  if (el.getAttribute('aria-modal') === 'true') return false;
+
+  const rect = el.getBoundingClientRect();
+  if (rect.height > 140 || rect.width > 480) return false;
+
+  const label = getButtonLabel(el);
+  if (EMOTE_PICKER_LABEL_RX.test(label)) return true;
+
+  const buttons = Array.from(el.querySelectorAll<HTMLElement>('button, [role="button"], [role="menuitem"]'));
+  if (buttons.length >= 4 && buttons.length <= 12) {
+    const emojiMatches = buttons.filter((b) => EMOTE_PICKER_LABEL_RX.test(getButtonLabel(b))).length;
+    if (emojiMatches >= 3) return true;
+  }
+
+  return false;
+}
+
+export function findOpenContextPopovers(doc: Document): HTMLElement[] {
+  const results: HTMLElement[] = [];
+  const seen = new Set<HTMLElement>();
+
+  // 1. All visible [role="menu"] popovers (conversation "..." menus AND message 3-dots menus)
+  for (const menu of Array.from(doc.querySelectorAll<HTMLElement>('[role="menu"]'))) {
+    if (menu.closest('[data-mui-popover-ghost="true"]')) continue;
+    if (!isVisibleElement(menu)) continue;
+    if (seen.has(menu)) continue;
+    seen.add(menu);
+    results.push(menu);
+  }
+
+  // 2. Compact reaction / emote picker popovers ([role="dialog"] or [role="toolbar"])
+  for (const dlg of Array.from(
+    doc.querySelectorAll<HTMLElement>('[role="dialog"], [role="toolbar"]'),
+  )) {
+    if (dlg.closest('[data-mui-popover-ghost="true"]')) continue;
+    if (dlg.closest('[role="navigation"]')) continue;
+    if (!isVisibleElement(dlg)) continue;
+    if (!isReactionPopoverDialog(dlg)) continue;
+    if (seen.has(dlg)) continue;
+    seen.add(dlg);
+    results.push(dlg);
+  }
+
+  return results;
+}
+
+function isMessageMoreOrReactTrigger(el: Element | null): HTMLElement | null {
+  let curr = el instanceof HTMLElement ? el : el?.parentElement ?? null;
+  let depth = 0;
+  while (curr && depth < 5) {
+    if (curr.tagName === 'BUTTON' || curr.getAttribute('role') === 'button') {
+      if (
+        matchesAny(curr, MORE_BUTTON_PATTERNS) ||
+        matchesAny(curr, THREE_DOTS_PATTERNS) ||
+        matchesAny(curr, REACT_BUTTON_PATTERNS)
+      ) {
+        return curr;
+      }
+      return null;
+    }
+    curr = curr.parentElement;
+    depth++;
+  }
+  return null;
+}
+
 export function createContextMenuController(
   doc: Document,
   getSettings: () => PolishSettings,
 ): ContextMenuController {
   let started = false;
-  const pendingTimers = new Set<ReturnType<typeof setTimeout>>();
+  let isSyntheticTrigger = false;
+  let isSyntheticEscape = false;
+  let lastOpenedTriggerBtn: HTMLElement | null = null;
+  let popoverObserver: MutationObserver | null = null;
+  const pendingOpenTimers = new Set<ReturnType<typeof setTimeout>>();
+  const pendingCleanupTimers = new Set<ReturnType<typeof setTimeout>>();
   const activeRevealedAnchors = new Set<HTMLElement>();
+  const activeGhosts = new Set<HTMLElement>();
 
-  const clearTimers = (): void => {
-    for (const t of pendingTimers) clearTimeout(t);
-    pendingTimers.clear();
+  const clearOpenTimers = (): void => {
+    for (const t of pendingOpenTimers) clearTimeout(t);
+    pendingOpenTimers.clear();
+  };
+
+  const clearAllTimers = (): void => {
+    clearOpenTimers();
+    for (const t of pendingCleanupTimers) clearTimeout(t);
+    pendingCleanupTimers.clear();
+  };
+
+  const clearGhosts = (): void => {
+    for (const g of activeGhosts) g.remove();
+    activeGhosts.clear();
   };
 
   const clearRevealedAnchors = (): void => {
@@ -238,69 +320,222 @@ export function createContextMenuController(
       curr = curr.parentElement;
     }
     if (activeRevealedAnchors.size > 0) {
-      // Force synchronous reflow so Facebook's Popper reads the real non-zero bounding rect!
       void btn.offsetWidth;
     }
   };
 
+  const spawnExitGhost = (popover: HTMLElement): void => {
+    const rect = popover.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    const clone = popover.cloneNode(true) as HTMLElement;
+    clone.removeAttribute('id');
+    clone.removeAttribute('role');
+    clone.setAttribute('data-mui-popover-ghost', 'true');
+    clone.setAttribute('aria-hidden', 'true');
+
+    // Strip ids/roles/aria on descendants so ghosts never interfere with DOM queries or a11y
+    for (const node of Array.from(clone.querySelectorAll<HTMLElement>('[id], [role]'))) {
+      node.removeAttribute('id');
+      node.removeAttribute('role');
+    }
+
+    const computed = window.getComputedStyle(popover);
+    clone.style.left = `${Math.round(rect.left)}px`;
+    clone.style.top = `${Math.round(rect.top)}px`;
+    clone.style.width = `${Math.round(rect.width)}px`;
+    clone.style.height = `${Math.round(rect.height)}px`;
+    clone.style.transform = 'none';
+    clone.style.animation = 'none';
+    if (computed.backgroundColor) clone.style.backgroundColor = computed.backgroundColor;
+    if (computed.borderRadius) clone.style.borderRadius = computed.borderRadius;
+    if (computed.boxShadow) clone.style.boxShadow = computed.boxShadow;
+
+    (doc.body ?? doc.documentElement)?.appendChild(clone);
+    activeGhosts.add(clone);
+
+    void clone.offsetWidth;
+    clone.setAttribute('data-mui-ghost-out', 'true');
+
+    const cleanupTimer = setTimeout(() => {
+      pendingCleanupTimers.delete(cleanupTimer);
+      activeGhosts.delete(clone);
+      clone.remove();
+    }, GHOST_EXIT_MS);
+    pendingCleanupTimers.add(cleanupTimer);
+  };
+
+  const dispatchEscapeToClose = (popovers: HTMLElement[]): void => {
+    isSyntheticEscape = true;
+    try {
+      const escInit: KeyboardEventInit = {
+        key: 'Escape',
+        code: 'Escape',
+        keyCode: 27,
+        which: 27,
+        bubbles: true,
+        cancelable: true,
+      };
+      for (const pop of popovers) {
+        pop.dispatchEvent(new KeyboardEvent('keydown', escInit));
+      }
+      if (doc.activeElement && doc.activeElement !== doc.body) {
+        doc.activeElement.dispatchEvent(new KeyboardEvent('keydown', escInit));
+      }
+      doc.body?.dispatchEvent(new KeyboardEvent('keydown', escInit));
+      window.dispatchEvent(new KeyboardEvent('keydown', escInit));
+    } finally {
+      isSyntheticEscape = false;
+    }
+  };
+
+  const dismissOpenPopovers = (animate = true, skipTriggerFallback = false): boolean => {
+    const openPopovers = findOpenContextPopovers(doc);
+    if (openPopovers.length === 0) {
+      clearRevealedAnchors();
+      return false;
+    }
+
+    if (animate) {
+      for (const pop of openPopovers) {
+        spawnExitGhost(pop);
+      }
+    }
+
+    dispatchEscapeToClose(openPopovers);
+    clearRevealedAnchors();
+
+    // Fallback: if a Facebook button-owned popover ignored Escape, toggle its trigger button closed
+    const prevTrigger = lastOpenedTriggerBtn;
+    lastOpenedTriggerBtn = null;
+    if (!skipTriggerFallback && prevTrigger && prevTrigger.isConnected) {
+      const stillOpen = openPopovers.some((p) => p.isConnected && isVisibleElement(p));
+      if (stillOpen && prevTrigger.getAttribute('aria-expanded') === 'true') {
+        isSyntheticTrigger = true;
+        try {
+          prevTrigger.click();
+        } finally {
+          isSyntheticTrigger = false;
+        }
+      }
+    }
+
+    return true;
+  };
+
   const triggerNativeClick = (btn: HTMLElement): void => {
     revealHiddenAncestors(btn);
-    const opts: MouseEventInit = { bubbles: true, cancelable: true, button: 0 };
-    btn.dispatchEvent(new MouseEvent('pointerdown', opts));
-    btn.dispatchEvent(new MouseEvent('mousedown', opts));
-    btn.dispatchEvent(new MouseEvent('pointerup', opts));
-    btn.dispatchEvent(new MouseEvent('mouseup', opts));
-    btn.click();
+    lastOpenedTriggerBtn = btn;
+    isSyntheticTrigger = true;
+    try {
+      const opts: MouseEventInit = { bubbles: true, cancelable: true, button: 0 };
+      btn.dispatchEvent(new MouseEvent('pointerdown', opts));
+      btn.dispatchEvent(new MouseEvent('pointerup', opts));
+      btn.click();
+    } finally {
+      isSyntheticTrigger = false;
+    }
   };
 
   const onDismissKeyDown = (event: KeyboardEvent): void => {
+    if (isSyntheticEscape) return;
     if (event.key === 'Escape') {
+      const openPopovers = findOpenContextPopovers(doc);
+      for (const pop of openPopovers) {
+        spawnExitGhost(pop);
+      }
       clearRevealedAnchors();
+      lastOpenedTriggerBtn = null;
     }
   };
 
-  const onDismissClick = (event: MouseEvent): void => {
-    if (activeRevealedAnchors.size === 0) return;
+  // Single-menu enforcement + reliable click-outside dismissal for ALL context menus
+  // (including conversation "..." menus, emote pickers, AND message 3-dots menus!)
+  const onDocumentPointerDownCapture = (event: MouseEvent): void => {
+    if (isSyntheticTrigger) return;
+    if (event.button !== 0) return;
+
     const target = event.target instanceof Element ? event.target : null;
-    // Ignore our own synthetic click on the revealed "..." button
-    for (const anchor of activeRevealedAnchors) {
-      if (target && anchor.contains(target)) return;
+    const openPopovers = findOpenContextPopovers(doc);
+
+    if (openPopovers.length === 0) {
+      // Track manual clicks on message 3-dots or reaction triggers too!
+      const trigger = isMessageMoreOrReactTrigger(target);
+      if (trigger) {
+        lastOpenedTriggerBtn = trigger;
+      }
+      return;
     }
-    // Defer cleanup slightly so a click on a menu item completes cleanly first
-    const t = setTimeout(() => {
-      pendingTimers.delete(t);
+
+    // Clicking an item INSIDE an open menu -> let Facebook execute it, then clean up revealed anchors
+    if (target && openPopovers.some((pop) => pop.contains(target))) {
+      const t = setTimeout(() => {
+        pendingCleanupTimers.delete(t);
+        clearRevealedAnchors();
+      }, 100);
+      pendingCleanupTimers.add(t);
+      return;
+    }
+
+    // Clicking the SAME trigger button that opened the active menu -> animate exit and let FB toggle it closed
+    const clickedTrigger = isMessageMoreOrReactTrigger(target);
+    if (clickedTrigger && clickedTrigger === lastOpenedTriggerBtn) {
+      for (const pop of openPopovers) {
+        spawnExitGhost(pop);
+      }
       clearRevealedAnchors();
-    }, 80);
-    pendingTimers.add(t);
+      lastOpenedTriggerBtn = null;
+      return;
+    }
+
+    // Clicking ANYWHERE outside (empty area, another chat, another message, or a DIFFERENT 3-dots button!)
+    // -> Immediately close all currently open menus with smooth exit animation while letting the click proceed!
+    dismissOpenPopovers(true, Boolean(clickedTrigger));
+    if (clickedTrigger) {
+      lastOpenedTriggerBtn = clickedTrigger;
+    }
   };
 
   const scheduleFindAndClick = (
     hoverTargets: Array<HTMLElement | null>,
     finder: () => HTMLElement | null,
+    initialDelayMs = 0,
   ): void => {
-    const immediate = finder();
-    if (immediate) {
-      triggerNativeClick(immediate);
-      return;
-    }
+    const runNow = (): void => {
+      const immediate = finder();
+      if (immediate) {
+        triggerNativeClick(immediate);
+        return;
+      }
 
-    for (const t of hoverTargets) dispatchHoverSignals(t);
+      for (const t of hoverTargets) dispatchHoverSignals(t);
 
-    const attempt = (delayMs: number, isFinal: boolean): void => {
-      const timer = setTimeout(() => {
-        pendingTimers.delete(timer);
-        const found = finder();
-        if (found) {
-          triggerNativeClick(found);
-        } else if (!isFinal) {
-          for (const t of hoverTargets) dispatchHoverSignals(t);
-          attempt(80, true);
-        }
-      }, delayMs);
-      pendingTimers.add(timer);
+      const attempt = (delayMs: number, isFinal: boolean): void => {
+        const timer = setTimeout(() => {
+          pendingOpenTimers.delete(timer);
+          const found = finder();
+          if (found) {
+            triggerNativeClick(found);
+          } else if (!isFinal) {
+            for (const t of hoverTargets) dispatchHoverSignals(t);
+            attempt(80, true);
+          }
+        }, delayMs);
+        pendingOpenTimers.add(timer);
+      };
+
+      attempt(35, false);
     };
 
-    attempt(35, false);
+    if (initialDelayMs > 0) {
+      const delayTimer = setTimeout(() => {
+        pendingOpenTimers.delete(delayTimer);
+        runNow();
+      }, initialDelayMs);
+      pendingOpenTimers.add(delayTimer);
+    } else {
+      runNow();
+    }
   };
 
   const onContextMenuCapture = (event: MouseEvent): void => {
@@ -326,8 +561,16 @@ export function createContextMenuController(
       if (threadRow && threadRow.querySelector('a[href*="/messages/"]')) {
         event.preventDefault();
         event.stopPropagation();
+
+        // Cancel any previous pending open and dismiss any already-open menu so strictly 1 is shown
+        clearOpenTimers();
+        const hadOpen = dismissOpenPopovers(true);
         const anchor = threadRow.querySelector<HTMLElement>('a[href*="/messages/"]');
-        scheduleFindAndClick([threadRow, anchor], () => findThreadMenuButton(threadRow));
+        scheduleFindAndClick(
+          [threadRow, anchor],
+          () => findThreadMenuButton(threadRow),
+          hadOpen ? REOPEN_DELAY_MS : 0,
+        );
         return;
       }
     }
@@ -338,20 +581,47 @@ export function createContextMenuController(
       if (hasSelectedText()) return;
       if (isInsideChatHeaderOrComposer(main, target)) return;
 
-      // Require being inside a message row/item OR on a message bubble/media/container inside [role="main"]
       const isMessageSurface = Boolean(
-        target.closest('[role="row"], [role="listitem"], [dir="auto"], [role="presentation"], img, video, svg') ||
-          findMessageReactButtonForTarget(main, target, event.clientY),
+        target.closest(
+          '[role="row"], [role="listitem"], [dir="auto"], [role="presentation"], img, video, svg',
+        ) || findMessageReactButtonForTarget(main, target, event.clientY),
       );
       if (!isMessageSurface) return;
 
       event.preventDefault();
       event.stopPropagation();
 
+      // Cancel any previous pending open and dismiss any already-open menu so strictly 1 is shown
+      clearOpenTimers();
+      const hadOpen = dismissOpenPopovers(true);
       const hoverTargets = collectMessageHoverTargets(main, target);
-      scheduleFindAndClick(hoverTargets, () =>
-        findMessageReactButtonForTarget(main, target, event.clientY),
+      scheduleFindAndClick(
+        hoverTargets,
+        () => findMessageReactButtonForTarget(main, target, event.clientY),
+        hadOpen ? REOPEN_DELAY_MS : 0,
       );
+    }
+  };
+
+  // Tag compact reaction pickers on mount so they receive the exact same smooth pop-in animation as [role="menu"]
+  const tagNewEmotePopovers = (mutations: MutationRecord[]): void => {
+    for (const mut of mutations) {
+      for (const node of Array.from(mut.addedNodes)) {
+        if (!(node instanceof HTMLElement)) continue;
+        if (node.getAttribute('data-mui-popover-ghost') === 'true') continue;
+        const candidates = [
+          node,
+          ...Array.from(node.querySelectorAll<HTMLElement>('[role="dialog"], [role="toolbar"]')),
+        ];
+        for (const el of candidates) {
+          const role = el.getAttribute('role');
+          if ((role === 'dialog' || role === 'toolbar') && isReactionPopoverDialog(el)) {
+            if (el.getAttribute('data-mui-emote-popover') !== 'true') {
+              el.setAttribute('data-mui-emote-popover', 'true');
+            }
+          }
+        }
+      }
     }
   };
 
@@ -361,17 +631,25 @@ export function createContextMenuController(
       started = true;
       doc.addEventListener('contextmenu', onContextMenuCapture, true);
       window.addEventListener('keydown', onDismissKeyDown, true);
-      doc.addEventListener('click', onDismissClick, true);
+      doc.addEventListener('pointerdown', onDocumentPointerDownCapture, true);
+      if (doc.body && typeof MutationObserver !== 'undefined') {
+        popoverObserver = new MutationObserver(tagNewEmotePopovers);
+        popoverObserver.observe(doc.body, { childList: true, subtree: true });
+      }
     },
 
     destroy() {
       if (started) {
         doc.removeEventListener('contextmenu', onContextMenuCapture, true);
         window.removeEventListener('keydown', onDismissKeyDown, true);
-        doc.removeEventListener('click', onDismissClick, true);
+        doc.removeEventListener('pointerdown', onDocumentPointerDownCapture, true);
         started = false;
       }
-      clearTimers();
+      popoverObserver?.disconnect();
+      popoverObserver = null;
+      lastOpenedTriggerBtn = null;
+      clearAllTimers();
+      clearGhosts();
       clearRevealedAnchors();
     },
   };

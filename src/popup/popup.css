@@ -544,3 +544,36 @@ body {
 .primary-btn:hover {
   background: #e4e4e7;
 }
+
+/* Delayed 0.5s feature description tooltip */
+@keyframes popup-tip-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.popup-hover-tip {
+  position: fixed;
+  left: 14px;
+  right: 14px;
+  z-index: 999;
+  pointer-events: none;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: rgba(24, 24, 27, 0.96);
+  color: #d4d4d8;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  font-size: 11px;
+  line-height: 1.4;
+  animation: popup-tip-in 140ms ease-out both;
+}
+
+.popup-hover-tip.is-above {
+  transform: translateY(-100%);
+}

@@ -21,8 +21,6 @@ export function createPrivacyShieldController(
   options: PrivacyShieldOptions,
 ): PrivacyShieldController {
   let started = false;
-  let windowUnfocused = false;
-  let lastNonOnMode: 'off' | 'auto' = 'off';
   let toastEl: HTMLDivElement | null = null;
   let toastTimer: ReturnType<typeof setTimeout> | null = null;
   let taggedChatHeader: HTMLElement | null = null;
@@ -100,35 +98,13 @@ export function createPrivacyShieldController(
     const root = doc.documentElement;
     if (!root) return;
 
-    const mode = options.getMode();
-    if (mode !== 'on') {
-      lastNonOnMode = mode;
-    }
-
-    const active =
-      options.isEnabled() && (mode === 'on' || (mode === 'auto' && windowUnfocused));
-
+    const active = options.isEnabled() && options.getMode() === 'on';
     if (active) {
       root.setAttribute('data-mui-privacy', 'on');
     } else {
       root.removeAttribute('data-mui-privacy');
     }
     syncChatHeaderTag(active);
-  };
-
-  const onWindowBlur = (): void => {
-    windowUnfocused = true;
-    applyPrivacyAttr();
-  };
-
-  const onWindowFocus = (): void => {
-    windowUnfocused = false;
-    applyPrivacyAttr();
-  };
-
-  const onVisibilityChange = (): void => {
-    windowUnfocused = doc.hidden || (typeof doc.hasFocus === 'function' && !doc.hasFocus());
-    applyPrivacyAttr();
   };
 
   const onKeyDown = (event: KeyboardEvent): void => {
@@ -140,28 +116,16 @@ export function createPrivacyShieldController(
     event.preventDefault();
     event.stopPropagation();
 
-    const current = options.getMode();
-    if (current === 'on') {
-      const next = lastNonOnMode;
-      options.onModeChange(next);
-      applyPrivacyAttr();
-      showToast(next === 'auto' ? 'Privacy Shield: Auto' : 'Privacy Shield: OFF');
-    } else {
-      lastNonOnMode = current;
-      options.onModeChange('on');
-      applyPrivacyAttr();
-      showToast('Privacy Shield: ON');
-    }
+    const next: PrivacyMode = options.getMode() === 'on' ? 'off' : 'on';
+    options.onModeChange(next);
+    applyPrivacyAttr();
+    showToast(next === 'on' ? 'Privacy Shield: ON' : 'Privacy Shield: OFF');
   };
 
   return {
     start() {
       if (!started) {
         started = true;
-        windowUnfocused = doc.hidden;
-        window.addEventListener('blur', onWindowBlur);
-        window.addEventListener('focus', onWindowFocus);
-        doc.addEventListener('visibilitychange', onVisibilityChange);
         doc.addEventListener('keydown', onKeyDown, true);
       }
       applyPrivacyAttr();
@@ -173,9 +137,6 @@ export function createPrivacyShieldController(
 
     destroy() {
       if (started) {
-        window.removeEventListener('blur', onWindowBlur);
-        window.removeEventListener('focus', onWindowFocus);
-        doc.removeEventListener('visibilitychange', onVisibilityChange);
         doc.removeEventListener('keydown', onKeyDown, true);
         started = false;
       }

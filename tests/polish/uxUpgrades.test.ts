@@ -172,8 +172,8 @@ describe('polish/privacyShieldController', () => {
     document.documentElement.removeAttribute('data-mui-privacy');
   });
 
-  it('toggles privacy shield via Alt+B / macOS Option+B (KeyB) and auto-blurs on window blur in Auto mode', () => {
-    let mode: PrivacyMode = 'auto';
+  it('toggles privacy shield strictly On/Off via Option+B / Alt+B (KeyB) and tags div chat header', () => {
+    let mode: PrivacyMode = 'off';
     const ctrl = createPrivacyShieldController(document, {
       isEnabled: () => true,
       getMode: () => mode,
@@ -183,42 +183,41 @@ describe('polish/privacyShieldController', () => {
     });
     ctrl.start();
 
-    // Auto mode while focused -> clear
     expect(document.documentElement.getAttribute('data-mui-privacy')).toBeNull();
 
-    // Window loses focus -> auto-blurs and tags div chat header!
+    // Window blur does NOT auto-enable privacy (auto mode removed)
     window.dispatchEvent(new Event('blur'));
-    expect(document.documentElement.getAttribute('data-mui-privacy')).toBe('on');
-    expect(document.querySelector('.chat-header-div')?.getAttribute('data-mui-chat-header')).toBe(
-      'true',
-    );
-
-    // Window regains focus -> clears blur
-    window.dispatchEvent(new Event('focus'));
     expect(document.documentElement.getAttribute('data-mui-privacy')).toBeNull();
 
-    // Press macOS Option+B (event.code = 'KeyB', event.key = '∫') -> locks Privacy Shield ON + shows toast
+    // Press macOS Option+B (event.code = 'KeyB', event.key = '∫') -> Privacy Shield ON + tags header + toast
     document.dispatchEvent(
       new KeyboardEvent('keydown', { key: '∫', code: 'KeyB', altKey: true, bubbles: true }),
     );
     expect(mode).toBe('on');
     expect(document.documentElement.getAttribute('data-mui-privacy')).toBe('on');
+    expect(document.querySelector('.chat-header-div')?.getAttribute('data-mui-chat-header')).toBe(
+      'true',
+    );
     const toast = document.getElementById(PRIVACY_TOAST_ID);
     expect(toast?.getAttribute('data-visible')).toBe('true');
     expect(toast?.textContent).toBe('Privacy Shield: ON');
 
-    // Press Option+B again -> returns cleanly to previous 'auto' mode
+    // Press Option+B again -> Privacy Shield OFF
     document.dispatchEvent(
       new KeyboardEvent('keydown', { key: '∫', code: 'KeyB', altKey: true, bubbles: true }),
     );
-    expect(mode).toBe('auto');
+    expect(mode).toBe('off');
     expect(document.documentElement.getAttribute('data-mui-privacy')).toBeNull();
-    expect(toast?.textContent).toBe('Privacy Shield: Auto');
+    expect(toast?.textContent).toBe('Privacy Shield: OFF');
 
-    // CSS includes frosted blur ::after rules and Privacy Shield rules
+    // Verify CSS rules for frosted blur, sidebar-matched tooltip gray/OLED, root scrollbar removal, and auto topbar height
     expect(POLISH_STYLES).toContain('backdrop-filter: blur(var(--mui-rs-bg-blur, 0px));');
     expect(POLISH_STYLES).toContain('backdrop-filter: blur(var(--mui-ls-bg-blur, 0px));');
     expect(POLISH_STYLES).toContain('html[data-mui-plus="on"][data-mui-privacy="on"]');
+    expect(POLISH_STYLES).toContain('background: rgba(36, 37, 38, 0.96);');
+    expect(POLISH_STYLES).toContain('html[data-mui-plus="on"][data-mui-skin="oled"] #mui-rail-tooltip');
+    expect(POLISH_STYLES).toContain('overflow: hidden !important;');
+    expect(POLISH_STYLES).toContain('--header-height: var(--mui-topbar-h, 56px) !important;');
 
     ctrl.destroy();
     expect(document.getElementById(PRIVACY_TOAST_ID)).toBeNull();

@@ -99,6 +99,7 @@ export function createSidebarController(
   let exitDispatchTimer: ReturnType<typeof setTimeout> | null = null;
   let userOpenAnimTimer: ReturnType<typeof setTimeout> | null = null;
   let enforceTimer: ReturnType<typeof setTimeout> | null = null;
+  let metricsRaf: number | null = null;
   let fastMountObserver: MutationObserver | null = null;
   let resizeObserver: ResizeObserver | null = null;
   const taggedItems = new Set<HTMLElement>();
@@ -457,6 +458,10 @@ export function createSidebarController(
     if (visualCard !== sidebar) {
       resizeObserver.observe(visualCard);
     }
+    const main = doc.querySelector<HTMLElement>('[role="main"]');
+    if (main && main !== sidebar) {
+      resizeObserver.observe(main);
+    }
   };
 
   const clearSidebarMetrics = (sidebar: HTMLElement): void => {
@@ -490,10 +495,20 @@ export function createSidebarController(
 
     trackedSidebar = sidebar;
     sidebar.removeAttribute('data-mui-rs-suppress');
-    syncSidebarMetrics(sidebar);
+    // Set data-mui-right-sidebar BEFORE measuring so margin-left: 12px is already applied in layout!
     sidebar.setAttribute('data-mui-right-sidebar', 'true');
+    syncSidebarMetrics(sidebar);
     if (changed) {
       observeSidebarBox(sidebar);
+      if (typeof requestAnimationFrame === 'function') {
+        if (metricsRaf !== null) cancelAnimationFrame(metricsRaf);
+        metricsRaf = requestAnimationFrame(() => {
+          metricsRaf = null;
+          if (trackedSidebar === sidebar && sidebar.isConnected) {
+            syncSidebarMetrics(sidebar);
+          }
+        });
+      }
     }
 
     if (animateEnter && getSettings().sidebarAnimation) {
@@ -794,6 +809,10 @@ export function createSidebarController(
       if (exitDispatchTimer !== null) {
         clearTimeout(exitDispatchTimer);
         exitDispatchTimer = null;
+      }
+      if (metricsRaf !== null) {
+        cancelAnimationFrame(metricsRaf);
+        metricsRaf = null;
       }
       closingInFlight = false;
       if (boundInfoBtn) {

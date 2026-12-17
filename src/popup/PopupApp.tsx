@@ -28,20 +28,39 @@ interface PendingCrop {
   src: string;
 }
 
+interface HoverTooltipState {
+  text: string;
+  top: number;
+  placement: 'above' | 'below';
+}
+
+const HOVER_DESC_DELAY_MS = 500;
+
 interface MiniToggleRowProps {
   label: string;
+  description: string;
   checked: boolean;
   disabled: boolean;
   onChange: (checked: boolean) => void;
+  onHoverStart: (el: HTMLElement, description: string) => void;
+  onHoverEnd: () => void;
 }
 
 const MiniToggleRow: FunctionComponent<MiniToggleRowProps> = ({
   label,
+  description,
   checked,
   disabled,
   onChange,
+  onHoverStart,
+  onHoverEnd,
 }) => (
-  <label class={`toggle-row ${disabled ? 'is-disabled' : ''}`}>
+  <label
+    class={`toggle-row ${disabled ? 'is-disabled' : ''}`}
+    onMouseEnter={(e) => onHoverStart(e.currentTarget as HTMLElement, description)}
+    onMouseLeave={onHoverEnd}
+    onPointerDown={onHoverEnd}
+  >
     <span class="row-label">{label}</span>
     <span class="mini-switch">
       <input
@@ -58,12 +77,14 @@ const MiniToggleRow: FunctionComponent<MiniToggleRowProps> = ({
 export const PopupApp: FunctionComponent = () => {
   const leftFileInputRef = useRef<HTMLInputElement | null>(null);
   const rightFileInputRef = useRef<HTMLInputElement | null>(null);
+  const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [settings, setSettings] = useState<PolishSettings>({ ...DEFAULT_SETTINGS });
   const [status, setStatus] = useState<LiveStatus | null>(null);
   const [leftBg, setLeftBg] = useState<SidebarBackground | null>(null);
   const [rightBg, setRightBg] = useState<SidebarBackground | null>(null);
   const [pendingCrop, setPendingCrop] = useState<PendingCrop | null>(null);
+  const [hoverTip, setHoverTip] = useState<HoverTooltipState | null>(null);
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
@@ -79,7 +100,40 @@ export const PopupApp: FunctionComponent = () => {
       setRightBg(rBg);
       setLoaded(true);
     });
+
+    return () => {
+      if (hoverTimerRef.current !== null) {
+        clearTimeout(hoverTimerRef.current);
+        hoverTimerRef.current = null;
+      }
+    };
   }, []);
+
+  const clearHoverTip = (): void => {
+    if (hoverTimerRef.current !== null) {
+      clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+    setHoverTip(null);
+  };
+
+  const startHoverTip = (el: HTMLElement, text: string): void => {
+    if (hoverTimerRef.current !== null) {
+      clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+    hoverTimerRef.current = setTimeout(() => {
+      hoverTimerRef.current = null;
+      const rect = el.getBoundingClientRect();
+      const viewportH = window.innerHeight || 600;
+      const preferAbove = rect.top > 90 && rect.bottom + 72 > viewportH;
+      setHoverTip({
+        text,
+        top: preferAbove ? Math.max(8, Math.round(rect.top - 6)) : Math.round(rect.bottom + 6),
+        placement: preferAbove ? 'above' : 'below',
+      });
+    }, HOVER_DESC_DELAY_MS);
+  };
 
   const update = (patch: Partial<PolishSettings>): void => {
     setSettings((prev) => ({ ...prev, ...patch }));
@@ -93,6 +147,7 @@ export const PopupApp: FunctionComponent = () => {
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
+        clearHoverTip();
         setPendingCrop({ side, src: reader.result });
       }
     };
@@ -161,7 +216,7 @@ export const PopupApp: FunctionComponent = () => {
   const controlsDisabled = !loaded || !settings.enabled;
 
   return (
-    <div class="popup-root">
+    <div class="popup-root" onMouseLeave={clearHoverTip}>
       <header class="popup-header">
         <div class="header-meta">
           <div class="title-line">
@@ -187,7 +242,17 @@ export const PopupApp: FunctionComponent = () => {
       </header>
 
       <section class="panel">
-        <div class="inline-row">
+        <div
+          class="inline-row"
+          onMouseEnter={(e) =>
+            startHoverTip(
+              e.currentTarget as HTMLElement,
+              'Switch between Facebook native surface colors and pure #000000 OLED Black.',
+            )
+          }
+          onMouseLeave={clearHoverTip}
+          onPointerDown={clearHoverTip}
+        >
           <span class="section-label">Theme</span>
           <div class="segmented" role="group" aria-label="Theme">
             {(
@@ -209,7 +274,17 @@ export const PopupApp: FunctionComponent = () => {
           </div>
         </div>
 
-        <div class="inline-row">
+        <div
+          class="inline-row"
+          onMouseEnter={(e) =>
+            startHoverTip(
+              e.currentTarget as HTMLElement,
+              'Show, auto-hide (hover top edge to glide down as overlay), or completely hide Facebook top bar.',
+            )
+          }
+          onMouseLeave={clearHoverTip}
+          onPointerDown={clearHoverTip}
+        >
           <span class="section-label">Top bar</span>
           <div class="segmented" role="group" aria-label="Facebook top bar">
             {(
@@ -232,7 +307,17 @@ export const PopupApp: FunctionComponent = () => {
           </div>
         </div>
 
-        <div class="inline-row">
+        <div
+          class="inline-row"
+          onMouseEnter={(e) =>
+            startHoverTip(
+              e.currentTarget as HTMLElement,
+              'Blur chat rows, messages, and profiles until hovered. Press Option+B / Alt+B anytime to toggle.',
+            )
+          }
+          onMouseLeave={clearHoverTip}
+          onPointerDown={clearHoverTip}
+        >
           <span class="section-label">
             Privacy <kbd class="kbd-hint">⌥B</kbd>
           </span>
@@ -240,7 +325,6 @@ export const PopupApp: FunctionComponent = () => {
             {(
               [
                 { id: 'off', label: 'Off' },
-                { id: 'auto', label: 'Auto' },
                 { id: 'on', label: 'On' },
               ] as Array<{ id: PrivacyMode; label: string }>
             ).map((opt) => (
@@ -259,7 +343,18 @@ export const PopupApp: FunctionComponent = () => {
       </section>
 
       <section class="panel">
-        <div class="section-label">Sidebar Backgrounds</div>
+        <div
+          class="section-label"
+          onMouseEnter={(e) =>
+            startHoverTip(
+              e.currentTarget as HTMLElement,
+              'Upload fixed custom wallpapers for the left and right sidebars with live darken and frosted glass blur.',
+            )
+          }
+          onMouseLeave={clearHoverTip}
+        >
+          Sidebar Backgrounds
+        </div>
 
         <input
           ref={leftFileInputRef}
@@ -424,13 +519,26 @@ export const PopupApp: FunctionComponent = () => {
       <section class="panel list-panel">
         <MiniToggleRow
           label="Hover motion"
+          description="Smoothly lift and scale conversation rows and right-sidebar tabs when hovering."
           checked={settings.chatRowHover}
           disabled={controlsDisabled}
           onChange={(chatRowHover) => update({ chatRowHover })}
+          onHoverStart={startHoverTip}
+          onHoverEnd={clearHoverTip}
         />
 
         {settings.chatRowHover && (
-          <div class="inline-row sub-row">
+          <div
+            class="inline-row sub-row"
+            onMouseEnter={(e) =>
+              startHoverTip(
+                e.currentTarget as HTMLElement,
+                'Adjust how pronounced the hover lift and press animation feel.',
+              )
+            }
+            onMouseLeave={clearHoverTip}
+            onPointerDown={clearHoverTip}
+          >
             <span class="row-hint">Intensity</span>
             <div class="segmented">
               {(['subtle', 'medium', 'snappy'] as HoverIntensity[]).map((level) => (
@@ -450,58 +558,82 @@ export const PopupApp: FunctionComponent = () => {
 
         <MiniToggleRow
           label="Tactile press"
+          description="Add a subtle spring squish feedback when pressing chat rows and sidebar buttons."
           checked={settings.chatRowPress}
           disabled={controlsDisabled}
           onChange={(chatRowPress) => update({ chatRowPress })}
+          onHoverStart={startHoverTip}
+          onHoverEnd={clearHoverTip}
         />
 
         <MiniToggleRow
           label="Compact left rail"
+          description="Collapse the left chat list into a 92px avatar rail (or click 'Đoạn chat' / 'Chats')."
           checked={settings.leftSidebarCollapsed}
           disabled={controlsDisabled}
           onChange={(leftSidebarCollapsed) => update({ leftSidebarCollapsed })}
+          onHoverStart={startHoverTip}
+          onHoverEnd={clearHoverTip}
         />
 
         <MiniToggleRow
           label="Rail hover tooltips"
+          description="Show chat name, online status, and latest message preview when hovering avatars in compact rail."
           checked={settings.railTooltips}
           disabled={controlsDisabled}
           onChange={(railTooltips) => update({ railTooltips })}
+          onHoverStart={startHoverTip}
+          onHoverEnd={clearHoverTip}
         />
 
         <MiniToggleRow
           label="Right sidebar slide"
+          description="Smoothly animate opening and closing the right info panel when clicking the 'i' button."
           checked={settings.sidebarAnimation}
           disabled={controlsDisabled}
           onChange={(sidebarAnimation) => update({ sidebarAnimation })}
+          onHoverStart={startHoverTip}
+          onHoverEnd={clearHoverTip}
         />
 
         <MiniToggleRow
           label="Instant type"
+          description="Start typing anywhere in a conversation to automatically jump into the message box."
           checked={settings.instantType}
           disabled={controlsDisabled}
           onChange={(instantType) => update({ instantType })}
+          onHoverStart={startHoverTip}
+          onHoverEnd={clearHoverTip}
         />
 
         <MiniToggleRow
           label="Confirm quick like"
+          description="Require clicking the quick-like emoji button twice within 1.6s so you never send it by mistake."
           checked={settings.likeConfirm}
           disabled={controlsDisabled}
           onChange={(likeConfirm) => update({ likeConfirm })}
+          onHoverStart={startHoverTip}
+          onHoverEnd={clearHoverTip}
         />
 
         <MiniToggleRow
           label="Right-click menus"
+          description="Right-click any chat for its '...' menu or any message for reactions (Shift+Right-Click for browser menu)."
           checked={settings.rightClickMenus}
           disabled={controlsDisabled}
           onChange={(rightClickMenus) => update({ rightClickMenus })}
+          onHoverStart={startHoverTip}
+          onHoverEnd={clearHoverTip}
         />
 
         <MiniToggleRow
           label="Visual polish"
+          description="Refine thin scrollbars, font smoothing, and subtle interactive micro-polish."
           checked={settings.nativePolish}
           disabled={controlsDisabled}
           onChange={(nativePolish) => update({ nativePolish })}
+          onHoverStart={startHoverTip}
+          onHoverEnd={clearHoverTip}
         />
       </section>
 
@@ -509,6 +641,16 @@ export const PopupApp: FunctionComponent = () => {
         <span>Open Facebook Messages</span>
         <span class="arrow">↗</span>
       </button>
+
+      {hoverTip && (
+        <div
+          class={`popup-hover-tip ${hoverTip.placement === 'above' ? 'is-above' : 'is-below'}`}
+          role="tooltip"
+          style={{ top: `${hoverTip.top}px` }}
+        >
+          {hoverTip.text}
+        </div>
+      )}
     </div>
   );
 };

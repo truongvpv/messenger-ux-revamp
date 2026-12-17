@@ -111,5 +111,21 @@ describe('content/controller & popup/PopupApp', () => {
     await waitFor(() => {
       expect(masterToggle.checked).toBe(false);
     });
+
+    // Hovering a feature row for 0.5s reveals its description tooltip, and leaving clears it
+    vi.useFakeTimers();
+    try {
+      const instantTypeRow = getByText('Instant type').closest('label')!;
+      fireEvent.mouseEnter(instantTypeRow);
+      expect(document.querySelector('.popup-hover-tip')).toBeNull();
+      vi.advanceTimersByTime(520);
+      await Promise.resolve();
+      expect(document.querySelector('.popup-hover-tip')?.textContent).toMatch(/message box/i);
+      fireEvent.mouseLeave(instantTypeRow);
+      await Promise.resolve();
+      expect(document.querySelector('.popup-hover-tip')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

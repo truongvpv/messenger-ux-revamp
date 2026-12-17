@@ -263,4 +263,55 @@ describe('polish/contextMenuController & three-dots fix', () => {
     document.documentElement.removeAttribute('data-mui-left-collapsed');
     ctrl.destroy();
   });
+
+  it('enforces a single open menu at a time, dismisses message 3-dots menu on click outside, and animates ghost exit', () => {
+    const ctrl = createContextMenuController(document, () => ({ ...DEFAULT_SETTINGS }));
+    ctrl.start();
+
+    // Simulate an already-open message 3-dots menu ([role="menu"]) that closes on Escape
+    const msgMenu = document.createElement('div');
+    msgMenu.setAttribute('role', 'menu');
+    msgMenu.innerHTML = '<div>Gỡ</div><div>Chuyển tiếp</div><div>Ghim</div>';
+    msgMenu.getBoundingClientRect = () =>
+      ({ width: 180, height: 140, top: 200, left: 400, right: 580, bottom: 340, x: 400, y: 200, toJSON: () => ({}) }) as DOMRect;
+    msgMenu.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') msgMenu.remove();
+    });
+    document.body.appendChild(msgMenu);
+
+    // 1. Clicking outside on empty main area immediately dismisses the message 3-dots menu + spawns animated exit ghost
+    document.querySelector('[role="main"]')!.dispatchEvent(
+      new MouseEvent('pointerdown', { bubbles: true, button: 0 }),
+    );
+    expect(msgMenu.isConnected).toBe(false);
+    const ghost = document.querySelector<HTMLElement>('[data-mui-popover-ghost="true"]');
+    expect(ghost).not.toBeNull();
+    expect(ghost?.getAttribute('data-mui-ghost-out')).toBe('true');
+
+    // Ghost cleans up automatically after 150ms
+    vi.advanceTimersByTime(170);
+    expect(document.querySelector('[data-mui-popover-ghost="true"]')).toBeNull();
+
+    // 2. Right-clicking a conversation while another menu is open dismisses old menu FIRST before opening new one
+    const oldMenu = document.createElement('div');
+    oldMenu.setAttribute('role', 'menu');
+    oldMenu.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') oldMenu.remove();
+    });
+    document.body.appendChild(oldMenu);
+
+    const dots1 = document.querySelector<HTMLElement>('[data-testid="three-dots-1"]')!;
+    const dotsClickSpy = vi.fn();
+    dots1.addEventListener('click', dotsClickSpy);
+
+    const rowLink = document.querySelector<HTMLElement>('a[href="/messages/t/661/"] span')!;
+    rowLink.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+
+    expect(oldMenu.isConnected).toBe(false);
+    expect(dotsClickSpy).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(40);
+    expect(dotsClickSpy).toHaveBeenCalledTimes(1);
+
+    ctrl.destroy();
+  });
 });

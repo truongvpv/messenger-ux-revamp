@@ -40,6 +40,14 @@ html[data-mui-plus="on"][data-mui-intensity="snappy"] {
   --mui-press-scale: 0.962;
 }
 
+/* Remove Facebook's unused root-page scrollbar track on the far right edge of /messages */
+html[data-mui-plus="on"],
+html[data-mui-plus="on"] body {
+  overflow: hidden !important;
+  height: 100vh !important;
+  max-height: 100vh !important;
+}
+
 /* Native+ global typography & scrollbar polish */
 html[data-mui-plus="on"][data-mui-native-polish="on"] {
   -webkit-font-smoothing: antialiased;
@@ -1259,25 +1267,51 @@ html[data-mui-plus="on"][data-mui-topbar="hidden"] [role="banner"] {
   display: none !important;
 }
 
+html[data-mui-plus="on"][data-mui-topbar="auto-hide"] [role="banner"],
+html[data-mui-plus="on"][data-mui-topbar="auto-hide"] [role="banner"] .__fb-dark-mode,
+html[data-mui-plus="on"][data-mui-topbar="auto-hide"] [role="banner"] .__fb-light-mode {
+  --header-height: var(--mui-topbar-h, 56px) !important;
+}
+
 html[data-mui-plus="on"][data-mui-topbar="auto-hide"] [role="banner"] {
+  --header-height: var(--mui-topbar-h, 56px) !important;
   position: fixed !important;
   top: 0 !important;
   left: 0 !important;
   right: 0 !important;
+  height: var(--mui-topbar-h, 56px) !important;
+  min-height: var(--mui-topbar-h, 56px) !important;
+  max-height: var(--mui-topbar-h, 56px) !important;
+  background-color: var(--nav-bar-background, #242526) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
   z-index: 2147482800 !important;
-  transform: translateY(-104%) !important;
+  transform: translateY(calc(-1 * var(--mui-topbar-h, 56px) - 12px)) !important;
   opacity: 0 !important;
+  visibility: hidden !important;
   pointer-events: none !important;
-  transition-property: transform, opacity, box-shadow !important;
-  transition-duration: 240ms !important;
-  transition-timing-function: var(--mui-spring-ease) !important;
+  will-change: transform, opacity;
+  transition:
+    transform 280ms var(--mui-spring-ease),
+    opacity 200ms ease,
+    visibility 0ms linear 280ms,
+    box-shadow 240ms ease !important;
+}
+
+html[data-mui-plus="on"][data-mui-skin="oled"][data-mui-topbar="auto-hide"] [role="banner"] {
+  background-color: #08080a !important;
 }
 
 html[data-mui-plus="on"][data-mui-topbar="auto-hide"][data-mui-topbar-revealed="true"] [role="banner"] {
   transform: translateY(0) !important;
   opacity: 1 !important;
+  visibility: visible !important;
   pointer-events: auto !important;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.42) !important;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.48) !important;
+  transition:
+    transform 280ms var(--mui-spring-ease),
+    opacity 180ms ease,
+    visibility 0ms linear 0ms,
+    box-shadow 240ms ease !important;
 }
 
 #mui-topbar-hotzone {
@@ -1285,7 +1319,7 @@ html[data-mui-plus="on"][data-mui-topbar="auto-hide"][data-mui-topbar-revealed="
   top: 0;
   left: 0;
   right: 0;
-  height: 8px;
+  height: 10px;
   z-index: 2147482799;
   background: transparent;
   pointer-events: auto;
@@ -1293,7 +1327,7 @@ html[data-mui-plus="on"][data-mui-topbar="auto-hide"][data-mui-topbar-revealed="
 
 /* ==========================================================================
    Collapsed Left Rail Floating Tooltip
-   Appended outside Facebook's React tree; glides smoothly between avatars
+   Matches real Facebook sidebar gray in Native+ and turns OLED black in OLED mode
    ========================================================================== */
 #mui-rail-tooltip {
   position: fixed;
@@ -1302,10 +1336,10 @@ html[data-mui-plus="on"][data-mui-topbar="auto-hide"][data-mui-topbar-revealed="
   max-width: 248px;
   padding: 7px 11px;
   border-radius: 10px;
-  background: rgba(16, 16, 20, 0.94);
-  color: #f4f4f5;
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+  background: rgba(36, 37, 38, 0.96);
+  color: #e4e6eb;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
@@ -1330,21 +1364,34 @@ html[data-mui-plus="on"][data-mui-topbar="auto-hide"][data-mui-topbar-revealed="
   top: 50%;
   width: 8px;
   height: 8px;
-  background: rgba(16, 16, 20, 0.94);
-  border-left: 1px solid rgba(255, 255, 255, 0.11);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.11);
+  background: rgba(36, 37, 38, 0.96);
+  border-left: 1px solid rgba(255, 255, 255, 0.12);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
   transform: translateY(-50%) rotate(45deg);
 }
 
-html[data-mui-plus="on"][data-mui-theme="light"] #mui-rail-tooltip {
-  background: rgba(255, 255, 255, 0.96);
+html[data-mui-plus="on"][data-mui-skin="oled"] #mui-rail-tooltip {
+  background: rgba(6, 6, 8, 0.96);
+  color: #f4f4f5;
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+}
+
+html[data-mui-plus="on"][data-mui-skin="oled"] #mui-rail-tooltip::before {
+  background: rgba(6, 6, 8, 0.96);
+  border-left-color: rgba(255, 255, 255, 0.12);
+  border-bottom-color: rgba(255, 255, 255, 0.12);
+}
+
+html[data-mui-plus="on"][data-mui-theme="light"]:not([data-mui-skin="oled"]) #mui-rail-tooltip {
+  background: rgba(255, 255, 255, 0.97);
   color: #111827;
   border-color: rgba(15, 23, 42, 0.1);
   box-shadow: 0 10px 26px rgba(15, 23, 42, 0.14);
 }
 
-html[data-mui-plus="on"][data-mui-theme="light"] #mui-rail-tooltip::before {
-  background: rgba(255, 255, 255, 0.96);
+html[data-mui-plus="on"][data-mui-theme="light"]:not([data-mui-skin="oled"]) #mui-rail-tooltip::before {
+  background: rgba(255, 255, 255, 0.97);
   border-left-color: rgba(15, 23, 42, 0.1);
   border-bottom-color: rgba(15, 23, 42, 0.1);
 }
@@ -1393,7 +1440,7 @@ html[data-mui-plus="on"][data-mui-theme="light"] #mui-rail-tooltip::before {
   text-overflow: ellipsis;
 }
 
-html[data-mui-plus="on"][data-mui-theme="light"] #mui-rail-tooltip .mui-rt-snippet {
+html[data-mui-plus="on"][data-mui-theme="light"]:not([data-mui-skin="oled"]) #mui-rail-tooltip .mui-rt-snippet {
   color: #64748b;
 }
 
@@ -1424,10 +1471,10 @@ html[data-mui-plus="on"][data-mui-theme="light"] [data-mui-like-armed="true"] {
   pointer-events: none;
   padding: 5px 10px;
   border-radius: 999px;
-  background: rgba(16, 16, 20, 0.94);
-  color: #fafafa;
+  background: rgba(36, 37, 38, 0.96);
+  color: #e4e6eb;
   border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
@@ -1444,8 +1491,13 @@ html[data-mui-plus="on"][data-mui-theme="light"] [data-mui-like-armed="true"] {
   transform: translateY(0) scale(1);
 }
 
-html[data-mui-plus="on"][data-mui-theme="light"] #mui-like-confirm-pill {
-  background: rgba(255, 255, 255, 0.96);
+html[data-mui-plus="on"][data-mui-skin="oled"] #mui-like-confirm-pill {
+  background: rgba(6, 6, 8, 0.96);
+  color: #fafafa;
+}
+
+html[data-mui-plus="on"][data-mui-theme="light"]:not([data-mui-skin="oled"]) #mui-like-confirm-pill {
+  background: rgba(255, 255, 255, 0.97);
   color: #111827;
   border-color: rgba(15, 23, 42, 0.12);
   box-shadow: 0 8px 22px rgba(15, 23, 42, 0.14);
@@ -1487,10 +1539,10 @@ html[data-mui-plus="on"][data-mui-privacy="on"] [data-mui-right-sidebar="true"]:
   pointer-events: none;
   padding: 6px 14px;
   border-radius: 999px;
-  background: rgba(16, 16, 20, 0.94);
-  color: #fafafa;
+  background: rgba(36, 37, 38, 0.96);
+  color: #e4e6eb;
   border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
@@ -1507,10 +1559,59 @@ html[data-mui-plus="on"][data-mui-privacy="on"] [data-mui-right-sidebar="true"]:
   transform: translate(-50%, 0) scale(1);
 }
 
-html[data-mui-plus="on"][data-mui-theme="light"] #mui-privacy-toast {
-  background: rgba(255, 255, 255, 0.96);
+html[data-mui-plus="on"][data-mui-skin="oled"] #mui-privacy-toast {
+  background: rgba(6, 6, 8, 0.96);
+  color: #fafafa;
+}
+
+html[data-mui-plus="on"][data-mui-theme="light"]:not([data-mui-skin="oled"]) #mui-privacy-toast {
+  background: rgba(255, 255, 255, 0.97);
   color: #111827;
   border-color: rgba(15, 23, 42, 0.12);
+}
+
+/* ==========================================================================
+   Context Menus & Emote Popovers: Smooth Pop-In & Ghost Fade-Out Animations
+   Uses individual CSS scale/translate so Facebook's transform positioning is untouched
+   ========================================================================== */
+@keyframes mui-popover-enter {
+  0% {
+    opacity: 0;
+    scale: 0.93;
+    translate: 0 -4px;
+  }
+  100% {
+    opacity: 1;
+    scale: 1;
+    translate: 0 0;
+  }
+}
+
+html[data-mui-plus="on"] [role="menu"],
+html[data-mui-plus="on"] [data-mui-emote-popover="true"] {
+  animation: mui-popover-enter 175ms var(--mui-spring-ease) both;
+  transform-origin: top center;
+}
+
+[data-mui-popover-ghost="true"] {
+  position: fixed !important;
+  margin: 0 !important;
+  pointer-events: none !important;
+  z-index: 2147482950 !important;
+  opacity: 1;
+  scale: 1;
+  translate: 0 0;
+  transition:
+    opacity 140ms ease-out,
+    scale 140ms ease-out,
+    translate 140ms ease-out !important;
+  will-change: opacity, scale, translate;
+}
+
+[data-mui-popover-ghost="true"][data-mui-ghost-out="true"] {
+  opacity: 0 !important;
+  scale: 0.93 !important;
+  translate: 0 -4px !important;
 }
 `;
 

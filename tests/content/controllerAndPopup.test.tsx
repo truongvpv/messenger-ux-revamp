@@ -71,12 +71,18 @@ describe('content/controller & popup/PopupApp', () => {
     expect(document.getElementById(POLISH_STYLE_ID)).not.toBeNull();
     expect(document.querySelectorAll('[data-mui-chat-card="true"]')).toHaveLength(1);
 
-    await saveSettings({ hoverIntensity: 'snappy' });
+    await saveSettings({ hoverIntensity: 'snappy', readingWidth: 'comfortable', chatFontSize: 115 });
     expect(document.documentElement.getAttribute('data-mui-intensity')).toBe('snappy');
+    expect(document.documentElement.getAttribute('data-mui-reading-width')).toBe('comfortable');
+    expect(document.documentElement.getAttribute('data-mui-font-scaled')).toBe('on');
+    expect(document.documentElement.style.getPropertyValue('--mui-chat-font-scale')).toBe('1.15');
 
     // Leave /messages -> cleans up completely
     window.history.pushState({}, '', '/');
     expect(document.documentElement.getAttribute('data-mui-plus')).toBeNull();
+    expect(document.documentElement.getAttribute('data-mui-reading-width')).toBeNull();
+    expect(document.documentElement.getAttribute('data-mui-font-scaled')).toBeNull();
+    expect(document.documentElement.style.getPropertyValue('--mui-chat-font-scale')).toBe('');
     expect(document.getElementById(POLISH_STYLE_ID)).toBeNull();
 
     ctrl.stop();
@@ -96,14 +102,38 @@ describe('content/controller & popup/PopupApp', () => {
 
     await waitFor(() => {
       expect(getByText('Messenger UX Revamp')).toBeTruthy();
+      expect(getByText('Appearance')).toBeTruthy();
+      expect(getByText('Reading & Privacy')).toBeTruthy();
+      expect(getByText('Sidebars & Motion')).toBeTruthy();
+      expect(getByText('Chat & Media')).toBeTruthy();
       expect(getByText('Hide')).toBeTruthy();
+      expect(getByText('900px')).toBeTruthy();
+      expect(getByText('760px')).toBeTruthy();
+      expect(getByText('Chat font size')).toBeTruthy();
       expect(getByText('Rail hover tooltips')).toBeTruthy();
       expect(getByText('Instant type')).toBeTruthy();
+      expect(getByText('Enter for newline')).toBeTruthy();
       expect(getByText('Confirm quick like')).toBeTruthy();
+      expect(getByText('Media zoom & rotate')).toBeTruthy();
       expect(getByText('Off')).toBeTruthy();
     });
     expect(queryByText(/17 chats/i)).toBeNull();
     expect(queryByText(/Phạm Hiếu/i)).toBeNull();
+    expect(queryByText(/\bPro\b/i)).toBeNull();
+
+    // Reading width & Chat font size slider + Reset button work in the new categorized popup
+    fireEvent.click(getByText('900px'));
+    const fontSlider = getByLabelText('Chat font size') as HTMLInputElement;
+    fireEvent.input(fontSlider, { target: { value: '120' } });
+    await waitFor(() => {
+      expect(getByText('120%')).toBeTruthy();
+      expect(getByText('Reset')).toBeTruthy();
+    });
+    fireEvent.click(getByText('Reset'));
+    await waitFor(() => {
+      expect(getByText('100%')).toBeTruthy();
+      expect(queryByText('Reset')).toBeNull();
+    });
 
     const masterToggle = getByLabelText('Enable Messenger UX Revamp') as HTMLInputElement;
     expect(masterToggle.checked).toBe(true);

@@ -1613,6 +1613,153 @@ html[data-mui-plus="on"] [data-mui-emote-popover="true"] {
   scale: 0.93 !important;
   translate: 0 -4px !important;
 }
+
+/* ==========================================================================
+   Chat Font Size (scales message text & composer only, never sidebars/headers)
+   ========================================================================== */
+html[data-mui-plus="on"][data-mui-font-scaled="on"] [role="main"] [role="row"] [dir="auto"]:not(h1):not(h2):not(h3):not(h4),
+html[data-mui-plus="on"][data-mui-font-scaled="on"] [role="main"] [data-mui-privacy-msgs="true"] [dir="auto"]:not(h1):not(h2):not(h3):not(h4),
+html[data-mui-plus="on"][data-mui-font-scaled="on"] [role="main"] [role="textbox"] {
+  font-size: calc(0.9375rem * var(--mui-chat-font-scale, 1)) !important;
+  line-height: 1.44 !important;
+}
+
+html[data-mui-plus="on"][data-mui-font-scaled="on"] [data-mui-right-sidebar="true"] [dir="auto"],
+html[data-mui-plus="on"][data-mui-font-scaled="on"] [data-mui-chat-header="true"] [dir="auto"] {
+  font-size: revert !important;
+  line-height: revert !important;
+}
+
+/* ==========================================================================
+   Centered Reading Width (keeps wide-screen chat streams comfortable to read)
+   ========================================================================== */
+html[data-mui-plus="on"][data-mui-reading-width="comfortable"] {
+  --mui-reading-max-w: 900px;
+}
+
+html[data-mui-plus="on"][data-mui-reading-width="compact"] {
+  --mui-reading-max-w: 760px;
+}
+
+html[data-mui-plus="on"][data-mui-reading-width="comfortable"] [role="main"] [role="grid"] [role="row"],
+html[data-mui-plus="on"][data-mui-reading-width="compact"] [role="main"] [role="grid"] [role="row"],
+html[data-mui-plus="on"][data-mui-reading-width="comfortable"] [role="main"] [data-mui-privacy-msgs="true"] > div,
+html[data-mui-plus="on"][data-mui-reading-width="compact"] [role="main"] [data-mui-privacy-msgs="true"] > div {
+  max-width: var(--mui-reading-max-w) !important;
+  width: 100% !important;
+  margin-inline: auto !important;
+  box-sizing: border-box !important;
+}
+
+html[data-mui-plus="on"][data-mui-reading-width="comfortable"] [data-mui-right-sidebar="true"] [role="row"],
+html[data-mui-plus="on"][data-mui-reading-width="compact"] [data-mui-right-sidebar="true"] [role="row"] {
+  max-width: none !important;
+  margin-inline: 0 !important;
+}
+
+/* ==========================================================================
+   Media Lightbox Controls (/messenger_media zoom, pan & rotate)
+   ========================================================================== */
+[data-mui-lightbox-img="true"][data-mui-lightbox-zoomed="true"] {
+  cursor: grab !important;
+}
+
+[data-mui-lightbox-img="true"][data-mui-lightbox-dragging="true"] {
+  cursor: grabbing !important;
+  user-select: none !important;
+}
+
+#mui-media-controls {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2147483002;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px;
+  border-radius: 10px;
+  background: rgba(36, 37, 38, 0.94);
+  color: #e4e6eb;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
+}
+
+html[data-mui-plus="on"][data-mui-skin="oled"] #mui-media-controls {
+  background: rgba(8, 8, 10, 0.96);
+  color: #fafafa;
+}
+
+html[data-mui-plus="on"][data-mui-theme="light"]:not([data-mui-skin="oled"]) #mui-media-controls {
+  background: rgba(255, 255, 255, 0.96);
+  color: #111827;
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.16);
+}
+
+#mui-media-controls .mui-ml-btn {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: 7px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 120ms ease, opacity 120ms ease;
+}
+
+#mui-media-controls .mui-ml-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+html[data-mui-plus="on"][data-mui-theme="light"]:not([data-mui-skin="oled"]) #mui-media-controls .mui-ml-btn:hover:not(:disabled) {
+  background: rgba(15, 23, 42, 0.08);
+}
+
+#mui-media-controls .mui-ml-btn:focus-visible {
+  outline: 2px solid #fafafa;
+  outline-offset: 1px;
+}
+
+#mui-media-controls .mui-ml-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+#mui-media-controls .mui-ml-reset {
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+#mui-media-controls .mui-ml-zoom {
+  min-width: 42px;
+  text-align: center;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.88;
+}
+
+#mui-media-controls .mui-ml-sep {
+  width: 1px;
+  height: 16px;
+  background: rgba(255, 255, 255, 0.16);
+  margin: 0 2px;
+}
+
+html[data-mui-plus="on"][data-mui-theme="light"]:not([data-mui-skin="oled"]) #mui-media-controls .mui-ml-sep {
+  background: rgba(15, 23, 42, 0.14);
+}
 `;
 
 export function injectPolishStyles(doc: Document = document): void {

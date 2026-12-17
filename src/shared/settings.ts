@@ -2,12 +2,15 @@ export type HoverIntensity = 'subtle' | 'medium' | 'snappy';
 export type SkinId = 'native-plus' | 'oled';
 export type TopBarMode = 'visible' | 'auto-hide' | 'hidden';
 export type PrivacyMode = 'off' | 'on';
+export type ReadingWidthMode = 'full' | 'comfortable' | 'compact';
 
 export interface PolishSettings {
   enabled: boolean;
   skin: SkinId;
   topBarMode: TopBarMode;
   privacyMode: PrivacyMode;
+  readingWidth: ReadingWidthMode;
+  chatFontSize: number;
   chatRowHover: boolean;
   hoverIntensity: HoverIntensity;
   chatRowPress: boolean;
@@ -15,7 +18,9 @@ export interface PolishSettings {
   leftSidebarCollapsed: boolean;
   railTooltips: boolean;
   instantType: boolean;
+  enterForNewline: boolean;
   likeConfirm: boolean;
+  mediaLightbox: boolean;
   rightSidebarPreferredOpen: boolean | null;
   rightClickMenus: boolean;
   nativePolish: boolean;
@@ -26,6 +31,8 @@ export const DEFAULT_SETTINGS: PolishSettings = {
   skin: 'native-plus',
   topBarMode: 'visible',
   privacyMode: 'off',
+  readingWidth: 'full',
+  chatFontSize: 100,
   chatRowHover: true,
   hoverIntensity: 'medium',
   chatRowPress: true,
@@ -33,7 +40,9 @@ export const DEFAULT_SETTINGS: PolishSettings = {
   leftSidebarCollapsed: false,
   railTooltips: true,
   instantType: true,
+  enterForNewline: false,
   likeConfirm: true,
+  mediaLightbox: true,
   rightSidebarPreferredOpen: null,
   rightClickMenus: true,
   nativePolish: true,
@@ -94,6 +103,16 @@ function mergeSettings(raw: unknown): PolishSettings {
       obj.privacyMode === 'off' || obj.privacyMode === 'on'
         ? obj.privacyMode
         : DEFAULT_SETTINGS.privacyMode,
+    readingWidth:
+      obj.readingWidth === 'full' ||
+      obj.readingWidth === 'comfortable' ||
+      obj.readingWidth === 'compact'
+        ? obj.readingWidth
+        : DEFAULT_SETTINGS.readingWidth,
+    chatFontSize:
+      typeof obj.chatFontSize === 'number' && Number.isFinite(obj.chatFontSize)
+        ? Math.min(125, Math.max(90, Math.round(obj.chatFontSize / 5) * 5))
+        : DEFAULT_SETTINGS.chatFontSize,
     chatRowHover:
       typeof obj.chatRowHover === 'boolean' ? obj.chatRowHover : DEFAULT_SETTINGS.chatRowHover,
     hoverIntensity:
@@ -116,8 +135,14 @@ function mergeSettings(raw: unknown): PolishSettings {
       typeof obj.railTooltips === 'boolean' ? obj.railTooltips : DEFAULT_SETTINGS.railTooltips,
     instantType:
       typeof obj.instantType === 'boolean' ? obj.instantType : DEFAULT_SETTINGS.instantType,
+    enterForNewline:
+      typeof obj.enterForNewline === 'boolean'
+        ? obj.enterForNewline
+        : DEFAULT_SETTINGS.enterForNewline,
     likeConfirm:
       typeof obj.likeConfirm === 'boolean' ? obj.likeConfirm : DEFAULT_SETTINGS.likeConfirm,
+    mediaLightbox:
+      typeof obj.mediaLightbox === 'boolean' ? obj.mediaLightbox : DEFAULT_SETTINGS.mediaLightbox,
     rightSidebarPreferredOpen:
       typeof obj.rightSidebarPreferredOpen === 'boolean'
         ? obj.rightSidebarPreferredOpen

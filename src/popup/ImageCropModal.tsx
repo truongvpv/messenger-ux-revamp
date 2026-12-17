@@ -129,98 +129,102 @@ export const ImageCropModal: FunctionComponent<ImageCropModalProps> = ({
         </button>
       </header>
 
-      <div class="crop-stage-wrap">
-        <div
-          class={`crop-frame ${dragging ? 'dragging' : ''}`}
-          style={{ width: `${CROP_FRAME_WIDTH}px`, height: `${CROP_FRAME_HEIGHT}px` }}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={handlePointerUp}
-          onWheel={handleWheel}
-        >
-          <img
-            ref={imgRef}
-            src={imageSrc}
-            alt="Sidebar background crop preview"
-            class="crop-image"
-            draggable={false}
-            onLoad={handleImageLoad}
-            style={{
-              width: `${displayedW}px`,
-              height: `${displayedH}px`,
-              transform: `translate(calc(-50% + ${clamped.offsetX}px), calc(-50% + ${clamped.offsetY}px))`,
-            }}
-          />
+      <div class="crop-workspace">
+        <div class="crop-stage-wrap">
           <div
-            class="crop-scrim-preview"
-            style={{
-              backgroundColor: `rgba(0, 0, 0, ${dimOpacity})`,
-              backdropFilter: blurPx > 0 ? `blur(${blurPx}px)` : undefined,
-              WebkitBackdropFilter: blurPx > 0 ? `blur(${blurPx}px)` : undefined,
-            }}
-          />
-          <div class="crop-grid" aria-hidden="true" />
+            class={`crop-frame ${dragging ? 'dragging' : ''}`}
+            style={{ width: `${CROP_FRAME_WIDTH}px`, height: `${CROP_FRAME_HEIGHT}px` }}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={handlePointerUp}
+            onWheel={handleWheel}
+          >
+            <img
+              ref={imgRef}
+              src={imageSrc}
+              alt="Sidebar background crop preview"
+              class="crop-image"
+              draggable={false}
+              onLoad={handleImageLoad}
+              style={{
+                width: `${displayedW}px`,
+                height: `${displayedH}px`,
+                transform: `translate(calc(-50% + ${clamped.offsetX}px), calc(-50% + ${clamped.offsetY}px))`,
+              }}
+            />
+            <div
+              class="crop-scrim-preview"
+              style={{
+                backgroundColor: `rgba(0, 0, 0, ${dimOpacity})`,
+                backdropFilter: blurPx > 0 ? `blur(${blurPx}px)` : undefined,
+                WebkitBackdropFilter: blurPx > 0 ? `blur(${blurPx}px)` : undefined,
+              }}
+            />
+            <div class="crop-grid" aria-hidden="true" />
+          </div>
         </div>
-      </div>
 
-      <section class="panel crop-controls">
-        <label class="range-row">
-          <div class="range-header">
-            <span class="row-label">Zoom</span>
-            <span class="row-value">{Math.round(zoom * 100)}%</span>
+        <div class="crop-side">
+          <section class="panel crop-controls">
+            <label class="range-row">
+              <div class="range-header">
+                <span class="row-label">Zoom</span>
+                <span class="row-value">{Math.round(zoom * 100)}%</span>
+              </div>
+              <input
+                type="range"
+                aria-label="Zoom"
+                min="1"
+                max="3"
+                step="0.05"
+                value={zoom}
+                onInput={(e) => updateZoom(Number((e.currentTarget as HTMLInputElement).value))}
+              />
+            </label>
+
+            <label class="range-row">
+              <div class="range-header">
+                <span class="row-label">Darken overlay</span>
+                <span class="row-value">{Math.round(dimOpacity * 100)}%</span>
+              </div>
+              <input
+                type="range"
+                aria-label="Darken overlay"
+                min="0"
+                max="0.75"
+                step="0.05"
+                value={dimOpacity}
+                onInput={(e) => setDimOpacity(Number((e.currentTarget as HTMLInputElement).value))}
+              />
+            </label>
+
+            <label class="range-row">
+              <div class="range-header">
+                <span class="row-label">Frosted blur</span>
+                <span class="row-value">{blurPx}px</span>
+              </div>
+              <input
+                type="range"
+                aria-label="Frosted blur"
+                min="0"
+                max="16"
+                step="1"
+                value={blurPx}
+                onInput={(e) => setBlurPx(Number((e.currentTarget as HTMLInputElement).value))}
+              />
+            </label>
+          </section>
+
+          <div class="crop-actions">
+            <button type="button" class="secondary-btn" onClick={onCancel}>
+              Cancel
+            </button>
+            <button type="button" class="primary-btn" onClick={handleApply}>
+              Apply Background
+            </button>
           </div>
-          <input
-            type="range"
-            aria-label="Zoom"
-            min="1"
-            max="3"
-            step="0.05"
-            value={zoom}
-            onInput={(e) => updateZoom(Number((e.currentTarget as HTMLInputElement).value))}
-          />
-        </label>
-
-        <label class="range-row">
-          <div class="range-header">
-            <span class="row-label">Darken overlay</span>
-            <span class="row-value">{Math.round(dimOpacity * 100)}%</span>
-          </div>
-          <input
-            type="range"
-            aria-label="Darken overlay"
-            min="0"
-            max="0.75"
-            step="0.05"
-            value={dimOpacity}
-            onInput={(e) => setDimOpacity(Number((e.currentTarget as HTMLInputElement).value))}
-          />
-        </label>
-
-        <label class="range-row">
-          <div class="range-header">
-            <span class="row-label">Frosted blur</span>
-            <span class="row-value">{blurPx}px</span>
-          </div>
-          <input
-            type="range"
-            aria-label="Frosted blur"
-            min="0"
-            max="16"
-            step="1"
-            value={blurPx}
-            onInput={(e) => setBlurPx(Number((e.currentTarget as HTMLInputElement).value))}
-          />
-        </label>
-      </section>
-
-      <div class="crop-actions">
-        <button type="button" class="secondary-btn" onClick={onCancel}>
-          Cancel
-        </button>
-        <button type="button" class="primary-btn" onClick={handleApply}>
-          Apply Background
-        </button>
+        </div>
       </div>
     </div>
   );

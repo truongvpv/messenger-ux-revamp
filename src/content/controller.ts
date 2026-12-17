@@ -6,6 +6,10 @@ import {
   type ContextMenuController,
 } from '../polish/contextMenuController';
 import {
+  createEnterSwapController,
+  type EnterSwapController,
+} from '../polish/enterSwapController';
+import {
   createInstantTypeController,
   type InstantTypeController,
 } from '../polish/instantTypeController';
@@ -17,6 +21,10 @@ import {
   createLikeConfirmController,
   type LikeConfirmController,
 } from '../polish/likeConfirmController';
+import {
+  createMediaLightboxController,
+  type MediaLightboxController,
+} from '../polish/mediaLightboxController';
 import { injectPolishStyles, removePolishStyles } from '../polish/polishStyles';
 import {
   createPrivacyShieldController,
@@ -65,6 +73,8 @@ const ROOT_ATTRS = [
   'data-mui-topbar',
   'data-mui-topbar-revealed',
   'data-mui-privacy',
+  'data-mui-reading-width',
+  'data-mui-font-scaled',
 ] as const;
 
 export function createPolishController(doc: Document = document): PolishController {
@@ -78,7 +88,9 @@ export function createPolishController(doc: Document = document): PolishControll
   let railTooltipController: RailTooltipController | null = null;
   let topBarController: TopBarController | null = null;
   let instantTypeController: InstantTypeController | null = null;
+  let enterSwapController: EnterSwapController | null = null;
   let likeConfirmController: LikeConfirmController | null = null;
+  let mediaLightboxController: MediaLightboxController | null = null;
   let privacyShieldController: PrivacyShieldController | null = null;
   let sidebarController: SidebarController | null = null;
   let observer: MutationObserver | null = null;
@@ -142,6 +154,14 @@ export function createPolishController(doc: Document = document): PolishControll
     root.setAttribute('data-mui-press', settings.chatRowPress ? 'on' : 'off');
     root.setAttribute('data-mui-sidebar-anim', settings.sidebarAnimation ? 'on' : 'off');
     root.setAttribute('data-mui-native-polish', settings.nativePolish ? 'on' : 'off');
+    root.setAttribute('data-mui-reading-width', settings.readingWidth);
+    if (settings.chatFontSize !== 100) {
+      root.setAttribute('data-mui-font-scaled', 'on');
+      root.style.setProperty('--mui-chat-font-scale', String(settings.chatFontSize / 100));
+    } else {
+      root.removeAttribute('data-mui-font-scaled');
+      root.style.removeProperty('--mui-chat-font-scale');
+    }
     applyBackgroundStyles();
   };
 
@@ -159,6 +179,7 @@ export function createPolishController(doc: Document = document): PolishControll
     root.style.removeProperty('--mui-ls-bg-blur');
     root.style.removeProperty('--mui-ls-expanded-width');
     root.style.removeProperty('--mui-topbar-h');
+    root.style.removeProperty('--mui-chat-font-scale');
   };
 
   const isContextInvalidated = (): boolean => {
@@ -179,6 +200,7 @@ export function createPolishController(doc: Document = document): PolishControll
     applyRootAttributes();
     topBarController?.sync();
     privacyShieldController?.sync();
+    mediaLightboxController?.sync();
     const chatRowsCount = chatRowEnhancer?.sync() ?? 0;
     leftSidebarController?.sync();
     railTooltipController?.sync();
@@ -230,8 +252,12 @@ export function createPolishController(doc: Document = document): PolishControll
     topBarController = null;
     instantTypeController?.destroy();
     instantTypeController = null;
+    enterSwapController?.destroy();
+    enterSwapController = null;
     likeConfirmController?.destroy();
     likeConfirmController = null;
+    mediaLightboxController?.destroy();
+    mediaLightboxController = null;
     privacyShieldController?.destroy();
     privacyShieldController = null;
     sidebarController?.destroy();
@@ -291,10 +317,20 @@ export function createPolishController(doc: Document = document): PolishControll
     });
     instantTypeController.start();
 
+    enterSwapController = createEnterSwapController(doc, {
+      isEnabled: () => settings.enabled && settings.enterForNewline,
+    });
+    enterSwapController.start();
+
     likeConfirmController = createLikeConfirmController(doc, {
       isEnabled: () => settings.enabled && settings.likeConfirm,
     });
     likeConfirmController.start();
+
+    mediaLightboxController = createMediaLightboxController(doc, {
+      isEnabled: () => settings.enabled && settings.mediaLightbox,
+    });
+    mediaLightboxController.start();
 
     privacyShieldController = createPrivacyShieldController(doc, {
       isEnabled: () => settings.enabled,
@@ -324,7 +360,7 @@ export function createPolishController(doc: Document = document): PolishControll
         childList: true,
         subtree: true,
         attributes: true,
-        attributeFilter: ['aria-current', 'aria-pressed', 'aria-expanded', 'aria-label'],
+        attributeFilter: ['aria-current', 'aria-pressed', 'aria-expanded', 'aria-label', 'src'],
       });
     }
 

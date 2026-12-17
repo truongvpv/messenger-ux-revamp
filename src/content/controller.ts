@@ -1,5 +1,9 @@
 import { createRouteGuard, type RouteGuard } from '../core/routeGuard';
-import { extractActiveConversationInfo, isDarkTheme } from '../messenger/domDetector';
+import {
+  extractActiveConversationInfo,
+  findRightSidebarContainer,
+  isDarkTheme,
+} from '../messenger/domDetector';
 import { createChatRowEnhancer, type ChatRowEnhancer } from '../polish/chatRowEnhancer';
 import {
   createContextMenuController,
@@ -100,6 +104,65 @@ export function createPolishController(doc: Document = document): PolishControll
   let unsubLeftBg: (() => void) | null = null;
   let mounted = false;
   let lastStatusFingerprint = '';
+  let taggedMsgStream: HTMLElement | null = null;
+
+  const syncReadingStreamTarget = (): void => {
+    let nextStream: HTMLElement | null = null;
+    if (mounted && settings.enabled && settings.readingWidth !== 'full') {
+      const main = doc.querySelector<HTMLElement>('[role="main"]');
+      if (main) {
+        const rightSidebar = findRightSidebarContainer(doc);
+        const composer = main.querySelector<HTMLElement>('[role="textbox"]');
+        const isOutsideRightSidebar = (el: HTMLElement): boolean =>
+          !rightSidebar || (el !== rightSidebar && !rightSidebar.contains(el) && !el.contains(rightSidebar));
+
+        // 1. Prefer [role="grid"] / [role="log"] / [role="list"] inside [role="main"] (excluding right sidebar)
+        const semanticStreams = Array.from(
+          main.querySelectorAll<HTMLElement>('[role="grid"], [role="log"], [role="list"]'),
+        ).filter((el) => isOutsideRightSidebar(el) && (!composer || !el.contains(composer)));
+        if (semanticStreams.length > 0) {
+          const candidate = semanticStreams[0];
+          const innerScroller = Array.from(candidate.querySelectorAll<HTMLElement>('div')).find(
+            (d) => {
+              const st = window.getComputedStyle(d);
+              return (
+                (st.overflowY === 'auto' || st.overflowY === 'scroll') &&
+                (!composer || !d.contains(composer))
+              );
+            },
+          );
+          nextStream = innerScroller ?? candidate;
+        } else {
+          // 2. Fallback: find the primary scrollable message column inside [role="main"]
+          const divs = Array.from(main.querySelectorAll<HTMLElement>('div'));
+          for (const div of divs) {
+            if (!isOutsideRightSidebar(div)) continue;
+            if (composer && (div === composer || div.contains(composer))) continue;
+            if (div.getAttribute('data-mui-chat-header') === 'true') continue;
+            const st = window.getComputedStyle(div);
+            if (st.overflowY === 'auto' || st.overflowY === 'scroll') {
+              const r = div.getBoundingClientRect();
+              if (r.height >= 200 || r.height === 0) {
+                nextStream = div;
+                break;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    if (taggedMsgStream && taggedMsgStream !== nextStream) {
+      taggedMsgStream.removeAttribute('data-mui-msg-stream');
+      taggedMsgStream = null;
+    }
+    if (nextStream) {
+      taggedMsgStream = nextStream;
+      if (nextStream.getAttribute('data-mui-msg-stream') !== 'true') {
+        nextStream.setAttribute('data-mui-msg-stream', 'true');
+      }
+    }
+  };
 
   const applyBackgroundStyles = (): void => {
     const root = doc.documentElement;
@@ -190,6 +253,7 @@ export function createPolishController(doc: Document = document): PolishControll
       return;
     }
     applyRootAttributes();
+    syncReadingStreamTarget();
     topBarController?.sync();
     privacyShieldController?.sync();
     mediaLightboxController?.sync();
@@ -254,6 +318,10 @@ export function createPolishController(doc: Document = document): PolishControll
     privacyShieldController = null;
     sidebarController?.destroy();
     sidebarController = null;
+    if (taggedMsgStream) {
+      taggedMsgStream.removeAttribute('data-mui-msg-stream');
+      taggedMsgStream = null;
+    }
     clearRootAttributes();
     removePolishStyles(doc);
     mounted = false;

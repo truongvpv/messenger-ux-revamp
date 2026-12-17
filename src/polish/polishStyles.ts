@@ -1734,29 +1734,35 @@ html[data-mui-plus="on"] [data-mui-emote-popover="true"] {
 
 /* ==========================================================================
    Centered Reading Width (keeps wide-screen chat streams comfortable to read)
+   Uses padding-free centered max-width on message rows & stream wrappers while
+   keeping the chat theme background full-bleed and the scrollbar at the far edge
    ========================================================================== */
 html[data-mui-plus="on"][data-mui-reading-width="comfortable"] {
-  --mui-reading-max-w: 900px;
+  --mui-reading-max-w: 720px;
 }
 
 html[data-mui-plus="on"][data-mui-reading-width="compact"] {
-  --mui-reading-max-w: 760px;
+  --mui-reading-max-w: 580px;
 }
 
-html[data-mui-plus="on"][data-mui-reading-width="comfortable"] [role="main"] [role="grid"] [role="row"],
-html[data-mui-plus="on"][data-mui-reading-width="compact"] [role="main"] [role="grid"] [role="row"],
-html[data-mui-plus="on"][data-mui-reading-width="comfortable"] [role="main"] [data-mui-privacy-msgs="true"] > div,
-html[data-mui-plus="on"][data-mui-reading-width="compact"] [role="main"] [data-mui-privacy-msgs="true"] > div {
+html[data-mui-plus="on"][data-mui-reading-width="comfortable"] [role="main"] [role="row"],
+html[data-mui-plus="on"][data-mui-reading-width="compact"] [role="main"] [role="row"],
+html[data-mui-plus="on"][data-mui-reading-width="comfortable"] [data-mui-msg-stream="true"] > div,
+html[data-mui-plus="on"][data-mui-reading-width="compact"] [data-mui-msg-stream="true"] > div {
   max-width: var(--mui-reading-max-w) !important;
   width: 100% !important;
-  margin-inline: auto !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
   box-sizing: border-box !important;
 }
 
 html[data-mui-plus="on"][data-mui-reading-width="comfortable"] [data-mui-right-sidebar="true"] [role="row"],
-html[data-mui-plus="on"][data-mui-reading-width="compact"] [data-mui-right-sidebar="true"] [role="row"] {
+html[data-mui-plus="on"][data-mui-reading-width="compact"] [data-mui-right-sidebar="true"] [role="row"],
+html[data-mui-plus="on"][data-mui-reading-width="comfortable"] [data-mui-right-sidebar="true"] [data-mui-msg-stream="true"] > div,
+html[data-mui-plus="on"][data-mui-reading-width="compact"] [data-mui-right-sidebar="true"] [data-mui-msg-stream="true"] > div {
   max-width: none !important;
-  margin-inline: 0 !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
 }
 
 /* ==========================================================================
@@ -1773,15 +1779,15 @@ html[data-mui-plus="on"][data-mui-reading-width="compact"] [data-mui-right-sideb
 
 #mui-media-controls {
   position: fixed;
-  top: 82px;
+  top: 72px;
   right: 18px;
   z-index: 2147483002;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   width: 48px;
-  padding: 7px 5px;
+  padding: 6px 5px;
   border-radius: 14px;
   background: rgba(36, 37, 38, 0.94);
   color: #e4e6eb;
@@ -1812,7 +1818,7 @@ html[data-mui-plus="on"][data-mui-theme="light"]:not([data-mui-skin="oled"]) #mu
   font-size: 14px;
   font-weight: 600;
   width: 36px;
-  height: 30px;
+  height: 28px;
   padding: 0;
   border-radius: 8px;
   cursor: pointer;

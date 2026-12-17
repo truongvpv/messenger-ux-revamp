@@ -558,8 +558,8 @@ export const PopupApp: FunctionComponent = () => {
                 {(
                   [
                     { id: 'full', label: 'Full' },
-                    { id: 'comfortable', label: '900px' },
-                    { id: 'compact', label: '760px' },
+                    { id: 'comfortable', label: '720px' },
+                    { id: 'compact', label: '580px' },
                   ] as Array<{ id: ReadingWidthMode; label: string }>
                 ).map((opt) => (
                   <button

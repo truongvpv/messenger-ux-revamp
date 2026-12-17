@@ -203,6 +203,58 @@ describe('polish/mediaLightboxController', () => {
 
     topCtrl.destroy();
   });
+
+  it('detects E2EE /messages/e2ee/t/* lightbox via hit-test even when the blob: image has pointer-events: none and no role="dialog"', () => {
+    window.history.replaceState({}, '', '/messages/e2ee/t/26094117383520209/');
+    document.body.innerHTML = `
+      <div id="mount_0_0_fb">
+        <div id="nav" role="navigation" data-mui-left-surface="true">Left rail</div>
+        <div id="main" role="main"><div role="grid"><div role="row">Msg</div></div></div>
+        <div id="e2ee-overlay" style="position: fixed; inset: 0;">
+          <div id="gesture-layer">
+            <img id="e2ee-photo" style="pointer-events: none;" src="blob:https://www.facebook.com/abc-123" />
+          </div>
+        </div>
+      </div>
+    `;
+
+    const nav = document.getElementById('nav')!;
+    const main = document.getElementById('main')!;
+    const overlay = document.getElementById('e2ee-overlay')!;
+    const gesture = document.getElementById('gesture-layer')!;
+    const photo = document.getElementById('e2ee-photo') as HTMLImageElement;
+
+    mockRect(nav, { left: 12, top: 72, width: 92, height: 700 });
+    mockRect(main, { left: 116, top: 56, width: 1150, height: 744 });
+    mockRect(overlay, { left: 0, top: 0, width: 1280, height: 800 });
+    mockRect(gesture, { left: 0, top: 0, width: 1280, height: 800 });
+    mockRect(photo, { left: 160, top: 60, width: 960, height: 620 });
+
+    const origElementsFromPoint = document.elementsFromPoint;
+    document.elementsFromPoint = vi.fn((x: number) => {
+      // Left edge probe hits the fullscreen overlay covering [role="navigation"]
+      if (x < 120) return [overlay, nav];
+      // Center probe hits gesture layer (photo skipped because pointer-events: none!)
+      return [gesture, overlay, main];
+    });
+
+    try {
+      const ctrl = createMediaLightboxController(document, { isEnabled: () => true });
+      ctrl.start();
+      expect(findLightboxImage(document)).toBe(photo);
+      expect(document.getElementById(MEDIA_CONTROLS_ID)).not.toBeNull();
+      expect(overlay.getAttribute('data-mui-lightbox-root')).toBe('true');
+
+      // When overlay closes (left sidebar uncovered again) -> cleans up cleanly
+      document.elementsFromPoint = vi.fn(() => [nav]);
+      overlay.remove();
+      ctrl.sync();
+      expect(document.getElementById(MEDIA_CONTROLS_ID)).toBeNull();
+      ctrl.destroy();
+    } finally {
+      document.elementsFromPoint = origElementsFromPoint;
+    }
+  });
 });
 
 describe('polish/enterSwapController', () => {
@@ -320,8 +372,9 @@ describe('settings & CSS for reading width and vertical media lightbox', () => {
   it('includes centered reading widths, vertical right-side lightbox rail, dialog header-height guard, and excludes removed font scaling', () => {
     expect(POLISH_STYLES).not.toContain('data-mui-font-scaled');
     expect(POLISH_STYLES).toContain('html[data-mui-plus="on"][data-mui-reading-width="comfortable"]');
-    expect(POLISH_STYLES).toContain('--mui-reading-max-w: 900px;');
-    expect(POLISH_STYLES).toContain('--mui-reading-max-w: 760px;');
+    expect(POLISH_STYLES).toContain('--mui-reading-max-w: 720px;');
+    expect(POLISH_STYLES).toContain('--mui-reading-max-w: 580px;');
+    expect(POLISH_STYLES).toContain('[data-mui-msg-stream="true"] > div');
     expect(POLISH_STYLES).toContain('#mui-media-controls');
     expect(POLISH_STYLES).toContain('flex-direction: column;');
     expect(POLISH_STYLES).toContain('right: 18px;');

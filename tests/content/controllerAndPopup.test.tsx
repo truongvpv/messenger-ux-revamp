@@ -103,8 +103,8 @@ describe('content/controller & popup/PopupApp', () => {
       expect(getByText('Sidebars & Motion')).toBeTruthy();
       expect(getByText('Chat & Media')).toBeTruthy();
       expect(getByText('Hide')).toBeTruthy();
-      expect(getByText('900px')).toBeTruthy();
-      expect(getByText('760px')).toBeTruthy();
+      expect(getByText('720px')).toBeTruthy();
+      expect(getByText('580px')).toBeTruthy();
       expect(getByText('Rail hover tooltips')).toBeTruthy();
       expect(getByText('Instant type')).toBeTruthy();
       expect(getByText('Enter for newline')).toBeTruthy();
@@ -118,7 +118,7 @@ describe('content/controller & popup/PopupApp', () => {
     expect(queryByText(/\bPro\b/i)).toBeNull();
 
     // Reading width pill works in the categorized popup
-    fireEvent.click(getByText('900px'));
+    fireEvent.click(getByText('720px'));
 
     const masterToggle = getByLabelText('Enable Messenger UX Revamp') as HTMLInputElement;
     expect(masterToggle.checked).toBe(true);

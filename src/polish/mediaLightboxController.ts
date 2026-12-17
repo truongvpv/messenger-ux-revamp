@@ -21,7 +21,7 @@ const MAX_SCALE = 4;
 const ZOOM_STEP = 0.35;
 
 const LIGHTBOX_ACTION_RX =
-  /(tải xuống|download|chuyển tiếp|forward|chia sẻ|share|đóng|close|ảnh tiếp theo|next photo|ảnh trước|previous photo|phóng to|thu nhỏ|zoom)/i;
+  /(tải xuống|lưu|download|save|chuyển tiếp|forward|chia sẻ|share|đóng|close|tiếp|trước|next|previous|phóng to|thu nhỏ|zoom)/i;
 
 function isEditableElement(node: EventTarget | Element | null): boolean {
   if (!(node instanceof HTMLElement)) return false;
@@ -53,7 +53,7 @@ function hasVisibleVideoInScope(scope: ParentNode): boolean {
   for (const video of videos) {
     if (
       video.closest(
-        `[role="navigation"], [role="banner"], [data-mui-right-sidebar="true"], [role="grid"], #${MEDIA_CONTROLS_ID}`,
+        `[role="navigation"], [role="banner"], [data-mui-right-sidebar="true"], [role="grid"], [role="row"], #${MEDIA_CONTROLS_ID}`,
       )
     ) {
       continue;
@@ -68,7 +68,9 @@ function hasVisibleVideoInScope(scope: ParentNode): boolean {
 }
 
 function hasLightboxActionButton(container: HTMLElement): boolean {
-  const btns = Array.from(container.querySelectorAll<HTMLElement>('button, [role="button"], a[download]'));
+  const btns = Array.from(
+    container.querySelectorAll<HTMLElement>('button, [role="button"], a[download]'),
+  );
   for (const btn of btns) {
     if (btn.hasAttribute('download')) return true;
     const label = (btn.getAttribute('aria-label') ?? btn.getAttribute('title') ?? '').trim();
@@ -95,6 +97,184 @@ function isFullViewportCoverBackdrop(
   return false;
 }
 
+function isValidForegroundLightboxImage(
+  img: HTMLImageElement,
+  vw: number,
+  vh: number,
+  stopBlurAt: HTMLElement | null,
+): boolean {
+  if (
+    img.closest(
+      `[role="navigation"], [role="banner"], [data-mui-right-sidebar="true"], [role="grid"], [role="row"], #${MEDIA_CONTROLS_ID}`,
+    )
+  ) {
+    return false;
+  }
+  if (!isElementVisible(img)) return false;
+  if (img.closest('[aria-hidden="true"]')) return false;
+  if (hasBlurFilterInChain(img, stopBlurAt)) return false;
+
+  const src = img.currentSrc || img.src || '';
+  if (src.startsWith('data:image/svg')) return false;
+
+  const rect = img.getBoundingClientRect();
+  if (rect.width > 0 && rect.height > 0) {
+    if (rect.width < 120 || rect.height < 120) return false;
+    if (rect.top > vh * 0.78 && rect.height < 160) return false;
+    if (isFullViewportCoverBackdrop(img, rect, vw, vh)) return false;
+    return true;
+  }
+
+  return (
+    img.getAttribute('data-visualcompletion') === 'media-vc-image' ||
+    Number(img.getAttribute('width') ?? 0) >= 120
+  );
+}
+
+function findOverlayAncestorForImage(
+  doc: Document,
+  img: HTMLImageElement,
+  vw: number,
+  vh: number,
+): HTMLElement | null {
+  const dialog = img.closest<HTMLElement>('[role="dialog"]');
+  if (dialog && !dialog.closest('[role="navigation"], [role="banner"]')) {
+    return dialog;
+  }
+
+  let curr: HTMLElement | null = img.parentElement;
+  let best: HTMLElement | null = null;
+  while (curr && curr !== doc.body && curr !== doc.documentElement) {
+    if (curr.id && curr.id.startsWith('mount_0_0')) break;
+    if (curr.getAttribute('role') === 'main') break;
+    const style = window.getComputedStyle(curr);
+    const cr = curr.getBoundingClientRect();
+    const coversViewport = cr.width >= vw * 0.65 && cr.height >= vh * 0.55;
+    if (style.position === 'fixed' || coversViewport) {
+      best = curr;
+      if (style.position === 'fixed') break;
+    }
+    curr = curr.parentElement;
+  }
+  return best;
+}
+
+/**
+ * Primary browser hit-test detector: works on /messages/e2ee/t/*, /messages/t/*, AND /messenger_media*
+ * regardless of whether Facebook uses role="dialog", blob: URLs, localized labels, or nested roles.
+ */
+function detectLightboxViaHitTest(
+  doc: Document,
+  vw: number,
+  vh: number,
+  onMediaRoute: boolean,
+): LightboxDetection | null {
+  if (typeof doc.elementsFromPoint !== 'function') return null;
+
+  // On /messages/* (non-/messenger_media), verify a fullscreen overlay actually covers the left sidebar
+  // so normal in-chat images can NEVER falsely trigger the lightbox!
+  if (!onMediaRoute) {
+    const leftNav = doc.querySelector<HTMLElement>('[data-mui-left-surface="true"], [role="navigation"]');
+    if (leftNav) {
+      const navRect = leftNav.getBoundingClientRect();
+      if (navRect.width >= 60 && navRect.height >= 200) {
+        const probeX = Math.min(vw - 2, Math.max(2, Math.round(navRect.left + navRect.width / 2)));
+        const probeY = Math.min(vh - 2, Math.max(2, Math.round(navRect.top + navRect.height / 2)));
+        const navStack = doc.elementsFromPoint(probeX, probeY);
+        const topEl = navStack[0];
+        if (!topEl || leftNav.contains(topEl) || topEl === leftNav) {
+          // Left sidebar is uncovered -> no fullscreen lightbox overlay is open!
+          return null;
+        }
+      }
+    }
+  }
+
+  // Probe center area of the viewport to hit the exact topmost foreground photo <img>
+  const probes: Array<[number, number]> = [
+    [0.5, 0.45],
+    [0.5, 0.35],
+    [0.5, 0.55],
+    [0.4, 0.45],
+    [0.6, 0.45],
+  ];
+
+  const mainEl = doc.querySelector<HTMLElement>('[role="main"]');
+  const seen = new Set<HTMLImageElement>();
+
+  for (const [rx, ry] of probes) {
+    const x = Math.min(vw - 2, Math.max(2, Math.round(vw * rx)));
+    const y = Math.min(vh - 2, Math.max(2, Math.round(vh * ry)));
+    const stack = doc.elementsFromPoint(x, y);
+    if (stack.length === 0) continue;
+
+    // If a video sits right at the center of the overlay, do not attach image zoom controls
+    for (const el of stack.slice(0, 6)) {
+      if (el instanceof HTMLVideoElement && isElementVisible(el)) {
+        const vr = el.getBoundingClientRect();
+        if (vr.width >= 160 && vr.height >= 120) return null;
+      }
+    }
+
+    for (const el of stack) {
+      // Once we hit the underlying Messenger workspace [role="main"] (on non-media route), stop:
+      // anything below it is background Messenger UI, NOT the lightbox!
+      if (!onMediaRoute && mainEl && el === mainEl) {
+        break;
+      }
+      if (!(el instanceof HTMLImageElement) || seen.has(el)) continue;
+      seen.add(el);
+
+      const overlayRoot = findOverlayAncestorForImage(doc, el, vw, vh);
+      if (!onMediaRoute && !overlayRoot && mainEl && mainEl.contains(el)) {
+        continue;
+      }
+      if (!isValidForegroundLightboxImage(el, vw, vh, overlayRoot)) {
+        continue;
+      }
+      return { img: el, root: overlayRoot };
+    }
+
+    // If the foreground <img> has `pointer-events: none` (common in E2EE media viewers) or sits
+    // behind a transparent gesture layer, elementsFromPoint won't list the <img> directly —
+    // walk up from the topmost overlay hit element and find the foreground <img> covering (x, y)!
+    const topHit = stack[0];
+    if (topHit instanceof HTMLElement && (!mainEl || (topHit !== mainEl && !topHit.closest('[role="grid"], [role="row"]')))) {
+      let overlayRoot: HTMLElement | null =
+        topHit.closest<HTMLElement>('[role="dialog"]') ?? null;
+      if (!overlayRoot) {
+        let curr: HTMLElement | null = topHit;
+        while (curr && curr !== doc.body && curr !== doc.documentElement) {
+          if (curr.id && curr.id.startsWith('mount_0_0')) break;
+          if (!onMediaRoute && mainEl && (curr === mainEl || curr.contains(mainEl))) break;
+          const st = window.getComputedStyle(curr);
+          const cr = curr.getBoundingClientRect();
+          if (st.position === 'fixed' || (cr.width >= vw * 0.65 && cr.height >= vh * 0.55)) {
+            overlayRoot = curr;
+            if (st.position === 'fixed') break;
+          }
+          curr = curr.parentElement;
+        }
+      }
+
+      if (overlayRoot && !hasVisibleVideoInScope(overlayRoot)) {
+        const imgs = Array.from(overlayRoot.querySelectorAll<HTMLImageElement>('img'));
+        for (const img of imgs) {
+          if (seen.has(img)) continue;
+          seen.add(img);
+          if (!isValidForegroundLightboxImage(img, vw, vh, overlayRoot)) continue;
+          const r = img.getBoundingClientRect();
+          if (r.width > 0 && r.height > 0 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+            return { img, root: overlayRoot };
+          }
+        }
+      }
+    }
+  }
+
+  return null;
+}
+
 function findInlineLightboxRoot(doc: Document, vw: number, vh: number): HTMLElement | null {
   // 1. Check topmost visible [role="dialog"] overlays (E2EE & personal chat media viewers)
   const dialogs = Array.from(doc.querySelectorAll<HTMLElement>('[role="dialog"]')).reverse();
@@ -103,52 +283,36 @@ function findInlineLightboxRoot(doc: Document, vw: number, vh: number): HTMLElem
     if (dialog.closest('[role="navigation"], [role="banner"], [data-mui-right-sidebar="true"]')) {
       continue;
     }
+    const imgs = Array.from(dialog.querySelectorAll<HTMLImageElement>('img'));
+    const hasForegroundImg = imgs.some((img) => isValidForegroundLightboxImage(img, vw, vh, dialog));
+    if (!hasForegroundImg) continue;
+
     const rect = dialog.getBoundingClientRect();
-    const isMeasured = rect.width > 0 && rect.height > 0;
-    const isLargeOverlay = isMeasured
-      ? rect.width >= vw * 0.5 && rect.height >= vh * 0.48
-      : true;
-
-    const hasMediaVc = Boolean(dialog.querySelector('img[data-visualcompletion="media-vc-image"]'));
+    const isLargeDialog =
+      rect.width === 0 ||
+      rect.height === 0 ||
+      (rect.width >= vw * 0.45 && rect.height >= vh * 0.45);
+    const hasMediaVc = imgs.some((img) => img.getAttribute('data-visualcompletion') === 'media-vc-image');
     const hasActions = hasLightboxActionButton(dialog);
-    const hasImg = Boolean(dialog.querySelector('img'));
 
-    if (isLargeOverlay && hasImg && (hasMediaVc || hasActions)) {
+    // Note: Facebook sometimes places role="dialog" on a thin wrapper around a position:fixed stage,
+    // so if it contains both a valid large foreground photo AND lightbox actions (or media-vc-image), accept it!
+    if ((isLargeDialog && (hasMediaVc || hasActions)) || (hasMediaVc && hasActions)) {
       return dialog;
     }
   }
 
   // 2. Fallback: fullscreen media overlay without role="dialog" (portal layer OR fixed overlay)
-  //    Strictly excludes chat message bubbles ([role="grid"], [role="row"]), nav, banner, and sidebars!
   const portalImgs = Array.from(doc.querySelectorAll<HTMLImageElement>('img'));
   for (const img of portalImgs) {
-    if (
-      img.closest(
-        `[role="navigation"], [role="banner"], [role="grid"], [role="row"], [data-mui-right-sidebar="true"], [data-mui-chat-header="true"], #${MEDIA_CONTROLS_ID}`,
-      )
-    ) {
-      continue;
-    }
-    if (!isElementVisible(img)) continue;
-    if (img.closest('[aria-hidden="true"]')) continue;
-    if (hasBlurFilterInChain(img, null)) continue;
-
-    const rect = img.getBoundingClientRect();
-    if (rect.width > 0 && rect.height > 0) {
-      if (rect.width < 160 || rect.height < 140) continue;
-      if (isFullViewportCoverBackdrop(img, rect, vw, vh)) continue;
-    } else if (img.getAttribute('data-visualcompletion') !== 'media-vc-image') {
-      continue;
-    }
+    if (!isValidForegroundLightboxImage(img, vw, vh, null)) continue;
 
     const insideMain = Boolean(img.closest('[role="main"]'));
-
-    // Walk up to find the fullscreen overlay root wrapping this image + lightbox controls
     let curr: HTMLElement | null = img.parentElement;
     let overlayRoot: HTMLElement | null = null;
     while (curr && curr !== doc.body && curr !== doc.documentElement) {
       if (curr.id && curr.id.startsWith('mount_0_0')) break;
-      if (curr.getAttribute('role') === 'main' || curr.querySelector('[role="navigation"]')) break;
+      if (curr.getAttribute('role') === 'main') break;
       if (!insideMain && curr.querySelector('[role="main"]')) break;
       const cr = curr.getBoundingClientRect();
       const style = window.getComputedStyle(curr);
@@ -193,19 +357,15 @@ function scoreImageCandidate(
   if (img.getAttribute('data-visualcompletion') === 'media-vc-image') {
     score += 500;
   }
-
-  // Strongly prefer foreground images with natural aspect ratio / contain fit over cover backdrops
   if (!isFullViewportCoverBackdrop(img, rect, vw, vh)) {
     score += 350;
   } else {
     score -= 600;
   }
-
   if (style.pointerEvents !== 'none') {
     score += 100;
   }
 
-  // Center proximity bonus (displayed lightbox photo is centered on screen)
   if (rect.width > 0 && rect.height > 0) {
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
@@ -215,8 +375,6 @@ function scoreImageCandidate(
       score += 220;
     }
 
-    // Real browser hit-test verification: guarantees we pick the TOPMOST displayed foreground photo
-    // and NEVER a hidden/underneath Messenger chat background or backdrop <img>!
     if (typeof doc.elementsFromPoint === 'function') {
       const sampleX = Math.min(vw - 2, Math.max(2, Math.round(cx)));
       const sampleY = Math.min(vh - 2, Math.max(2, Math.round(cy)));
@@ -224,7 +382,6 @@ function scoreImageCandidate(
       if (stack.length > 0) {
         const myIdx = stack.indexOf(img);
         if (myIdx !== -1) {
-          // Check if any OTHER candidate image sits visually ABOVE this one
           let anotherCandidateAbove = false;
           for (let i = 0; i < myIdx; i++) {
             const above = stack[i];
@@ -242,7 +399,6 @@ function scoreImageCandidate(
       }
     }
 
-    // Capped area tie-breaker (max +180 so a 100vw backdrop can never outrank foreground photo)
     const areaRatio = Math.min(1, (rect.width * rect.height) / Math.max(1, vw * vh));
     score += Math.round(areaRatio * 180);
   }
@@ -258,12 +414,16 @@ export function detectLightbox(doc: Document): LightboxDetection | null {
   const vh = doc.documentElement?.clientHeight || window.innerHeight || 800;
   const onMediaRoute = isMessengerMediaRoute(pathname);
 
-  let scopeRoot: HTMLElement | null = null;
-  if (onMediaRoute) {
-    scopeRoot = findInlineLightboxRoot(doc, vw, vh);
-  } else {
-    scopeRoot = findInlineLightboxRoot(doc, vw, vh);
-    if (!scopeRoot) return null;
+  // 1. Real browser hit-test first: directly finds the topmost foreground photo covering the viewport
+  const hitResult = detectLightboxViaHitTest(doc, vw, vh, onMediaRoute);
+  if (hitResult) {
+    return hitResult;
+  }
+
+  // 2. DOM heuristic fallback (covers JSDOM tests & edge layouts)
+  let scopeRoot: HTMLElement | null = findInlineLightboxRoot(doc, vw, vh);
+  if (!onMediaRoute && !scopeRoot) {
+    return null;
   }
 
   const searchScope: ParentNode = scopeRoot ?? doc;
@@ -275,37 +435,9 @@ export function detectLightbox(doc: Document): LightboxDetection | null {
   const candidates: Array<{ img: HTMLImageElement; rect: DOMRect }> = [];
 
   for (const img of rawImgs) {
-    if (
-      img.closest(
-        `[role="navigation"], [role="banner"], [data-mui-right-sidebar="true"], [role="grid"], [role="row"], #${MEDIA_CONTROLS_ID}`,
-      )
-    ) {
-      continue;
-    }
-    if (!isElementVisible(img)) continue;
-    if (img.closest('[aria-hidden="true"]')) continue;
-    if (hasBlurFilterInChain(img, scopeRoot)) continue;
-
-    const src = img.currentSrc || img.src || '';
-    if (src.startsWith('data:image/svg')) continue;
-
+    if (!isValidForegroundLightboxImage(img, vw, vh, scopeRoot)) continue;
     const rect = img.getBoundingClientRect();
-    if (rect.width > 0 && rect.height > 0) {
-      // Skip small avatars, icons, and bottom filmstrip thumbnails
-      if (rect.width < 120 || rect.height < 120) continue;
-      if (rect.top > vh * 0.78 && rect.height < 160) continue;
-      candidates.push({ img, rect });
-      continue;
-    }
-
-    // JSDOM / unmeasured layout fallback
-    if (
-      img.getAttribute('data-visualcompletion') === 'media-vc-image' ||
-      Boolean(scopeRoot) ||
-      Number(img.getAttribute('width') ?? 0) >= 120
-    ) {
-      candidates.push({ img, rect });
-    }
+    candidates.push({ img, rect });
   }
 
   if (candidates.length === 0) return null;
@@ -669,6 +801,13 @@ export function createMediaLightboxController(
     sync();
   };
 
+  const onImageLoadCapture = (event: Event): void => {
+    if (!options.isEnabled()) return;
+    if (event.target instanceof HTMLImageElement) {
+      sync();
+    }
+  };
+
   return {
     start() {
       if (!started) {
@@ -681,6 +820,7 @@ export function createMediaLightboxController(
         window.addEventListener('pointercancel', onPointerUp);
         doc.addEventListener('dragstart', onDragStart, true);
         doc.addEventListener('keydown', onKeyDown, true);
+        doc.addEventListener('load', onImageLoadCapture, true);
         window.addEventListener('popstate', onRouteSignal);
         window.addEventListener(ROUTE_BRIDGE_EVENT, onRouteSignal);
       }
@@ -699,6 +839,7 @@ export function createMediaLightboxController(
         window.removeEventListener('pointercancel', onPointerUp);
         doc.removeEventListener('dragstart', onDragStart, true);
         doc.removeEventListener('keydown', onKeyDown, true);
+        doc.removeEventListener('load', onImageLoadCapture, true);
         window.removeEventListener('popstate', onRouteSignal);
         window.removeEventListener(ROUTE_BRIDGE_EVENT, onRouteSignal);
         started = false;

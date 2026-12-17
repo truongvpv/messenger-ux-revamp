@@ -1,0 +1,226 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { createInstantTypeController } from '../../src/polish/instantTypeController';
+import {
+  createLikeConfirmController,
+  isQuickLikeButton,
+  LIKE_CONFIRM_PILL_ID,
+} from '../../src/polish/likeConfirmController';
+import {
+  createPrivacyShieldController,
+  PRIVACY_TOAST_ID,
+} from '../../src/polish/privacyShieldController';
+import { POLISH_STYLES } from '../../src/polish/polishStyles';
+import type { PrivacyMode } from '../../src/shared/settings';
+
+describe('polish/instantTypeController', () => {
+  beforeEach(() => {
+    document.body.innerHTML = `
+      <div id="mount_0_0_fb">
+        <div role="navigation">
+          <input type="search" id="left-search" />
+        </div>
+        <div role="main">
+          <div class="chat-header">
+            <h2>Phạm Hiếu</h2>
+            <div role="button" aria-label="Thông tin về cuộc trò chuyện">i</div>
+          </div>
+          <div role="grid"><div role="row">Hi</div></div>
+          <div class="composer-bar">
+            <div role="textbox" contenteditable="true" id="composer" tabindex="0"></div>
+          </div>
+        </div>
+      </div>
+    `;
+  });
+
+  it('redirects printable keystrokes to the chat composer when nothing editable is focused', () => {
+    const ctrl = createInstantTypeController(document, { isEnabled: () => true });
+    ctrl.start();
+
+    const composer = document.getElementById('composer')!;
+    const focusSpy = vi.spyOn(composer, 'focus');
+
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true }));
+    expect(focusSpy).toHaveBeenCalledTimes(1);
+
+    ctrl.destroy();
+  });
+
+  it('does NOT hijack modifiers, Spacebar, typing in search input, or open dialogs', () => {
+    const ctrl = createInstantTypeController(document, { isEnabled: () => true });
+    ctrl.start();
+
+    const composer = document.getElementById('composer')!;
+    const focusSpy = vi.spyOn(composer, 'focus');
+
+    // Modifier shortcut -> ignored
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'c', metaKey: true, bubbles: true }),
+    );
+    // Spacebar -> ignored
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    expect(focusSpy).not.toHaveBeenCalled();
+
+    // Typing inside search input -> ignored
+    const search = document.getElementById('left-search') as HTMLInputElement;
+    search.focus();
+    search.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+    expect(focusSpy).not.toHaveBeenCalled();
+    search.blur();
+
+    // Open Facebook dialog -> ignored
+    const dlg = document.createElement('div');
+    dlg.setAttribute('role', 'dialog');
+    document.body.appendChild(dlg);
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', bubbles: true }));
+    expect(focusSpy).not.toHaveBeenCalled();
+
+    ctrl.destroy();
+  });
+});
+
+describe('polish/likeConfirmController', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    document.body.innerHTML = `
+      <div id="mount_0_0_fb">
+        <div role="main">
+          <div role="grid"><div role="row">Msg</div></div>
+          <div class="composer-bar">
+            <div role="textbox" contenteditable="true" id="composer"></div>
+            <div role="button" id="like-btn" aria-label="Gửi lượt thích">👍</div>
+            <div role="button" id="custom-emoji-btn" aria-label="Gửi ❤️">❤️</div>
+            <div role="button" id="send-text-btn" aria-label="Nhấn Enter để gửi">➤</div>
+            <div role="button" id="emoji-picker-btn" aria-label="Chọn biểu tượng cảm xúc">☺</div>
+          </div>
+        </div>
+      </div>
+    `;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    document.getElementById(LIKE_CONFIRM_PILL_ID)?.remove();
+  });
+
+  it('recognizes Vietnamese, English, and custom emoji quick-like buttons while excluding normal send & emoji picker', () => {
+    expect(isQuickLikeButton(document.getElementById('like-btn'))).toBe(true);
+    expect(isQuickLikeButton(document.getElementById('custom-emoji-btn'))).toBe(true);
+    expect(isQuickLikeButton(document.getElementById('send-text-btn'))).toBe(false);
+    expect(isQuickLikeButton(document.getElementById('emoji-picker-btn'))).toBe(false);
+  });
+
+  it('blocks first click with confirmation pill and sends on second click within 1.6s', () => {
+    const likeBtn = document.getElementById('like-btn')!;
+    const nativeSend = vi.fn();
+    likeBtn.addEventListener('click', nativeSend);
+
+    const ctrl = createLikeConfirmController(document, { isEnabled: () => true });
+    ctrl.start();
+
+    // 1st click -> blocked and armed
+    likeBtn.click();
+    expect(nativeSend).not.toHaveBeenCalled();
+    expect(likeBtn.getAttribute('data-mui-like-armed')).toBe('true');
+    const pill = document.getElementById(LIKE_CONFIRM_PILL_ID);
+    expect(pill?.getAttribute('data-visible')).toBe('true');
+    expect(pill?.textContent).toBe('Bấm lần nữa để gửi');
+
+    // 2nd click within 1.6s -> allowed through!
+    vi.advanceTimersByTime(400);
+    likeBtn.click();
+    expect(nativeSend).toHaveBeenCalledTimes(1);
+    expect(likeBtn.getAttribute('data-mui-like-armed')).toBeNull();
+    expect(pill?.getAttribute('data-visible')).toBe('false');
+
+    // Auto-disarms after 1.6s if user doesn't click again
+    likeBtn.click();
+    expect(nativeSend).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1700);
+    expect(likeBtn.getAttribute('data-mui-like-armed')).toBeNull();
+
+    // Never blocks if user has text in the composer
+    document.getElementById('composer')!.textContent = 'hello';
+    likeBtn.click();
+    expect(nativeSend).toHaveBeenCalledTimes(2);
+
+    ctrl.destroy();
+    expect(document.getElementById(LIKE_CONFIRM_PILL_ID)).toBeNull();
+  });
+});
+
+describe('polish/privacyShieldController', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    document.body.innerHTML = `
+      <div id="mount_0_0_fb">
+        <div role="main">
+          <div class="chat-header-div">
+            <h2>66B NGUYỄN SĨ SÁCH</h2>
+            <div role="button" aria-label="Thông tin về cuộc trò chuyện">i</div>
+          </div>
+          <div role="grid"><div role="row">Secret msg</div></div>
+        </div>
+      </div>
+    `;
+    document.documentElement.removeAttribute('data-mui-privacy');
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    document.getElementById(PRIVACY_TOAST_ID)?.remove();
+    document.documentElement.removeAttribute('data-mui-privacy');
+  });
+
+  it('toggles privacy shield via Alt+B / macOS Option+B (KeyB) and auto-blurs on window blur in Auto mode', () => {
+    let mode: PrivacyMode = 'auto';
+    const ctrl = createPrivacyShieldController(document, {
+      isEnabled: () => true,
+      getMode: () => mode,
+      onModeChange: (next) => {
+        mode = next;
+      },
+    });
+    ctrl.start();
+
+    // Auto mode while focused -> clear
+    expect(document.documentElement.getAttribute('data-mui-privacy')).toBeNull();
+
+    // Window loses focus -> auto-blurs and tags div chat header!
+    window.dispatchEvent(new Event('blur'));
+    expect(document.documentElement.getAttribute('data-mui-privacy')).toBe('on');
+    expect(document.querySelector('.chat-header-div')?.getAttribute('data-mui-chat-header')).toBe(
+      'true',
+    );
+
+    // Window regains focus -> clears blur
+    window.dispatchEvent(new Event('focus'));
+    expect(document.documentElement.getAttribute('data-mui-privacy')).toBeNull();
+
+    // Press macOS Option+B (event.code = 'KeyB', event.key = '∫') -> locks Privacy Shield ON + shows toast
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { key: '∫', code: 'KeyB', altKey: true, bubbles: true }),
+    );
+    expect(mode).toBe('on');
+    expect(document.documentElement.getAttribute('data-mui-privacy')).toBe('on');
+    const toast = document.getElementById(PRIVACY_TOAST_ID);
+    expect(toast?.getAttribute('data-visible')).toBe('true');
+    expect(toast?.textContent).toBe('Privacy Shield: ON');
+
+    // Press Option+B again -> returns cleanly to previous 'auto' mode
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { key: '∫', code: 'KeyB', altKey: true, bubbles: true }),
+    );
+    expect(mode).toBe('auto');
+    expect(document.documentElement.getAttribute('data-mui-privacy')).toBeNull();
+    expect(toast?.textContent).toBe('Privacy Shield: Auto');
+
+    // CSS includes frosted blur ::after rules and Privacy Shield rules
+    expect(POLISH_STYLES).toContain('backdrop-filter: blur(var(--mui-rs-bg-blur, 0px));');
+    expect(POLISH_STYLES).toContain('backdrop-filter: blur(var(--mui-ls-bg-blur, 0px));');
+    expect(POLISH_STYLES).toContain('html[data-mui-plus="on"][data-mui-privacy="on"]');
+
+    ctrl.destroy();
+    expect(document.getElementById(PRIVACY_TOAST_ID)).toBeNull();
+  });
+});

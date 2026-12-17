@@ -15,6 +15,7 @@ export interface ImageCropModalProps {
   title?: string;
   imageSrc: string;
   initialDim?: number;
+  initialBlur?: number;
   onCancel: () => void;
   onApply: (bg: SidebarBackground) => void;
 }
@@ -23,6 +24,7 @@ export const ImageCropModal: FunctionComponent<ImageCropModalProps> = ({
   title = 'Crop Background',
   imageSrc,
   initialDim = 0.4,
+  initialBlur = 0,
   onCancel,
   onApply,
 }) => {
@@ -33,6 +35,7 @@ export const ImageCropModal: FunctionComponent<ImageCropModalProps> = ({
   const [zoom, setZoom] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [dimOpacity, setDimOpacity] = useState(initialDim);
+  const [blurPx, setBlurPx] = useState(initialBlur);
   const [dragging, setDragging] = useState(false);
 
   const buildParams = (nextZoom = zoom, nextOx = offset.x, nextOy = offset.y): CropParams => ({
@@ -111,7 +114,7 @@ export const ImageCropModal: FunctionComponent<ImageCropModalProps> = ({
     const dataUrl = imgEl
       ? renderCroppedDataUrl(imgEl, buildParams(zoom, clamped.offsetX, clamped.offsetY))
       : imageSrc;
-    onApply({ dataUrl, dimOpacity });
+    onApply(blurPx > 0 ? { dataUrl, dimOpacity, blurPx } : { dataUrl, dimOpacity });
   };
 
   return (
@@ -151,7 +154,11 @@ export const ImageCropModal: FunctionComponent<ImageCropModalProps> = ({
           />
           <div
             class="crop-scrim-preview"
-            style={{ backgroundColor: `rgba(0, 0, 0, ${dimOpacity})` }}
+            style={{
+              backgroundColor: `rgba(0, 0, 0, ${dimOpacity})`,
+              backdropFilter: blurPx > 0 ? `blur(${blurPx}px)` : undefined,
+              WebkitBackdropFilter: blurPx > 0 ? `blur(${blurPx}px)` : undefined,
+            }}
           />
           <div class="crop-grid" aria-hidden="true" />
         </div>
@@ -187,6 +194,22 @@ export const ImageCropModal: FunctionComponent<ImageCropModalProps> = ({
             step="0.05"
             value={dimOpacity}
             onInput={(e) => setDimOpacity(Number((e.currentTarget as HTMLInputElement).value))}
+          />
+        </label>
+
+        <label class="range-row">
+          <div class="range-header">
+            <span class="row-label">Frosted blur</span>
+            <span class="row-value">{blurPx}px</span>
+          </div>
+          <input
+            type="range"
+            aria-label="Frosted blur"
+            min="0"
+            max="16"
+            step="1"
+            value={blurPx}
+            onInput={(e) => setBlurPx(Number((e.currentTarget as HTMLInputElement).value))}
           />
         </label>
       </section>

@@ -1,17 +1,21 @@
 export type HoverIntensity = 'subtle' | 'medium' | 'snappy';
 export type SkinId = 'native-plus' | 'oled';
 export type TopBarMode = 'visible' | 'auto-hide' | 'hidden';
+export type PrivacyMode = 'off' | 'auto' | 'on';
 
 export interface PolishSettings {
   enabled: boolean;
   skin: SkinId;
   topBarMode: TopBarMode;
+  privacyMode: PrivacyMode;
   chatRowHover: boolean;
   hoverIntensity: HoverIntensity;
   chatRowPress: boolean;
   sidebarAnimation: boolean;
   leftSidebarCollapsed: boolean;
   railTooltips: boolean;
+  instantType: boolean;
+  likeConfirm: boolean;
   rightSidebarPreferredOpen: boolean | null;
   rightClickMenus: boolean;
   nativePolish: boolean;
@@ -21,12 +25,15 @@ export const DEFAULT_SETTINGS: PolishSettings = {
   enabled: true,
   skin: 'native-plus',
   topBarMode: 'visible',
+  privacyMode: 'off',
   chatRowHover: true,
   hoverIntensity: 'medium',
   chatRowPress: true,
   sidebarAnimation: true,
   leftSidebarCollapsed: false,
   railTooltips: true,
+  instantType: true,
+  likeConfirm: true,
   rightSidebarPreferredOpen: null,
   rightClickMenus: true,
   nativePolish: true,
@@ -44,6 +51,7 @@ export interface LiveStatus {
 export interface SidebarBackground {
   dataUrl: string;
   dimOpacity: number;
+  blurPx?: number;
 }
 
 export type RightSidebarBackground = SidebarBackground;
@@ -82,6 +90,10 @@ function mergeSettings(raw: unknown): PolishSettings {
       obj.topBarMode === 'hidden'
         ? obj.topBarMode
         : DEFAULT_SETTINGS.topBarMode,
+    privacyMode:
+      obj.privacyMode === 'off' || obj.privacyMode === 'auto' || obj.privacyMode === 'on'
+        ? obj.privacyMode
+        : DEFAULT_SETTINGS.privacyMode,
     chatRowHover:
       typeof obj.chatRowHover === 'boolean' ? obj.chatRowHover : DEFAULT_SETTINGS.chatRowHover,
     hoverIntensity:
@@ -102,6 +114,10 @@ function mergeSettings(raw: unknown): PolishSettings {
         : DEFAULT_SETTINGS.leftSidebarCollapsed,
     railTooltips:
       typeof obj.railTooltips === 'boolean' ? obj.railTooltips : DEFAULT_SETTINGS.railTooltips,
+    instantType:
+      typeof obj.instantType === 'boolean' ? obj.instantType : DEFAULT_SETTINGS.instantType,
+    likeConfirm:
+      typeof obj.likeConfirm === 'boolean' ? obj.likeConfirm : DEFAULT_SETTINGS.likeConfirm,
     rightSidebarPreferredOpen:
       typeof obj.rightSidebarPreferredOpen === 'boolean'
         ? obj.rightSidebarPreferredOpen
@@ -202,7 +218,10 @@ function normalizeSidebarBg(raw: unknown): SidebarBackground | null {
   const rawDim =
     typeof obj.dimOpacity === 'number' && Number.isFinite(obj.dimOpacity) ? obj.dimOpacity : 0.4;
   const dimOpacity = Math.min(0.85, Math.max(0, Math.round(rawDim * 100) / 100));
-  return { dataUrl: obj.dataUrl, dimOpacity };
+  const rawBlur =
+    typeof obj.blurPx === 'number' && Number.isFinite(obj.blurPx) ? obj.blurPx : 0;
+  const blurPx = Math.min(16, Math.max(0, Math.round(rawBlur)));
+  return blurPx > 0 ? { dataUrl: obj.dataUrl, dimOpacity, blurPx } : { dataUrl: obj.dataUrl, dimOpacity };
 }
 
 async function getSidebarBgByKey(key: string): Promise<SidebarBackground | null> {

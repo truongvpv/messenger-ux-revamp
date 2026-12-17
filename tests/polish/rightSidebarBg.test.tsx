@@ -132,21 +132,25 @@ describe('sidebar custom backgrounds (left & right), OLED mode, and minimalist P
     expect(document.documentElement.getAttribute('data-mui-ls-bg')).toBeNull();
     expect(document.documentElement.getAttribute('data-mui-skin')).toBe('native-plus');
 
-    await saveRightSidebarBg({ dataUrl: 'data:image/jpeg;base64,/9j/live-r', dimOpacity: 0.35 });
-    await saveLeftSidebarBg({ dataUrl: 'data:image/jpeg;base64,/9j/live-l', dimOpacity: 0.5 });
+    await saveRightSidebarBg({ dataUrl: 'data:image/jpeg;base64,/9j/live-r', dimOpacity: 0.35, blurPx: 8 });
+    await saveLeftSidebarBg({ dataUrl: 'data:image/jpeg;base64,/9j/live-l', dimOpacity: 0.5, blurPx: 6 });
     await saveSettings({ skin: 'oled' });
 
     expect(document.documentElement.getAttribute('data-mui-rs-bg')).toBe('on');
+    expect(document.documentElement.getAttribute('data-mui-rs-blur')).toBe('on');
     expect(document.documentElement.style.getPropertyValue('--mui-rs-bg-image')).toContain(
       'data:image/jpeg;base64,/9j/live-r',
     );
     expect(document.documentElement.style.getPropertyValue('--mui-rs-bg-dim')).toBe('0.35');
+    expect(document.documentElement.style.getPropertyValue('--mui-rs-bg-blur')).toBe('8px');
 
     expect(document.documentElement.getAttribute('data-mui-ls-bg')).toBe('on');
+    expect(document.documentElement.getAttribute('data-mui-ls-blur')).toBe('on');
     expect(document.documentElement.style.getPropertyValue('--mui-ls-bg-image')).toContain(
       'data:image/jpeg;base64,/9j/live-l',
     );
     expect(document.documentElement.style.getPropertyValue('--mui-ls-bg-dim')).toBe('0.5');
+    expect(document.documentElement.style.getPropertyValue('--mui-ls-bg-blur')).toBe('6px');
 
     expect(document.documentElement.getAttribute('data-mui-skin')).toBe('oled');
     expect(POLISH_STYLES).toContain('html[data-mui-plus="on"][data-mui-skin="oled"]');
@@ -198,6 +202,7 @@ describe('sidebar custom backgrounds (left & right), OLED mode, and minimalist P
       expect(getByText(/Crop Left Background/i)).toBeTruthy();
       expect(getByLabelText('Zoom')).toBeTruthy();
       expect(getByLabelText('Darken overlay')).toBeTruthy();
+      expect(getByLabelText('Frosted blur')).toBeTruthy();
       expect(getByText('Apply Background')).toBeTruthy();
     });
   });

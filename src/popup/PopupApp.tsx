@@ -14,6 +14,7 @@ import {
   type HoverIntensity,
   type LiveStatus,
   type PolishSettings,
+  type PrivacyMode,
   type SidebarBackground,
   type SkinId,
   type TopBarMode,
@@ -122,13 +123,16 @@ export const PopupApp: FunctionComponent = () => {
     }
   };
 
-  const handleQuickDim = (side: SidebarSide, dimOpacity: number): void => {
+  const handleQuickBgAdjust = (
+    side: SidebarSide,
+    patch: Partial<Pick<SidebarBackground, 'dimOpacity' | 'blurPx'>>,
+  ): void => {
     if (side === 'left' && leftBg) {
-      const next = { ...leftBg, dimOpacity };
+      const next = { ...leftBg, ...patch };
       setLeftBg(next);
       void saveLeftSidebarBg(next);
     } else if (side === 'right' && rightBg) {
-      const next = { ...rightBg, dimOpacity };
+      const next = { ...rightBg, ...patch };
       setRightBg(next);
       void saveRightSidebarBg(next);
     }
@@ -147,6 +151,7 @@ export const PopupApp: FunctionComponent = () => {
         title={isLeft ? 'Crop Left Background' : 'Crop Right Background'}
         imageSrc={pendingCrop.src}
         initialDim={(isLeft ? leftBg?.dimOpacity : rightBg?.dimOpacity) ?? 0.4}
+        initialBlur={(isLeft ? leftBg?.blurPx : rightBg?.blurPx) ?? 0}
         onCancel={() => setPendingCrop(null)}
         onApply={handleApplyCrop}
       />
@@ -220,6 +225,31 @@ export const PopupApp: FunctionComponent = () => {
                 class={`seg-btn ${settings.topBarMode === opt.id ? 'active' : ''}`}
                 disabled={controlsDisabled}
                 onClick={() => update({ topBarMode: opt.id })}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div class="inline-row">
+          <span class="section-label">
+            Privacy <kbd class="kbd-hint">⌥B</kbd>
+          </span>
+          <div class="segmented" role="group" aria-label="Privacy shield">
+            {(
+              [
+                { id: 'off', label: 'Off' },
+                { id: 'auto', label: 'Auto' },
+                { id: 'on', label: 'On' },
+              ] as Array<{ id: PrivacyMode; label: string }>
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                class={`seg-btn ${settings.privacyMode === opt.id ? 'active' : ''}`}
+                disabled={controlsDisabled}
+                onClick={() => update({ privacyMode: opt.id })}
               >
                 {opt.label}
               </button>
@@ -300,44 +330,92 @@ export const PopupApp: FunctionComponent = () => {
         {(leftBg || rightBg) && (
           <div class="dim-stack">
             {leftBg && (
-              <label class="range-row compact">
-                <div class="range-header">
-                  <span class="row-hint">Left darken</span>
-                  <span class="row-value">{Math.round(leftBg.dimOpacity * 100)}%</span>
-                </div>
-                <input
-                  type="range"
-                  aria-label="Left background darken"
-                  min="0"
-                  max="0.75"
-                  step="0.05"
-                  value={leftBg.dimOpacity}
-                  disabled={controlsDisabled}
-                  onInput={(e) =>
-                    handleQuickDim('left', Number((e.currentTarget as HTMLInputElement).value))
-                  }
-                />
-              </label>
+              <div class="bg-slider-pair">
+                <label class="range-row compact">
+                  <div class="range-header">
+                    <span class="row-hint">Left dim</span>
+                    <span class="row-value">{Math.round(leftBg.dimOpacity * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    aria-label="Left background darken"
+                    min="0"
+                    max="0.75"
+                    step="0.05"
+                    value={leftBg.dimOpacity}
+                    disabled={controlsDisabled}
+                    onInput={(e) =>
+                      handleQuickBgAdjust('left', {
+                        dimOpacity: Number((e.currentTarget as HTMLInputElement).value),
+                      })
+                    }
+                  />
+                </label>
+                <label class="range-row compact">
+                  <div class="range-header">
+                    <span class="row-hint">Left blur</span>
+                    <span class="row-value">{leftBg.blurPx ?? 0}px</span>
+                  </div>
+                  <input
+                    type="range"
+                    aria-label="Left background blur"
+                    min="0"
+                    max="16"
+                    step="1"
+                    value={leftBg.blurPx ?? 0}
+                    disabled={controlsDisabled}
+                    onInput={(e) =>
+                      handleQuickBgAdjust('left', {
+                        blurPx: Number((e.currentTarget as HTMLInputElement).value),
+                      })
+                    }
+                  />
+                </label>
+              </div>
             )}
             {rightBg && (
-              <label class="range-row compact">
-                <div class="range-header">
-                  <span class="row-hint">Right darken</span>
-                  <span class="row-value">{Math.round(rightBg.dimOpacity * 100)}%</span>
-                </div>
-                <input
-                  type="range"
-                  aria-label="Right background darken"
-                  min="0"
-                  max="0.75"
-                  step="0.05"
-                  value={rightBg.dimOpacity}
-                  disabled={controlsDisabled}
-                  onInput={(e) =>
-                    handleQuickDim('right', Number((e.currentTarget as HTMLInputElement).value))
-                  }
-                />
-              </label>
+              <div class="bg-slider-pair">
+                <label class="range-row compact">
+                  <div class="range-header">
+                    <span class="row-hint">Right dim</span>
+                    <span class="row-value">{Math.round(rightBg.dimOpacity * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    aria-label="Right background darken"
+                    min="0"
+                    max="0.75"
+                    step="0.05"
+                    value={rightBg.dimOpacity}
+                    disabled={controlsDisabled}
+                    onInput={(e) =>
+                      handleQuickBgAdjust('right', {
+                        dimOpacity: Number((e.currentTarget as HTMLInputElement).value),
+                      })
+                    }
+                  />
+                </label>
+                <label class="range-row compact">
+                  <div class="range-header">
+                    <span class="row-hint">Right blur</span>
+                    <span class="row-value">{rightBg.blurPx ?? 0}px</span>
+                  </div>
+                  <input
+                    type="range"
+                    aria-label="Right background blur"
+                    min="0"
+                    max="16"
+                    step="1"
+                    value={rightBg.blurPx ?? 0}
+                    disabled={controlsDisabled}
+                    onInput={(e) =>
+                      handleQuickBgAdjust('right', {
+                        blurPx: Number((e.currentTarget as HTMLInputElement).value),
+                      })
+                    }
+                  />
+                </label>
+              </div>
             )}
           </div>
         )}
@@ -396,6 +474,20 @@ export const PopupApp: FunctionComponent = () => {
           checked={settings.sidebarAnimation}
           disabled={controlsDisabled}
           onChange={(sidebarAnimation) => update({ sidebarAnimation })}
+        />
+
+        <MiniToggleRow
+          label="Instant type"
+          checked={settings.instantType}
+          disabled={controlsDisabled}
+          onChange={(instantType) => update({ instantType })}
+        />
+
+        <MiniToggleRow
+          label="Confirm quick like"
+          checked={settings.likeConfirm}
+          disabled={controlsDisabled}
+          onChange={(likeConfirm) => update({ likeConfirm })}
         />
 
         <MiniToggleRow

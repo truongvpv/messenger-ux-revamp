@@ -6,10 +6,22 @@ import {
   type ContextMenuController,
 } from '../polish/contextMenuController';
 import {
+  createInstantTypeController,
+  type InstantTypeController,
+} from '../polish/instantTypeController';
+import {
   createLeftSidebarController,
   type LeftSidebarController,
 } from '../polish/leftSidebarController';
+import {
+  createLikeConfirmController,
+  type LikeConfirmController,
+} from '../polish/likeConfirmController';
 import { injectPolishStyles, removePolishStyles } from '../polish/polishStyles';
+import {
+  createPrivacyShieldController,
+  type PrivacyShieldController,
+} from '../polish/privacyShieldController';
 import {
   createRailTooltipController,
   type RailTooltipController,
@@ -47,9 +59,12 @@ const ROOT_ATTRS = [
   'data-mui-left-anim',
   'data-mui-native-polish',
   'data-mui-rs-bg',
+  'data-mui-rs-blur',
   'data-mui-ls-bg',
+  'data-mui-ls-blur',
   'data-mui-topbar',
   'data-mui-topbar-revealed',
+  'data-mui-privacy',
 ] as const;
 
 export function createPolishController(doc: Document = document): PolishController {
@@ -62,6 +77,9 @@ export function createPolishController(doc: Document = document): PolishControll
   let leftSidebarController: LeftSidebarController | null = null;
   let railTooltipController: RailTooltipController | null = null;
   let topBarController: TopBarController | null = null;
+  let instantTypeController: InstantTypeController | null = null;
+  let likeConfirmController: LikeConfirmController | null = null;
+  let privacyShieldController: PrivacyShieldController | null = null;
   let sidebarController: SidebarController | null = null;
   let observer: MutationObserver | null = null;
   let syncTimer: ReturnType<typeof setTimeout> | null = null;
@@ -75,23 +93,41 @@ export function createPolishController(doc: Document = document): PolishControll
     const root = doc.documentElement;
     if (!root) return;
     if (mounted && settings.enabled && rightSidebarBg) {
+      const rBlur = rightSidebarBg.blurPx ?? 0;
       root.setAttribute('data-mui-rs-bg', 'on');
       root.style.setProperty('--mui-rs-bg-image', `url("${rightSidebarBg.dataUrl}")`);
       root.style.setProperty('--mui-rs-bg-dim', String(rightSidebarBg.dimOpacity));
+      root.style.setProperty('--mui-rs-bg-blur', `${rBlur}px`);
+      if (rBlur > 0) {
+        root.setAttribute('data-mui-rs-blur', 'on');
+      } else {
+        root.removeAttribute('data-mui-rs-blur');
+      }
     } else {
       root.removeAttribute('data-mui-rs-bg');
+      root.removeAttribute('data-mui-rs-blur');
       root.style.removeProperty('--mui-rs-bg-image');
       root.style.removeProperty('--mui-rs-bg-dim');
+      root.style.removeProperty('--mui-rs-bg-blur');
     }
 
     if (mounted && settings.enabled && leftSidebarBg) {
+      const lBlur = leftSidebarBg.blurPx ?? 0;
       root.setAttribute('data-mui-ls-bg', 'on');
       root.style.setProperty('--mui-ls-bg-image', `url("${leftSidebarBg.dataUrl}")`);
       root.style.setProperty('--mui-ls-bg-dim', String(leftSidebarBg.dimOpacity));
+      root.style.setProperty('--mui-ls-bg-blur', `${lBlur}px`);
+      if (lBlur > 0) {
+        root.setAttribute('data-mui-ls-blur', 'on');
+      } else {
+        root.removeAttribute('data-mui-ls-blur');
+      }
     } else {
       root.removeAttribute('data-mui-ls-bg');
+      root.removeAttribute('data-mui-ls-blur');
       root.style.removeProperty('--mui-ls-bg-image');
       root.style.removeProperty('--mui-ls-bg-dim');
+      root.style.removeProperty('--mui-ls-bg-blur');
     }
   };
 
@@ -117,8 +153,10 @@ export function createPolishController(doc: Document = document): PolishControll
     }
     root.style.removeProperty('--mui-rs-bg-image');
     root.style.removeProperty('--mui-rs-bg-dim');
+    root.style.removeProperty('--mui-rs-bg-blur');
     root.style.removeProperty('--mui-ls-bg-image');
     root.style.removeProperty('--mui-ls-bg-dim');
+    root.style.removeProperty('--mui-ls-bg-blur');
     root.style.removeProperty('--mui-ls-expanded-width');
   };
 
@@ -139,6 +177,7 @@ export function createPolishController(doc: Document = document): PolishControll
     }
     applyRootAttributes();
     topBarController?.sync();
+    privacyShieldController?.sync();
     const chatRowsCount = chatRowEnhancer?.sync() ?? 0;
     leftSidebarController?.sync();
     railTooltipController?.sync();
@@ -188,6 +227,12 @@ export function createPolishController(doc: Document = document): PolishControll
     railTooltipController = null;
     topBarController?.destroy();
     topBarController = null;
+    instantTypeController?.destroy();
+    instantTypeController = null;
+    likeConfirmController?.destroy();
+    likeConfirmController = null;
+    privacyShieldController?.destroy();
+    privacyShieldController = null;
     sidebarController?.destroy();
     sidebarController = null;
     clearRootAttributes();
@@ -239,6 +284,26 @@ export function createPolishController(doc: Document = document): PolishControll
       isEnabled: () => settings.enabled && settings.railTooltips,
     });
     railTooltipController.start();
+
+    instantTypeController = createInstantTypeController(doc, {
+      isEnabled: () => settings.enabled && settings.instantType,
+    });
+    instantTypeController.start();
+
+    likeConfirmController = createLikeConfirmController(doc, {
+      isEnabled: () => settings.enabled && settings.likeConfirm,
+    });
+    likeConfirmController.start();
+
+    privacyShieldController = createPrivacyShieldController(doc, {
+      isEnabled: () => settings.enabled,
+      getMode: () => settings.privacyMode,
+      onModeChange: (next) => {
+        settings = { ...settings, privacyMode: next };
+        void saveSettings({ privacyMode: next });
+      },
+    });
+    privacyShieldController.start();
 
     sidebarController = createSidebarController(doc, () => settings, {
       getPreferredOpen: () => settings.rightSidebarPreferredOpen,
@@ -303,6 +368,7 @@ export function createPolishController(doc: Document = document): PolishControll
         onRouteChange: () => {
           if (mounted) {
             sidebarController?.onRouteChange();
+            likeConfirmController?.onRouteChange();
             runSync();
           }
         },

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Messenger UX Revamp",
-  "version": "1.0.0",
-  "description": "Upgrade facebook.com/messages with OLED Black mode, custom sidebar wallpapers, collapsible left rail, and smooth animations.",
+  "version": "1.1.0",
+  "description": "Upgrade facebook.com/messages with OLED Black, frosted wallpapers, Focus Mode, Privacy Shield, rail tooltips & smooth motion.",
   "permissions": ["storage"],
   "action": {
     "default_title": "Messenger UX Revamp",

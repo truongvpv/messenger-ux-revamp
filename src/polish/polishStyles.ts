@@ -1845,8 +1845,8 @@ html[data-mui-plus="on"][data-mui-skin="oled"] #mui-lightbox-modal {
   top: 0;
   left: 0;
   right: 0;
-  height: 58px;
-  padding: 0 18px;
+  height: 62px;
+  padding: 0 20px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1856,35 +1856,35 @@ html[data-mui-plus="on"][data-mui-skin="oled"] #mui-lightbox-modal {
 
 #mui-lightbox-modal .mui-lb-counter {
   pointer-events: auto;
-  font-size: 12px;
-  font-weight: 550;
+  font-size: 13px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: #e4e4e7;
-  padding: 5px 10px;
+  padding: 6px 12px;
   border-radius: 999px;
-  background: rgba(24, 24, 27, 0.84);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(24, 24, 27, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
 #mui-lightbox-modal .mui-lb-actions {
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   margin-left: auto;
 }
 
 #mui-lightbox-modal .mui-lb-pill-btn,
 #mui-lightbox-modal .mui-lb-icon-btn {
   border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(24, 24, 27, 0.86);
+  background: rgba(24, 24, 27, 0.88);
   color: #f4f4f5;
   font-family: inherit;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
-  height: 32px;
-  padding: 0 11px;
-  border-radius: 9px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -1893,9 +1893,9 @@ html[data-mui-plus="on"][data-mui-skin="oled"] #mui-lightbox-modal {
 }
 
 #mui-lightbox-modal .mui-lb-icon-btn {
-  width: 32px;
+  width: 36px;
   padding: 0;
-  font-size: 18px;
+  font-size: 22px;
   line-height: 1;
 }
 
@@ -1922,14 +1922,14 @@ html[data-mui-plus="on"][data-mui-skin="oled"] #mui-lightbox-modal {
   position: fixed;
   top: 50%;
   transform: translateY(-50%);
-  width: 42px;
-  height: 42px;
+  width: 48px;
+  height: 48px;
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(24, 24, 27, 0.82);
+  background: rgba(24, 24, 27, 0.84);
   color: #f4f4f5;
   font-family: inherit;
-  font-size: 24px;
+  font-size: 28px;
   line-height: 1;
   cursor: pointer;
   display: inline-flex;
@@ -1968,22 +1968,22 @@ html[data-mui-plus="on"][data-mui-skin="oled"] #mui-lightbox-modal {
 
 #mui-media-controls {
   position: fixed;
-  top: 72px;
+  top: 76px;
   right: 18px;
   z-index: 2147483002;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
-  width: 48px;
-  padding: 6px 5px;
-  border-radius: 14px;
-  background: rgba(24, 24, 27, 0.9);
+  gap: 5px;
+  width: 60px;
+  padding: 9px 7px;
+  border-radius: 16px;
+  background: rgba(24, 24, 27, 0.92);
   color: #f4f4f5;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.52);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.54);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
 }
 
@@ -2001,21 +2001,29 @@ html[data-mui-plus="on"][data-mui-skin="oled"] #mui-media-controls {
   background: transparent;
   color: inherit;
   font-family: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  width: 36px;
-  height: 28px;
+  width: 46px;
+  height: 40px;
   padding: 0;
-  border-radius: 8px;
+  border-radius: 11px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: background-color 120ms ease, opacity 120ms ease;
+  transition: background-color 120ms ease, opacity 120ms ease, transform 90ms ease;
+}
+
+#mui-media-controls .mui-ml-btn svg {
+  width: 21px;
+  height: 21px;
+  display: block;
 }
 
 #mui-media-controls .mui-ml-btn:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.14);
+}
+
+#mui-media-controls .mui-ml-btn:active:not(:disabled) {
+  transform: scale(0.94);
 }
 
 #mui-media-controls .mui-ml-btn:disabled {
@@ -2026,18 +2034,19 @@ html[data-mui-plus="on"][data-mui-skin="oled"] #mui-media-controls {
 #mui-media-controls .mui-ml-zoom {
   width: 100%;
   text-align: center;
-  font-size: 10.5px;
+  font-size: 12.5px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
-  opacity: 0.88;
+  opacity: 0.92;
   line-height: 1.2;
-  padding: 2px 0;
+  padding: 3px 0;
 }
 
 #mui-media-controls .mui-ml-sep {
-  width: 24px;
+  width: 30px;
   height: 1px;
   background: rgba(255, 255, 255, 0.16);
-  margin: 2px 0;
+  margin: 3px 0;
 }
 `;
 

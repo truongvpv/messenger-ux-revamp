@@ -635,6 +635,39 @@ export function createMediaLightboxController(
     applyTransform(true);
   };
 
+  const setSvgIcon = (btn: HTMLButtonElement, kind: 'zoom-in' | 'zoom-out' | 'rotate'): void => {
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = doc.createElementNS(svgNS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', '20');
+    svg.setAttribute('height', '20');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2.2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+
+    const addPath = (d: string): void => {
+      const p = doc.createElementNS(svgNS, 'path');
+      p.setAttribute('d', d);
+      svg.appendChild(p);
+    };
+
+    if (kind === 'zoom-in') {
+      addPath('M12 5v14');
+      addPath('M5 12h14');
+    } else if (kind === 'zoom-out') {
+      addPath('M5 12h14');
+    } else {
+      addPath('M21 12a9 9 0 1 1-2.64-6.36');
+      addPath('M21 3v6h-6');
+    }
+
+    btn.textContent = '';
+    btn.appendChild(svg);
+  };
+
   const buildControlRail = (): { rail: HTMLDivElement; zoomLabel: HTMLSpanElement } => {
     const rail = doc.createElement('div');
     rail.id = MEDIA_CONTROLS_ID;
@@ -642,23 +675,28 @@ export function createMediaLightboxController(
     rail.setAttribute('aria-orientation', 'vertical');
     rail.setAttribute('aria-label', 'Media lightbox controls');
 
-    const zoomInBtn = createBtn('Zoom in', '+', 'Zoom in (+)', 'mui-ml-btn', () =>
+    const zoomInBtn = createBtn('Zoom in', '', 'Zoom in (+)', 'mui-ml-btn', () =>
       setZoom(scale + ZOOM_STEP),
     );
+    setSvgIcon(zoomInBtn, 'zoom-in');
+
     const zoomLabel = doc.createElement('span');
     zoomLabel.className = 'mui-ml-zoom';
     zoomLabel.textContent = '100%';
-    const zoomOutBtn = createBtn('Zoom out', '−', 'Zoom out (-)', 'mui-ml-btn', () =>
+
+    const zoomOutBtn = createBtn('Zoom out', '', 'Zoom out (-)', 'mui-ml-btn', () =>
       setZoom(scale - ZOOM_STEP),
     );
+    setSvgIcon(zoomOutBtn, 'zoom-out');
 
     const sep = doc.createElement('span');
     sep.className = 'mui-ml-sep';
     sep.setAttribute('aria-hidden', 'true');
 
-    const rotRightBtn = createBtn('Rotate 90 degrees', '⟳', 'Rotate 90° (R)', 'mui-ml-btn', () =>
+    const rotRightBtn = createBtn('Rotate 90 degrees', '', 'Rotate 90° (R)', 'mui-ml-btn', () =>
       rotateBy(90),
     );
+    setSvgIcon(rotRightBtn, 'rotate');
 
     rail.append(zoomInBtn, zoomLabel, zoomOutBtn, sep, rotRightBtn);
     return { rail, zoomLabel };

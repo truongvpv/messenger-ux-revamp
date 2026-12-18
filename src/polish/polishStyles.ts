@@ -1721,6 +1721,11 @@ html[data-mui-plus="on"] [data-mui-emote-popover="true"] {
   transform-origin: top center;
 }
 
+[data-mui-popover-ghost="true"],
+[data-mui-popover-ghost="true"] * {
+  animation: none !important;
+}
+
 [data-mui-popover-ghost="true"] {
   position: fixed !important;
   margin: 0 !important;

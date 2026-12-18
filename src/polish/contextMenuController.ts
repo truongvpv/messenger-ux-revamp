@@ -262,7 +262,11 @@ export function findOpenContextPopovers(doc: Document): HTMLElement[] {
     results.push(dlg);
   }
 
-  return results;
+  // Deduplicate nested popovers (e.g. Facebook nests [role="toolbar"] inside [role="dialog"])
+  // so we never tag or spawn two overlapping exit ghosts for the same emote picker!
+  return results.filter(
+    (el) => !results.some((other) => other !== el && other.contains(el)),
+  );
 }
 
 function isMessageMoreOrReactTrigger(el: Element | null): HTMLElement | null {
@@ -292,12 +296,19 @@ export function createContextMenuController(
   let started = false;
   let isSyntheticTrigger = false;
   let isSyntheticEscape = false;
+  interface ExitGhostSnapshot {
+    source: HTMLElement;
+    clone: HTMLElement;
+    expiresAt: number;
+  }
+
   let lastOpenedTriggerBtn: HTMLElement | null = null;
   let popoverObserver: MutationObserver | null = null;
   const pendingOpenTimers = new Set<ReturnType<typeof setTimeout>>();
   const pendingCleanupTimers = new Set<ReturnType<typeof setTimeout>>();
   const activeRevealedAnchors = new Set<HTMLElement>();
   const activeGhosts = new Set<HTMLElement>();
+  const pendingExitGhosts = new Map<HTMLElement, ExitGhostSnapshot>();
 
   const clearOpenTimers = (): void => {
     for (const t of pendingOpenTimers) clearTimeout(t);
@@ -311,6 +322,7 @@ export function createContextMenuController(
   };
 
   const clearGhosts = (): void => {
+    pendingExitGhosts.clear();
     for (const g of activeGhosts) g.remove();
     activeGhosts.clear();
   };
@@ -338,33 +350,61 @@ export function createContextMenuController(
     }
   };
 
-  const spawnExitGhost = (popover: HTMLElement): void => {
+  const captureExitGhostSnapshot = (popover: HTMLElement): ExitGhostSnapshot | null => {
     const rect = popover.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
+    if (rect.width <= 0 || rect.height <= 0) return null;
 
     const clone = popover.cloneNode(true) as HTMLElement;
     clone.removeAttribute('id');
     clone.removeAttribute('role');
+    clone.removeAttribute('data-mui-emote-popover');
     clone.setAttribute('data-mui-popover-ghost', 'true');
     clone.setAttribute('aria-hidden', 'true');
 
-    // Strip ids/roles/aria on descendants so ghosts never interfere with DOM queries or a11y
-    for (const node of Array.from(clone.querySelectorAll<HTMLElement>('[id], [role]'))) {
+    // Preserve Facebook's theme class (__fb-dark-mode / __fb-light-mode) so CSS variables
+    // like --popover-background don't flash white when mounted directly on document.body!
+    const themeHost = popover.closest<HTMLElement>('.__fb-dark-mode, .__fb-light-mode');
+    if (themeHost) {
+      if (themeHost.classList.contains('__fb-dark-mode')) {
+        clone.classList.add('__fb-dark-mode');
+      } else if (themeHost.classList.contains('__fb-light-mode')) {
+        clone.classList.add('__fb-light-mode');
+      }
+    }
+
+    // Strip ids, roles, and enter-animation tags on descendants so ghosts never replay pop-in or affect a11y
+    for (const node of Array.from(
+      clone.querySelectorAll<HTMLElement>('[id], [role], [data-mui-emote-popover]'),
+    )) {
       node.removeAttribute('id');
       node.removeAttribute('role');
+      node.removeAttribute('data-mui-emote-popover');
     }
 
     const computed = window.getComputedStyle(popover);
-    clone.style.left = `${Math.round(rect.left)}px`;
-    clone.style.top = `${Math.round(rect.top)}px`;
-    clone.style.width = `${Math.round(rect.width)}px`;
-    clone.style.height = `${Math.round(rect.height)}px`;
-    clone.style.transform = 'none';
-    clone.style.animation = 'none';
-    if (computed.backgroundColor) clone.style.backgroundColor = computed.backgroundColor;
+    clone.style.setProperty('left', `${Number(rect.left.toFixed(2))}px`, 'important');
+    clone.style.setProperty('top', `${Number(rect.top.toFixed(2))}px`, 'important');
+    clone.style.setProperty('right', 'auto', 'important');
+    clone.style.setProperty('bottom', 'auto', 'important');
+    clone.style.setProperty('width', `${Number(rect.width.toFixed(2))}px`, 'important');
+    clone.style.setProperty('height', `${Number(rect.height.toFixed(2))}px`, 'important');
+    clone.style.setProperty('transform', 'none', 'important');
+    clone.style.setProperty('animation', 'none', 'important');
+    if (computed.backgroundColor && computed.backgroundColor !== 'rgba(0, 0, 0, 0)') {
+      clone.style.backgroundColor = computed.backgroundColor;
+    }
     if (computed.borderRadius) clone.style.borderRadius = computed.borderRadius;
     if (computed.boxShadow) clone.style.boxShadow = computed.boxShadow;
 
+    return {
+      source: popover,
+      clone,
+      expiresAt: Date.now() + 180,
+    };
+  };
+
+  const playExitGhost = (snapshot: ExitGhostSnapshot): void => {
+    const { clone } = snapshot;
     (doc.body ?? doc.documentElement)?.appendChild(clone);
     activeGhosts.add(clone);
 
@@ -377,6 +417,36 @@ export function createContextMenuController(
       clone.remove();
     }, GHOST_EXIT_MS);
     pendingCleanupTimers.add(cleanupTimer);
+  };
+
+  // Mount ghost ONLY once the real popover is actually gone/hidden so real popover + ghost
+  // NEVER overlap on screen (eliminating double-shadow & blink flickers)!
+  const flushPendingExitGhosts = (): void => {
+    if (pendingExitGhosts.size === 0) return;
+    const now = Date.now();
+    for (const [source, snapshot] of Array.from(pendingExitGhosts.entries())) {
+      const closed = !source.isConnected || !isVisibleElement(source, doc);
+      if (closed) {
+        pendingExitGhosts.delete(source);
+        playExitGhost(snapshot);
+      } else if (now >= snapshot.expiresAt) {
+        pendingExitGhosts.delete(source);
+      }
+    }
+  };
+
+  const queueExitGhost = (popover: HTMLElement): void => {
+    if (pendingExitGhosts.has(popover)) return;
+    const snapshot = captureExitGhostSnapshot(popover);
+    if (!snapshot) return;
+    pendingExitGhosts.set(popover, snapshot);
+
+    const expireTimer = setTimeout(() => {
+      pendingCleanupTimers.delete(expireTimer);
+      flushPendingExitGhosts();
+      pendingExitGhosts.delete(popover);
+    }, 190);
+    pendingCleanupTimers.add(expireTimer);
   };
 
   const dispatchEscapeToClose = (popovers: HTMLElement[]): void => {
@@ -418,7 +488,7 @@ export function createContextMenuController(
 
     if (animate) {
       for (const pop of openPopovers) {
-        spawnExitGhost(pop);
+        queueExitGhost(pop);
       }
     }
 
@@ -438,6 +508,10 @@ export function createContextMenuController(
           isSyntheticTrigger = false;
         }
       }
+    }
+
+    if (animate) {
+      flushPendingExitGhosts();
     }
 
     return true;
@@ -462,10 +536,11 @@ export function createContextMenuController(
     if (event.key === 'Escape') {
       const openPopovers = findOpenContextPopovers(doc);
       for (const pop of openPopovers) {
-        spawnExitGhost(pop);
+        queueExitGhost(pop);
       }
       clearRevealedAnchors();
       lastOpenedTriggerBtn = null;
+      queueMicrotask(() => flushPendingExitGhosts());
     }
   };
 
@@ -497,11 +572,12 @@ export function createContextMenuController(
       return;
     }
 
-    // Clicking the SAME trigger button that opened the active menu -> animate exit and let FB toggle it closed
+    // Clicking the SAME trigger button that opened the active menu -> queue exit ghost so it plays
+    // the exact frame Facebook unmounts the popover (never overlapping while button is held down)
     const clickedTrigger = isMessageMoreOrReactTrigger(target);
     if (clickedTrigger && clickedTrigger === lastOpenedTriggerBtn) {
       for (const pop of openPopovers) {
-        spawnExitGhost(pop);
+        queueExitGhost(pop);
       }
       clearRevealedAnchors();
       lastOpenedTriggerBtn = null;
@@ -623,12 +699,17 @@ export function createContextMenuController(
     }
   };
 
-  // Tag compact reaction pickers on mount so they receive the exact same smooth pop-in animation as [role="menu"]
-  const tagNewEmotePopovers = (mutations: MutationRecord[]): void => {
+  // Tag compact reaction pickers on mount (strictly outer-most container, never nested children)
+  // AND flush any queued exit ghosts the instant their source popover unmounts!
+  const onPopoverMutations = (mutations: MutationRecord[]): void => {
+    if (pendingExitGhosts.size > 0) {
+      flushPendingExitGhosts();
+    }
     for (const mut of mutations) {
       for (const node of Array.from(mut.addedNodes)) {
         if (!(node instanceof HTMLElement)) continue;
         if (node.getAttribute('data-mui-popover-ghost') === 'true') continue;
+        if (node.closest('[data-mui-popover-ghost="true"]')) continue;
         const candidates = [
           node,
           ...Array.from(node.querySelectorAll<HTMLElement>('[role="dialog"], [role="toolbar"]')),
@@ -636,6 +717,7 @@ export function createContextMenuController(
         for (const el of candidates) {
           const role = el.getAttribute('role');
           if ((role === 'dialog' || role === 'toolbar') && isReactionPopoverDialog(el)) {
+            if (el.parentElement?.closest('[data-mui-emote-popover="true"]')) continue;
             if (el.getAttribute('data-mui-emote-popover') !== 'true') {
               el.setAttribute('data-mui-emote-popover', 'true');
             }
@@ -653,7 +735,7 @@ export function createContextMenuController(
       window.addEventListener('keydown', onDismissKeyDown, true);
       doc.addEventListener('pointerdown', onDocumentPointerDownCapture, true);
       if (doc.body && typeof MutationObserver !== 'undefined') {
-        popoverObserver = new MutationObserver(tagNewEmotePopovers);
+        popoverObserver = new MutationObserver(onPopoverMutations);
         popoverObserver.observe(doc.body, { childList: true, subtree: true });
       }
     },

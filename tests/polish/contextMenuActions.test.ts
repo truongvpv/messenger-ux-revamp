@@ -359,4 +359,57 @@ describe('polish/contextMenuController & three-dots fix', () => {
       ctrl.destroy();
     }
   });
+
+  it('deduplicates nested emote dialog+toolbar popovers, preserves __fb-dark-mode on exit ghost, strips enter animation attributes, and never overlaps a still-visible popover', () => {
+    const ctrl = createContextMenuController(document, () => ({ ...DEFAULT_SETTINGS }));
+    ctrl.start();
+
+    const darkThemeHost = document.createElement('div');
+    darkThemeHost.className = '__fb-dark-mode';
+
+    // Facebook nests [role="toolbar"] inside [role="dialog"] for reaction pickers
+    const emoteDialog = document.createElement('div');
+    emoteDialog.setAttribute('role', 'dialog');
+    emoteDialog.setAttribute('aria-label', 'Bày tỏ cảm xúc');
+    emoteDialog.setAttribute('data-mui-emote-popover', 'true');
+    emoteDialog.innerHTML = `
+      <div role="toolbar" aria-label="Bày tỏ cảm xúc" data-mui-emote-popover="true">
+        <button aria-label="Thích">👍</button>
+        <button aria-label="Yêu thích">❤️</button>
+        <button aria-label="Haha">😆</button>
+        <button aria-label="Wow">😮</button>
+      </div>
+    `;
+    emoteDialog.getBoundingClientRect = () =>
+      ({ width: 240, height: 48, top: 300, left: 420, right: 660, bottom: 348, x: 420, y: 300, toJSON: () => ({}) }) as DOMRect;
+    const innerToolbar = emoteDialog.querySelector<HTMLElement>('[role="toolbar"]')!;
+    innerToolbar.getBoundingClientRect = () =>
+      ({ width: 236, height: 44, top: 302, left: 422, right: 658, bottom: 346, x: 422, y: 302, toJSON: () => ({}) }) as DOMRect;
+
+    emoteDialog.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') emoteDialog.remove();
+    });
+    darkThemeHost.appendChild(emoteDialog);
+    document.body.appendChild(darkThemeHost);
+
+    // Dismiss by clicking outside
+    document.querySelector('[role="main"]')!.dispatchEvent(
+      new MouseEvent('pointerdown', { bubbles: true, button: 0 }),
+    );
+
+    expect(emoteDialog.isConnected).toBe(false);
+    // Must spawn STRICTLY ONE ghost (not two overlapping ghosts for dialog + inner toolbar!)
+    const ghosts = document.querySelectorAll<HTMLElement>('[data-mui-popover-ghost="true"]');
+    expect(ghosts).toHaveLength(1);
+    const ghost = ghosts[0];
+    expect(ghost.classList.contains('__fb-dark-mode')).toBe(true);
+    expect(ghost.getAttribute('data-mui-emote-popover')).toBeNull();
+    expect(ghost.querySelector('[data-mui-emote-popover]')).toBeNull();
+    expect(ghost.getAttribute('data-mui-ghost-out')).toBe('true');
+
+    vi.advanceTimersByTime(200);
+    expect(document.querySelector('[data-mui-popover-ghost="true"]')).toBeNull();
+
+    ctrl.destroy();
+  });
 });

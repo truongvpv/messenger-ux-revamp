@@ -270,8 +270,32 @@ export function findChatRowCards(doc: Document): ChatRowCardRef[] {
   return results;
 }
 
+const RIGHT_SIDEBAR_BACK_LABEL_RX = /^(quay lại|back)\b/i;
+
+function isElementRenderedForSidebar(el: HTMLElement, doc: Document): boolean {
+  if (isElementCssOrAttrHidden(el)) return false;
+  // When a modal opens, Facebook sets aria-hidden="true" on the background app wrapper even though
+  // the right sidebar stays visibly rendered behind the overlay. Keep it when it still has layout size;
+  // only reject aria-hidden elements that are actually unrendered (0x0) in a real browser.
+  if (el.closest('[aria-hidden="true"]')) {
+    const bodyW = doc.body?.getBoundingClientRect().width ?? 0;
+    if (bodyW > 0) {
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) return false;
+    }
+  }
+  return true;
+}
+
 export function isInfoButtonElement(el: Element | null): boolean {
   if (!el) return false;
+  // Never mistake an accordion button inside the right sidebar (e.g. "Thông tin về đoạn chat" / "Chat info")
+  // for the top-right "(i)" header toggle button!
+  if (el.closest('[data-mui-right-sidebar="true"]')) return false;
+  const visibleText = el.textContent?.trim() ?? '';
+  if (visibleText.length > 0 && RIGHT_SIDEBAR_SECTION_PATTERNS.some((rx) => rx.test(visibleText))) {
+    return false;
+  }
   const label = el.getAttribute('aria-label') ?? el.getAttribute('title') ?? '';
   return label.length > 0 && INFO_BUTTON_PATTERNS.some((rx) => rx.test(label));
 }
@@ -308,42 +332,19 @@ export function findInfoButton(doc: Document): HTMLElement | null {
   return null;
 }
 
-export function findRightSidebarContainer(doc: Document): HTMLElement | null {
-  const main = findActiveMainContainer(doc);
-  const nav = findActiveNavigation(doc);
-  const infoBtn = findInfoButton(doc);
-  const messageGrid = main?.querySelector<HTMLElement>('[role="grid"]') ?? null;
-  const messageLog = main?.querySelector<HTMLElement>('[role="log"]') ?? null;
-  const composer =
-    main?.querySelector<HTMLElement>('[role="textbox"][contenteditable="true"]') ?? null;
-
-  const candidates = Array.from(doc.querySelectorAll<HTMLElement>('span, div, h2, h3, button'));
-  let anchorNode: HTMLElement | null = null;
-
-  for (const el of candidates) {
-    if (el.children.length > 0) continue;
-    if (isElementHiddenInDom(el)) continue;
-    if (nav && nav.contains(el)) continue;
-    if (messageGrid && messageGrid.contains(el)) continue;
-    if (messageLog && messageLog.contains(el)) continue;
-    if (el.closest('[role="dialog"], [role="menu"], [role="banner"]')) continue;
-    const text = el.textContent?.trim() ?? '';
-    if (
-      text.length > 0 &&
-      text.length < 48 &&
-      RIGHT_SIDEBAR_SECTION_PATTERNS.some((rx) => rx.test(text))
-    ) {
-      anchorNode = el;
-      break;
-    }
-  }
-
-  if (!anchorNode) return null;
-
-  // Walk up to the outermost column container of the right sidebar WITHOUT engulfing:
-  // - [role="navigation"] (left chats list)
-  // - [role="main"] itself
-  // - the chat message grid/log, composer, or the "i" button (handles both sibling-of-main AND nested-inside-main FB layouts!)
+function walkUpToRightSidebarColumn(
+  anchorNode: HTMLElement,
+  doc: Document,
+  boundaries: {
+    main: HTMLElement | null;
+    nav: HTMLElement | null;
+    messageGrid: HTMLElement | null;
+    messageLog: HTMLElement | null;
+    composer: HTMLElement | null;
+    infoBtn: HTMLElement | null;
+  },
+): HTMLElement {
+  const { main, nav, messageGrid, messageLog, composer, infoBtn } = boundaries;
   let current: HTMLElement | null = anchorNode;
   let best: HTMLElement = anchorNode;
 
@@ -365,6 +366,171 @@ export function findRightSidebarContainer(doc: Document): HTMLElement | null {
   }
 
   return best;
+}
+
+function isValidRightSidebarColumn(
+  el: HTMLElement,
+  doc: Document,
+  boundaries: {
+    main: HTMLElement | null;
+    nav: HTMLElement | null;
+    messageGrid: HTMLElement | null;
+    messageLog: HTMLElement | null;
+    composer: HTMLElement | null;
+    infoBtn: HTMLElement | null;
+  },
+): boolean {
+  const { main, nav, messageGrid, messageLog, composer, infoBtn } = boundaries;
+  if (!el.isConnected) return false;
+  if (!isElementRenderedForSidebar(el, doc)) return false;
+  if (el === main || (main && el.contains(main))) return false;
+  if (nav && (el === nav || el.contains(nav) || nav.contains(el))) return false;
+  if (messageGrid && (el === messageGrid || el.contains(messageGrid) || messageGrid.contains(el))) {
+    return false;
+  }
+  if (messageLog && (el === messageLog || el.contains(messageLog) || messageLog.contains(el))) {
+    return false;
+  }
+  if (composer && (el === composer || el.contains(composer) || composer.contains(el))) return false;
+  if (infoBtn && (el === infoBtn || el.contains(infoBtn))) return false;
+  if (el.closest('[role="dialog"], [role="menu"], [role="banner"]')) return false;
+  if (el.children.length === 0 || (el.textContent?.trim().length ?? 0) === 0) return false;
+
+  const state = el.getAttribute('data-mui-sidebar-state');
+  const isAnimating =
+    state === 'pre-enter' || state === 'entering' || state === 'pre-close' || state === 'closing';
+  const bodyW = doc.body?.getBoundingClientRect().width ?? 0;
+  if (bodyW > 0 && !isAnimating) {
+    const rect = el.getBoundingClientRect();
+    if (rect.width < 200 || rect.width > 560 || rect.height < 200) return false;
+  }
+
+  return true;
+}
+
+function getChatColumnReferenceRect(
+  boundaries: {
+    messageGrid: HTMLElement | null;
+    messageLog: HTMLElement | null;
+    composer: HTMLElement | null;
+    infoBtn: HTMLElement | null;
+  },
+): DOMRect | null {
+  for (const el of [
+    boundaries.messageLog,
+    boundaries.messageGrid,
+    boundaries.composer,
+    boundaries.infoBtn,
+  ]) {
+    if (!el) continue;
+    const rect = el.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) return rect;
+  }
+  return null;
+}
+
+export function findRightSidebarContainer(doc: Document): HTMLElement | null {
+  const main = findActiveMainContainer(doc);
+  const nav = findActiveNavigation(doc);
+  const infoBtn = findInfoButton(doc);
+  const messageGrid = main?.querySelector<HTMLElement>('[role="grid"]') ?? null;
+  const messageLog = main?.querySelector<HTMLElement>('[role="log"]') ?? null;
+  const composer =
+    main?.querySelector<HTMLElement>('[role="textbox"][contenteditable="true"]') ?? null;
+  const boundaries = { main, nav, messageGrid, messageLog, composer, infoBtn };
+
+  // Tier 1: Primary match via top-level right-sidebar section headings ("Thông tin về đoạn chat", "Chat info", etc.)
+  const candidates = Array.from(doc.querySelectorAll<HTMLElement>('span, div, h2, h3, button'));
+  let anchorNode: HTMLElement | null = null;
+
+  for (const el of candidates) {
+    if (el.children.length > 0) continue;
+    if (!isElementRenderedForSidebar(el, doc)) continue;
+    if (nav && nav.contains(el)) continue;
+    if (messageGrid && messageGrid.contains(el)) continue;
+    if (messageLog && messageLog.contains(el)) continue;
+    if (el.closest('[role="dialog"], [role="menu"], [role="banner"]')) continue;
+    const text = el.textContent?.trim() ?? '';
+    if (
+      text.length > 0 &&
+      text.length < 48 &&
+      RIGHT_SIDEBAR_SECTION_PATTERNS.some((rx) => rx.test(text))
+    ) {
+      anchorNode = el;
+      break;
+    }
+  }
+
+  if (anchorNode) {
+    return walkUpToRightSidebarColumn(anchorNode, doc, boundaries);
+  }
+
+  const infoState = infoBtn ? isInfoButtonOpen(infoBtn) : null;
+
+  // Tier 2: Sticky preservation when the user navigates into any right-sidebar sub-panel
+  // (e.g. "← Thông báo đã đọc", "← File phương tiện, file và liên kết", "← Tìm kiếm...")
+  // where Facebook swaps the inner content in-place inside the same outer right-sidebar column.
+  const existing = doc.querySelector<HTMLElement>('[data-mui-right-sidebar="true"]');
+  if (
+    existing &&
+    infoState !== false &&
+    isValidRightSidebarColumn(existing, doc, boundaries)
+  ) {
+    return existing;
+  }
+
+  // Tier 3a: Fresh sub-panel column containing a Back ("Quay lại" / "Back ...") button to the right of the chat column
+  const bodyW = doc.body?.getBoundingClientRect().width ?? 0;
+  const chatRefRect = bodyW > 0 ? getChatColumnReferenceRect(boundaries) : null;
+  const backButtons = Array.from(doc.querySelectorAll<HTMLElement>('button, [role="button"]'));
+  for (const btn of backButtons) {
+    if (!isElementRenderedForSidebar(btn, doc)) continue;
+    if (nav && nav.contains(btn)) continue;
+    if (messageGrid && messageGrid.contains(btn)) continue;
+    if (messageLog && messageLog.contains(btn)) continue;
+    if (
+      btn.closest(
+        '[role="dialog"], [role="menu"], [role="banner"], header, [data-mui-chat-header="true"], [data-mui-left-column="true"]',
+      )
+    ) {
+      continue;
+    }
+    const label = (btn.getAttribute('aria-label') ?? btn.getAttribute('title') ?? '').trim();
+    if (!label || !RIGHT_SIDEBAR_BACK_LABEL_RX.test(label)) continue;
+
+    const col = walkUpToRightSidebarColumn(btn, doc, boundaries);
+    if (!isValidRightSidebarColumn(col, doc, boundaries)) continue;
+    if (col.querySelector('header, [data-mui-chat-header="true"]')) continue;
+    if (chatRefRect) {
+      const colRect = col.getBoundingClientRect();
+      if (colRect.left < chatRefRect.right - 24) continue;
+    } else if (infoState === false) {
+      continue;
+    }
+    return col;
+  }
+
+  // Tier 3b: Structural right-hand sibling column fallback when the "(i)" info button explicitly reports open
+  if (infoState === true && main && chatRefRect) {
+    const chatAnchor = messageLog ?? messageGrid ?? composer ?? infoBtn;
+    let curr: HTMLElement | null = chatAnchor?.parentElement ?? null;
+    while (curr && curr !== doc.body && curr !== doc.documentElement) {
+      const siblings = Array.from(curr.children).filter(
+        (c): c is HTMLElement => c instanceof HTMLElement && (!chatAnchor || !c.contains(chatAnchor)),
+      );
+      for (const sib of siblings) {
+        if (!isValidRightSidebarColumn(sib, doc, boundaries)) continue;
+        const sibRect = sib.getBoundingClientRect();
+        if (sibRect.left >= chatRefRect.right - 24) {
+          return sib;
+        }
+      }
+      if (curr === main) break;
+      curr = curr.parentElement;
+    }
+  }
+
+  return null;
 }
 
 export function hasOpenFacebookDialogOrMenu(

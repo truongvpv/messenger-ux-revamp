@@ -308,4 +308,153 @@ describe('polish/sidebarController (slow open & close slide+width animations)', 
     expect(innerCard.getAttribute('data-mui-rs-card')).toBeNull();
     expect(deepScrollSurface.getAttribute('data-mui-rs-surface')).toBeNull();
   });
+
+  it('keeps right sidebar themed when a modal sets aria-hidden="true" on the background app wrapper', () => {
+    const { mountSidebar } = createFacebookDom();
+    const sidebar = mountSidebar(`
+      <div class="rs-card" style="border-radius: 12px; background-color: rgb(36, 37, 38);">
+        <div><span>Thông tin về đoạn chat</span></div>
+        <div><span>Quyền riêng tư và hỗ trợ</span></div>
+      </div>
+    `);
+    const rsCard = sidebar.querySelector<HTMLElement>('.rs-card')!;
+    rsCard.getBoundingClientRect = () =>
+      ({ width: 344, height: 700, top: 56, left: 900, right: 1244, bottom: 756, x: 900, y: 56, toJSON: () => ({}) }) as DOMRect;
+
+    const ctrl = createSidebarController(document, () => ({ ...DEFAULT_SETTINGS }));
+    ctrl.start();
+    expect(sidebar.getAttribute('data-mui-right-sidebar')).toBe('true');
+
+    // Simulate Facebook opening "Thông báo về đoạn chat này" modal:
+    // wraps background #mount_0_0_fb with aria-hidden="true" and mounts [role="dialog"][aria-modal="true"]
+    const appRoot = document.getElementById('mount_0_0_fb')!;
+    appRoot.setAttribute('aria-hidden', 'true');
+    const modal = document.createElement('div');
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.innerHTML = '<h2>Thông báo về đoạn chat này</h2><button>Xong</button>';
+    document.body.appendChild(modal);
+
+    const status = ctrl.sync();
+    expect(status.rightSidebarOpen).toBe(true);
+    expect(sidebar.getAttribute('data-mui-right-sidebar')).toBe('true');
+    expect(rsCard.getAttribute('data-mui-rs-card')).toBe('true');
+
+    ctrl.destroy();
+  });
+
+  it('keeps right sidebar themed and tags opaque surfaces when drilling into sub-tabs like "Thông báo đã đọc" or "Media and files"', () => {
+    const { infoBtn, mountSidebar } = createFacebookDom();
+    const sidebar = mountSidebar(`
+      <div><span>Thông tin về đoạn chat</span></div>
+      <div><span>Quyền riêng tư và hỗ trợ</span></div>
+    `);
+
+    const ctrl = createSidebarController(document, () => ({ ...DEFAULT_SETTINGS }));
+    ctrl.start();
+    expect(sidebar.getAttribute('data-mui-right-sidebar')).toBe('true');
+
+    // 1. In-place sub-tab swap ("← Thông báo đã đọc" — top-level accordion labels disappear!)
+    sidebar.innerHTML = `
+      <div class="subtab-card" style="border-radius: 12px; background-color: rgb(36, 37, 38);">
+        <div class="subtab-header" style="background-color: rgb(36, 37, 38);">
+          <div role="button" aria-label="Quay lại">←</div>
+          <h3>Thông báo đã đọc</h3>
+        </div>
+        <div class="subtab-body" style="background-color: rgb(36, 37, 38);">
+          <span>Hiển thị thông báo đã đọc</span>
+          <div role="switch" aria-checked="true" style="background-color: rgb(0, 132, 255);"></div>
+        </div>
+      </div>
+    `;
+    const subtabCard = sidebar.querySelector<HTMLElement>('.subtab-card')!;
+    subtabCard.getBoundingClientRect = () =>
+      ({ width: 344, height: 700, top: 56, left: 900, right: 1244, bottom: 756, x: 900, y: 56, toJSON: () => ({}) }) as DOMRect;
+    const subtabHeader = sidebar.querySelector<HTMLElement>('.subtab-header')!;
+    subtabHeader.getBoundingClientRect = () =>
+      ({ width: 344, height: 56, top: 56, left: 900, right: 1244, bottom: 112, x: 900, y: 56, toJSON: () => ({}) }) as DOMRect;
+    const subtabBody = sidebar.querySelector<HTMLElement>('.subtab-body')!;
+    subtabBody.getBoundingClientRect = () =>
+      ({ width: 344, height: 644, top: 112, left: 900, right: 1244, bottom: 756, x: 900, y: 112, toJSON: () => ({}) }) as DOMRect;
+
+    const status1 = ctrl.sync();
+    expect(status1.rightSidebarOpen).toBe(true);
+    expect(sidebar.getAttribute('data-mui-right-sidebar')).toBe('true');
+    expect(subtabCard.getAttribute('data-mui-rs-card')).toBe('true');
+    expect(subtabHeader.getAttribute('data-mui-rs-surface')).toBe('true');
+    expect(subtabBody.getAttribute('data-mui-rs-surface')).toBe('true');
+    expect(sidebar.querySelector('[role="switch"]')?.getAttribute('data-mui-rs-surface')).toBeNull();
+
+    // 2. Fresh sub-tab column replacement (no prior data-mui-right-sidebar attr, Back button only)
+    const parent = sidebar.parentElement!;
+    sidebar.remove();
+    const freshSubCol = document.createElement('div');
+    freshSubCol.innerHTML = `
+      <div class="media-card" style="border-radius: 12px; background-color: rgb(36, 37, 38);">
+        <div role="button" aria-label="Back from Media and files">←</div>
+        <h3>Media and files</h3>
+        <div role="tablist"><div role="tab" aria-selected="true">Media</div><div role="tab">Files</div></div>
+      </div>
+    `;
+    parent.appendChild(freshSubCol);
+    infoBtn.setAttribute('aria-pressed', 'true');
+
+    const status2 = ctrl.sync();
+    expect(status2.rightSidebarOpen).toBe(true);
+    expect(freshSubCol.getAttribute('data-mui-right-sidebar')).toBe('true');
+
+    ctrl.destroy();
+  });
+
+  it('never collapses the right sidebar when clicking the "Thông tin về đoạn chat" / "Chat info" accordion inside the sidebar', () => {
+    const { infoBtn, mountSidebar } = createFacebookDom();
+    const sidebar = mountSidebar(`
+      <div role="button" aria-label="Thông tin về đoạn chat" aria-expanded="false" data-testid="rs-chat-info-accordion">
+        <span>Thông tin về đoạn chat</span>
+      </div>
+      <div role="button" aria-label="Chat info" aria-expanded="false" data-testid="rs-chat-info-accordion-en">
+        <span>Chat info</span>
+      </div>
+      <div><span>Tùy chỉnh đoạn chat</span></div>
+    `);
+
+    const accordionVi = sidebar.querySelector<HTMLElement>('[data-testid="rs-chat-info-accordion"]')!;
+    const accordionEn = sidebar.querySelector<HTMLElement>('[data-testid="rs-chat-info-accordion-en"]')!;
+    const viClickSpy = vi.fn();
+    const enClickSpy = vi.fn();
+    const infoBtnClickSpy = vi.fn();
+    accordionVi.addEventListener('click', viClickSpy);
+    accordionEn.addEventListener('click', enClickSpy);
+    infoBtn.addEventListener('click', infoBtnClickSpy);
+
+    let preferredOpen: boolean | null = true;
+    const ctrl = createSidebarController(document, () => ({ ...DEFAULT_SETTINGS }), {
+      getPreferredOpen: () => preferredOpen,
+      onPreferredOpenChange: (next) => {
+        preferredOpen = next;
+      },
+    });
+    ctrl.start();
+
+    // Clicking the Vietnamese accordion label inside the right sidebar must NOT collapse the sidebar!
+    const evVi = new MouseEvent('click', { bubbles: true, cancelable: true });
+    accordionVi.querySelector('span')!.dispatchEvent(evVi);
+    expect(evVi.defaultPrevented).toBe(false);
+    expect(viClickSpy).toHaveBeenCalledTimes(1);
+    expect(preferredOpen).toBe(true);
+    expect(sidebar.getAttribute('data-mui-sidebar-state')).toBe('open');
+
+    // Clicking the English "Chat info" accordion inside the right sidebar must NOT collapse either!
+    const evEn = new MouseEvent('click', { bubbles: true, cancelable: true });
+    accordionEn.dispatchEvent(evEn);
+    expect(evEn.defaultPrevented).toBe(false);
+    expect(enClickSpy).toHaveBeenCalledTimes(1);
+    expect(preferredOpen).toBe(true);
+    expect(sidebar.getAttribute('data-mui-sidebar-state')).toBe('open');
+
+    vi.advanceTimersByTime(500);
+    expect(infoBtnClickSpy).not.toHaveBeenCalled();
+
+    ctrl.destroy();
+  });
 });

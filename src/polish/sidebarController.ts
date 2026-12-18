@@ -39,6 +39,7 @@ const NON_SURFACE_TAGS = new Set([
   'INPUT',
   'TEXTAREA',
   'SELECT',
+  'LABEL',
   'VIDEO',
   'CANVAS',
   'IFRAME',
@@ -626,7 +627,21 @@ export function createSidebarController(
   };
 
   const findClickedInfoButton = (target: EventTarget | null): HTMLElement | null => {
-    let curr = target instanceof Element ? target : null;
+    if (!(target instanceof Element)) return null;
+    // Never treat any click inside the right sidebar (such as the "Thông tin về đoạn chat" / "Chat info"
+    // accordion row) as the chat header "(i)" info toggle button!
+    if (
+      target.closest('[data-mui-right-sidebar="true"]') ||
+      (trackedSidebar && trackedSidebar.contains(target))
+    ) {
+      return null;
+    }
+    const currentSidebar = findRightSidebarContainer(doc);
+    if (currentSidebar && currentSidebar.contains(target)) {
+      return null;
+    }
+
+    let curr: Element | null = target;
     while (curr && curr !== doc.body && curr !== doc.documentElement) {
       if (
         curr.getAttribute('data-mui-info-btn') === 'true' ||

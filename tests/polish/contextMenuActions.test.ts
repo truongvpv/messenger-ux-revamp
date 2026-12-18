@@ -1,7 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { createContextMenuController } from '../../src/polish/contextMenuController';
+import {
+  createContextMenuController,
+  findOpenContextPopovers,
+} from '../../src/polish/contextMenuController';
 import { createChatRowEnhancer } from '../../src/polish/chatRowEnhancer';
-import { findChatRowCards } from '../../src/messenger/domDetector';
+import { findChatRowCards, hasOpenFacebookDialogOrMenu } from '../../src/messenger/domDetector';
+import { POLISH_STYLES } from '../../src/polish/polishStyles';
 import { DEFAULT_SETTINGS } from '../../src/shared/settings';
 
 const MESSENGER_DOM_WITH_MENUS = `
@@ -466,6 +470,309 @@ describe('polish/contextMenuController & three-dots fix', () => {
 
     vi.advanceTimersByTime(200);
     expect(document.querySelector('[data-mui-popover-ghost="true"]')).toBeNull();
+
+    ctrl.destroy();
+  });
+
+  it('handles real E2EE [role="article"] 11-level nested text, p3[hidden=""] close without delayed zombie ghost, and async React Escape without double-toggling', async () => {
+    // Build Facebook's exact live E2EE DOM: [role="article"] -> [data-scope="messages_table"] -> 11 nested divs -> text
+    // + sibling [role="toolbar"][aria-label="Message actions"] containing React & More triggers with aria-haspopup="menu"
+    document.body.innerHTML = `
+      <div role="main">
+        <div role="log">
+          <div role="article" data-testid="e2ee-article-a">
+            <div data-scope="messages_table" tabindex="-1">
+              <div><div><div><div><div><div><div><div><div>
+                <span dir="auto"><div dir="auto" data-testid="e2ee-text-a">testing shi</div></span>
+              </div></div></div></div></div></div></div></div></div>
+              <div aria-hidden="true" aria-label="Message actions" role="toolbar">
+                <div role="button" aria-label="React with an emoji" aria-haspopup="menu" aria-expanded="false" data-testid="e2ee-react-a">☺</div>
+                <div role="button" aria-label="Reply to this message">↩</div>
+                <div role="button" aria-label="More actions for message" aria-haspopup="menu" aria-expanded="false" data-testid="e2ee-more-a">⋮</div>
+              </div>
+            </div>
+          </div>
+          <div role="article" data-testid="e2ee-article-b">
+            <div data-scope="messages_table" tabindex="-1">
+              <div><div><div><div><div><div><div><div><div>
+                <span dir="auto"><div dir="auto" data-testid="e2ee-text-b">second msg</div></span>
+              </div></div></div></div></div></div></div></div></div>
+              <div aria-hidden="true" aria-label="Message actions" role="toolbar">
+                <div role="button" aria-label="React with an emoji" aria-haspopup="menu" aria-expanded="false" data-testid="e2ee-react-b">☺</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div role="textbox" contenteditable="true"></div>
+      </div>
+    `;
+
+    // Portal matching real Facebook: __fb-dark-mode (with inline CSS vars) -> p3 (toggled via hidden="") -> [role="menu"]
+    const themeRoot = document.createElement('div');
+    themeRoot.className = '__fb-dark-mode';
+    themeRoot.style.setProperty('--primary-icon', '#e4e6eb');
+    const portalWrapper = document.createElement('div');
+    portalWrapper.setAttribute('hidden', '');
+    const emoteMenu = document.createElement('div');
+    emoteMenu.setAttribute('role', 'menu');
+    emoteMenu.setAttribute('aria-label', 'Messages reactions');
+    emoteMenu.setAttribute('aria-orientation', 'horizontal');
+    emoteMenu.innerHTML = '<div role="menuitemradio">❤️</div><div role="button" aria-label="Show more emojis">+</div>';
+    emoteMenu.getBoundingClientRect = () =>
+      ({ width: 288, height: 52, top: 657, left: 338, right: 626, bottom: 709, x: 338, y: 657, toJSON: () => ({}) }) as DOMRect;
+    portalWrapper.appendChild(emoteMenu);
+    themeRoot.appendChild(portalWrapper);
+    document.body.appendChild(themeRoot);
+
+    const reactA = document.querySelector<HTMLElement>('[data-testid="e2ee-react-a"]')!;
+    const textA = document.querySelector<HTMLElement>('[data-testid="e2ee-text-a"]')!;
+    const fakePointerDownSpy = vi.fn();
+    reactA.addEventListener('pointerdown', fakePointerDownSpy);
+
+    const reactAClickSpy = vi.fn(() => {
+      const isOpen = reactA.getAttribute('aria-expanded') === 'true';
+      if (isOpen) {
+        reactA.setAttribute('aria-expanded', 'false');
+        portalWrapper.setAttribute('hidden', '');
+      } else {
+        reactA.setAttribute('aria-expanded', 'true');
+        portalWrapper.removeAttribute('hidden');
+      }
+    });
+    reactA.addEventListener('click', reactAClickSpy);
+
+    // Simulate Facebook's ASYNC React 18 Escape close (sets p3[hidden=""] via microtask, NOT synchronously!)
+    emoteMenu.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        queueMicrotask(() => {
+          reactA.setAttribute('aria-expanded', 'false');
+          portalWrapper.setAttribute('hidden', '');
+        });
+      }
+    });
+
+    const ctrl = createContextMenuController(document, () => ({ ...DEFAULT_SETTINGS }));
+    ctrl.start();
+
+    // 1. Right-click 11-level-deep E2EE text opens emote picker with plain click() (NO fake pointerdown!)
+    const ctxEvt = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    textA.dispatchEvent(ctxEvt);
+    expect(ctxEvt.defaultPrevented).toBe(true);
+    expect(reactAClickSpy).toHaveBeenCalledTimes(1);
+    expect(fakePointerDownSpy).not.toHaveBeenCalled();
+    expect(reactA.getAttribute('aria-expanded')).toBe('true');
+    expect(findOpenContextPopovers(document)).toHaveLength(1);
+    expect(hasOpenFacebookDialogOrMenu(document, null)).toBe(true);
+
+    // 2. Left-click outside -> sends Escape, NEVER calls reactA.click() fallback even though Escape is async!
+    document.querySelector('[role="main"]')!.dispatchEvent(
+      new MouseEvent('pointerdown', { bubbles: true, button: 0 }),
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(reactAClickSpy).toHaveBeenCalledTimes(1); // Still 1! Never double-toggled back open!
+    expect(reactA.getAttribute('aria-expanded')).toBe('false');
+    expect(portalWrapper.hasAttribute('hidden')).toBe(true);
+    expect(findOpenContextPopovers(document)).toHaveLength(0);
+    expect(hasOpenFacebookDialogOrMenu(document, null)).toBe(false);
+
+    // Targeted attribute observer caught p3[hidden=""] immediately and spawned 1 clean bottom-origin ghost
+    const ghosts = document.querySelectorAll<HTMLElement>('[data-mui-popover-ghost="true"]');
+    expect(ghosts).toHaveLength(1);
+    expect(ghosts[0].getAttribute('data-mui-ghost-origin')).toBe('bottom');
+    expect(ghosts[0].classList.contains('__fb-dark-mode')).toBe(true);
+    expect(ghosts[0].style.getPropertyValue('--primary-icon')).toBe('#e4e6eb');
+    expect(ghosts[0].style.boxSizing).toBe('border-box');
+
+    vi.advanceTimersByTime(150);
+    expect(document.querySelector('[data-mui-popover-ghost="true"]')).toBeNull();
+
+    ctrl.destroy();
+  });
+
+  it('never inverts open/close state when repeatedly left-clicking the native React button, and discards stale pending ghosts after 80ms', async () => {
+    document.body.innerHTML = `
+      <div role="main">
+        <div role="article">
+          <div data-scope="messages_table">
+            <div dir="auto" class="bubble">hello</div>
+            <div role="toolbar" aria-label="Message actions">
+              <div role="button" aria-label="React with an emoji" aria-haspopup="menu" aria-expanded="false" data-testid="native-react">
+                <svg><path data-testid="native-react-svg" /></svg>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const wrapper = document.createElement('div');
+    wrapper.setAttribute('hidden', '');
+    const menu = document.createElement('div');
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', 'Messages reactions');
+    menu.setAttribute('aria-orientation', 'horizontal');
+    menu.getBoundingClientRect = () =>
+      ({ width: 288, height: 52, top: 400, left: 300, right: 588, bottom: 452, x: 300, y: 400, toJSON: () => ({}) }) as DOMRect;
+    wrapper.appendChild(menu);
+    document.body.appendChild(wrapper);
+
+    const reactBtn = document.querySelector<HTMLElement>('[data-testid="native-react"]')!;
+    const reactSvg = document.querySelector<Element>('[data-testid="native-react-svg"]')!;
+    const escapeSpy = vi.fn();
+    menu.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        escapeSpy();
+        reactBtn.setAttribute('aria-expanded', 'false');
+        wrapper.setAttribute('hidden', '');
+      }
+    });
+    reactBtn.addEventListener('click', () => {
+      const open = reactBtn.getAttribute('aria-expanded') === 'true';
+      reactBtn.setAttribute('aria-expanded', open ? 'false' : 'true');
+      if (open) wrapper.setAttribute('hidden', '');
+      else wrapper.removeAttribute('hidden');
+    });
+
+    const ctrl = createContextMenuController(document, () => ({ ...DEFAULT_SETTINGS }));
+    ctrl.start();
+
+    const simulateLeftClick = (el: Element): void => {
+      el.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+      el.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0 }));
+    };
+
+    // Click 1 (clicking inner SVG <path>) -> OPEN
+    simulateLeftClick(reactSvg);
+    expect(reactBtn.getAttribute('aria-expanded')).toBe('true');
+    expect(findOpenContextPopovers(document)).toHaveLength(1);
+
+    // Click 2 -> MUST close cleanly WITHOUT synthetic Escape on pointerdown!
+    simulateLeftClick(reactSvg);
+    await Promise.resolve();
+    expect(escapeSpy).not.toHaveBeenCalled();
+    expect(reactBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(findOpenContextPopovers(document)).toHaveLength(0);
+    expect(document.querySelectorAll('[data-mui-popover-ghost="true"]')).toHaveLength(1);
+
+    vi.advanceTimersByTime(150);
+    expect(document.querySelector('[data-mui-popover-ghost="true"]')).toBeNull();
+
+    // Click 3 -> OPEN again
+    simulateLeftClick(reactSvg);
+    expect(reactBtn.getAttribute('aria-expanded')).toBe('true');
+
+    // Drag-cancel test: pointerdown on expanded trigger without releasing click -> after 100ms,
+    // pending snapshot is silently discarded; closing MUCH later at 250ms must NOT spawn a delayed zombie ghost!
+    reactSvg.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+    vi.advanceTimersByTime(100);
+    expect(document.querySelector('[data-mui-popover-ghost="true"]')).toBeNull();
+    wrapper.setAttribute('hidden', '');
+    await Promise.resolve();
+    expect(document.querySelector('[data-mui-popover-ghost="true"]')).toBeNull();
+
+    ctrl.destroy();
+  });
+
+  it('recognizes native-opened emote picker on right-click same message (closes cleanly), switches cleanly between Message A -> Message B, and switches from 3-dots More menu to emote picker on the same message', () => {
+    document.body.innerHTML = `
+      <div role="main">
+        <div role="article" data-testid="art-a">
+          <div data-scope="messages_table">
+            <div dir="auto" data-testid="txt-a">Message A</div>
+            <div role="toolbar" aria-label="Message actions">
+              <div role="button" aria-label="React with an emoji" aria-haspopup="menu" aria-expanded="false" data-testid="react-a">☺</div>
+              <div role="button" aria-label="More actions for message" aria-haspopup="menu" aria-expanded="false" data-testid="more-a">⋮</div>
+            </div>
+          </div>
+        </div>
+        <div role="article" data-testid="art-b">
+          <div data-scope="messages_table">
+            <div dir="auto" data-testid="txt-b">Message B</div>
+            <div role="toolbar" aria-label="Message actions">
+              <div role="button" aria-label="React with an emoji" aria-haspopup="menu" aria-expanded="false" data-testid="react-b">☺</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const txtA = document.querySelector<HTMLElement>('[data-testid="txt-a"]')!;
+    const txtB = document.querySelector<HTMLElement>('[data-testid="txt-b"]')!;
+    const reactA = document.querySelector<HTMLElement>('[data-testid="react-a"]')!;
+    const moreA = document.querySelector<HTMLElement>('[data-testid="more-a"]')!;
+    const reactB = document.querySelector<HTMLElement>('[data-testid="react-b"]')!;
+
+    let activeMenu: HTMLElement | null = null;
+    let activeOwner: HTMLElement | null = null;
+    const closeActive = (): void => {
+      if (activeMenu?.isConnected) activeMenu.remove();
+      activeMenu = null;
+      if (activeOwner) activeOwner.setAttribute('aria-expanded', 'false');
+      activeOwner = null;
+    };
+    const openFor = (owner: HTMLElement, nested = false): void => {
+      closeActive();
+      owner.setAttribute('aria-expanded', 'true');
+      const m = document.createElement('div');
+      m.setAttribute('role', 'menu');
+      m.innerHTML = nested ? '<div role="menu" aria-label="More actions"><div>Remove</div></div>' : '<div>❤️</div>';
+      m.getBoundingClientRect = () =>
+        ({ width: 200, height: 50, top: 300, left: 300, right: 500, bottom: 350, x: 300, y: 300, toJSON: () => ({}) }) as DOMRect;
+      m.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closeActive();
+      });
+      document.body.appendChild(m);
+      activeMenu = m;
+      activeOwner = owner;
+    };
+
+    const reactASpy = vi.fn(() => openFor(reactA));
+    const reactBSpy = vi.fn(() => openFor(reactB));
+    reactA.addEventListener('click', reactASpy);
+    reactB.addEventListener('click', reactBSpy);
+    moreA.addEventListener('click', () => openFor(moreA, true));
+
+    const ctrl = createContextMenuController(document, () => ({ ...DEFAULT_SETTINGS }));
+    ctrl.start();
+
+    // 1. Open A natively via React button (NOT right-click), then right-click A's text bubble
+    // (simulating FB closing menu on mousedown before contextmenu) -> must toggle CLOSED, NOT reopen!
+    reactA.click();
+    expect(reactASpy).toHaveBeenCalledTimes(1);
+    txtA.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 2 }));
+    closeActive(); // FB native mousedown closes it
+    txtA.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    vi.advanceTimersByTime(60);
+    expect(reactASpy).toHaveBeenCalledTimes(1);
+    expect(activeMenu).toBeNull();
+
+    // 2. Right-click A (opens A), then right-click B (closes A and opens B)
+    txtA.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 2 }));
+    txtA.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    expect(reactASpy).toHaveBeenCalledTimes(2);
+    expect(activeOwner).toBe(reactA);
+
+    txtB.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 2 }));
+    closeActive();
+    txtB.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    vi.advanceTimersByTime(50);
+    expect(reactBSpy).toHaveBeenCalledTimes(1);
+    expect(activeOwner).toBe(reactB);
+
+    // 3. Open A's nested 3-dots ("More actions") menu: findOpenContextPopovers deduplicates nested [role="menu"],
+    // and right-clicking A switches from 3-dots menu to A's emote picker!
+    moreA.click();
+    expect(findOpenContextPopovers(document)).toHaveLength(1);
+    expect(POLISH_STYLES).toContain('[role="menu"] [role="menu"]');
+
+    txtA.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 2 }));
+    closeActive();
+    txtA.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    vi.advanceTimersByTime(50);
+    expect(reactASpy).toHaveBeenCalledTimes(3);
+    expect(activeOwner).toBe(reactA);
 
     ctrl.destroy();
   });

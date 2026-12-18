@@ -1,3 +1,4 @@
+import { isElementCssOrAttrHidden } from '../messenger/domDetector';
 import type { PolishSettings } from '../shared/settings';
 
 export interface ContextMenuController {
@@ -17,14 +18,38 @@ const REACT_BUTTON_PATTERNS = [
 ];
 
 const REPLY_BUTTON_PATTERNS = [/^trả lời$/i, /^reply$/i, /trả lời tin nhắn/i, /reply to/i];
-const MORE_BUTTON_PATTERNS = [/^xem thêm$/i, /^thêm$/i, /^more$/i];
+const MORE_BUTTON_PATTERNS = [/^xem thêm$/i, /^thêm$/i, /^more$/i, /^khác$/i, /more actions/i];
 const THREE_DOTS_PATTERNS = [/menu/i, /tùy chọn/i, /thêm/i, /more/i, /options/i, /actions/i];
 
 const EMOTE_PICKER_LABEL_RX =
   /bày tỏ cảm xúc|chọn cảm xúc|react|haha|buồn|phẫn nộ|thương thương|yêu thích|thích|wow|angry|sad|love|care|like|👍|❤️|😆|😮|😢|😠/i;
 
-const GHOST_EXIT_MS = 150;
+const STRICT_PICKER_CONTAINER_LABEL_RX =
+  /bày tỏ cảm xúc|chọn cảm xúc|choose a reaction|add reaction|react to|messages reactions/i;
+
+const GHOST_EXIT_MS = 135;
+const PENDING_GHOST_MAX_WAIT_MS = 80;
 const REOPEN_DELAY_MS = 32;
+const RIGHT_DOWN_CONTEXT_TTL_MS = 500;
+const MAX_MESSAGE_ANCESTOR_DEPTH = 16;
+
+interface MenuTargetRef {
+  trigger: HTMLElement | null;
+  container: HTMLElement | null;
+}
+
+interface RightDownSnapshot extends MenuTargetRef {
+  hadOpenPopover: boolean;
+  at: number;
+}
+
+interface PendingExitGhost {
+  source: HTMLElement;
+  clone: HTMLElement;
+  ownerContainer: HTMLElement | null;
+  observer: MutationObserver | null;
+  discardTimer: ReturnType<typeof setTimeout>;
+}
 
 function isEditableElement(target: Element | null): boolean {
   if (!target) return false;
@@ -66,13 +91,111 @@ function dispatchHoverSignals(el: HTMLElement | null): void {
   el.dispatchEvent(new MouseEvent('mousemove', opts));
 }
 
+function isPopoverVisible(el: HTMLElement, doc: Document): boolean {
+  if (!el.isConnected) return false;
+  // Catches ancestor [hidden] (e.g. Facebook hides emote picker portal wrapper via hidden="")
+  // as well as display:none / visibility:hidden anywhere up the ancestor chain.
+  if (isElementCssOrAttrHidden(el)) return false;
+
+  const style = window.getComputedStyle(el);
+  if (style.opacity === '0') return false;
+
+  // In real browsers (where document.body has layout dimensions), reject 0x0 menu stubs.
+  const bodyW = doc.body?.getBoundingClientRect().width ?? 0;
+  if (bodyW > 0) {
+    const rect = el.getBoundingClientRect();
+    if (rect.width < 20 || rect.height < 20) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function isReactionPopoverDialog(el: HTMLElement): boolean {
+  // Never mistake Messenger's inline message hover toolbar or composer bar inside [role="main"] for a floating popover.
+  if (el.closest('[role="main"], [role="row"], [role="grid"], [role="navigation"]')) return false;
+  if (el.getAttribute('aria-modal') === 'true') return false;
+  if (el.getAttribute('data-mui-emote-popover') === 'true') return true;
+
+  const rect = el.getBoundingClientRect();
+  if (rect.height > 140 || rect.width > 480) return false;
+
+  const label = getButtonLabel(el);
+  if (STRICT_PICKER_CONTAINER_LABEL_RX.test(label)) return true;
+
+  const buttons = Array.from(
+    el.querySelectorAll<HTMLElement>('button, [role="button"], [role="menuitem"], [role="menuitemradio"]'),
+  );
+  if (buttons.length >= 4 && buttons.length <= 12) {
+    const emojiMatches = buttons.filter((b) => EMOTE_PICKER_LABEL_RX.test(getButtonLabel(b))).length;
+    if (emojiMatches >= 4) return true;
+  }
+
+  return false;
+}
+
+export function findOpenContextPopovers(doc: Document): HTMLElement[] {
+  const results: HTMLElement[] = [];
+  const seen = new Set<HTMLElement>();
+
+  // 1. All visible [role="menu"] popovers (emote pickers, message 3-dots menus, conversation "..." menus)
+  for (const menu of Array.from(doc.querySelectorAll<HTMLElement>('[role="menu"]'))) {
+    if (menu.closest('[data-mui-popover-ghost="true"]')) continue;
+    if (!isPopoverVisible(menu, doc)) continue;
+    if (seen.has(menu)) continue;
+    seen.add(menu);
+    results.push(menu);
+  }
+
+  // 2. Compact floating reaction pickers rendered as [role="dialog"] / [role="toolbar"] outside [role="main"] & [role="navigation"]
+  for (const dlg of Array.from(doc.querySelectorAll<HTMLElement>('[role="dialog"], [role="toolbar"]'))) {
+    if (dlg.closest('[data-mui-popover-ghost="true"]')) continue;
+    if (!isPopoverVisible(dlg, doc)) continue;
+    if (!isReactionPopoverDialog(dlg)) continue;
+    if (seen.has(dlg)) continue;
+    seen.add(dlg);
+    results.push(dlg);
+  }
+
+  // Deduplicate nested popovers (e.g. FB nests [role="menu"][aria-label="More actions"] inside an outer [role="menu"],
+  // or [role="toolbar"] inside [role="dialog"]) so strictly one outer popover is animated/tracked.
+  return results.filter((el) => !results.some((other) => other !== el && other.contains(el)));
+}
+
+function findExpandedMenuTriggers(doc: Document): HTMLElement[] {
+  const candidates = Array.from(
+    doc.querySelectorAll<HTMLElement>(
+      '[role="button"][aria-expanded="true"][aria-haspopup="menu"], button[aria-expanded="true"][aria-haspopup="menu"]',
+    ),
+  );
+  return candidates.filter(
+    (btn) =>
+      btn.isConnected &&
+      !btn.closest('[data-mui-popover-ghost="true"]') &&
+      !btn.closest('[role="banner"]'),
+  );
+}
+
+function findThreadRowContainer(el: Element | null): HTMLElement | null {
+  if (!el) return null;
+  const nav = el.closest<HTMLElement>('[role="navigation"]');
+  if (!nav) return null;
+  const row =
+    el.closest<HTMLElement>('[role="row"]') ?? el.closest<HTMLElement>('[data-mui-chat-card="true"]');
+  if (!row || !nav.contains(row)) return null;
+  if (!row.querySelector('a[href*="/messages/"]')) return null;
+  return row;
+}
+
 function findThreadMenuButton(row: HTMLElement): HTMLElement | null {
   const buttons = Array.from(row.querySelectorAll<HTMLElement>('button, [role="button"]')).filter(
     (btn) => !btn.closest('a[href*="/messages/"]'),
   );
   if (buttons.length === 0) return null;
 
-  const labeled = buttons.find((btn) => matchesAny(btn, THREE_DOTS_PATTERNS));
+  const labeled = buttons.find(
+    (btn) => btn.getAttribute('aria-haspopup') === 'menu' || matchesAny(btn, THREE_DOTS_PATTERNS),
+  );
   return labeled ?? buttons[buttons.length - 1];
 }
 
@@ -87,7 +210,7 @@ function findReactButtonInContainer(container: ParentNode): HTMLElement | null {
 
   for (const btn of buttons) {
     if (!matchesAny(btn, REPLY_BUTTON_PATTERNS)) continue;
-    const toolbar = btn.parentElement?.parentElement ?? btn.parentElement;
+    const toolbar = btn.closest<HTMLElement>('[role="toolbar"]') ?? btn.parentElement?.parentElement ?? btn.parentElement;
     if (!toolbar) continue;
     const siblings = Array.from(toolbar.querySelectorAll<HTMLElement>('button, [role="button"]'));
     for (const sib of siblings) {
@@ -101,25 +224,65 @@ function findReactButtonInContainer(container: ParentNode): HTMLElement | null {
   return null;
 }
 
+function findMessageContainer(main: HTMLElement, target: Element): HTMLElement | null {
+  // Priority 1: [role="article"] / <article> (E2EE Messenger wraps each message bubble + its Message actions toolbar here)
+  const article = target.closest<HTMLElement>('[role="article"], article');
+  if (article && main.contains(article) && !article.querySelector('[role="textbox"]')) {
+    return article;
+  }
+
+  // Priority 2: Classic / group Messenger message row
+  const row = target.closest<HTMLElement>('[role="row"], [role="listitem"]');
+  if (row && main.contains(row) && !row.querySelector('[role="textbox"]')) {
+    return row;
+  }
+
+  // Priority 3: Facebook's messages_table wrapper
+  const table = target.closest<HTMLElement>('[data-scope="messages_table"]');
+  if (table && main.contains(table) && !table.querySelector('[role="textbox"]')) {
+    return table;
+  }
+
+  // Priority 4: Walk up to 16 levels for unlabelled wrappers containing a single message's hover actions
+  let curr: HTMLElement | null = target instanceof HTMLElement ? target : target.parentElement;
+  let depth = 0;
+  while (curr && curr !== main && depth < MAX_MESSAGE_ANCESTOR_DEPTH) {
+    if (curr.querySelector('[role="textbox"]')) break;
+    const replyBtns = Array.from(curr.querySelectorAll<HTMLElement>('button, [role="button"]')).filter((b) =>
+      matchesAny(b, REPLY_BUTTON_PATTERNS),
+    );
+    if (replyBtns.length > 1) break;
+    if (findReactButtonInContainer(curr)) {
+      return curr;
+    }
+    curr = curr.parentElement;
+    depth++;
+  }
+
+  return null;
+}
+
 function findMessageReactButtonForTarget(
   main: HTMLElement,
   target: Element,
   clientY: number,
+  msgContainer: HTMLElement | null,
 ): HTMLElement | null {
-  const strictRow = target.closest<HTMLElement>('[role="row"], [role="listitem"]');
-  if (strictRow && main.contains(strictRow)) {
-    const inRow = findReactButtonInContainer(strictRow);
-    if (inRow) return inRow;
-  } else {
+  if (msgContainer && main.contains(msgContainer)) {
+    const inContainer = findReactButtonInContainer(msgContainer);
+    if (inContainer) return inContainer;
+  }
+
+  // Walk up to 16 levels (E2EE message text sits 11+ levels below [data-scope="messages_table"] / [role="article"])
+  if (!msgContainer) {
     let curr: HTMLElement | null = target instanceof HTMLElement ? target : target.parentElement;
     let depth = 0;
-    while (curr && curr !== main && depth < 6) {
+    while (curr && curr !== main && depth < MAX_MESSAGE_ANCESTOR_DEPTH) {
       if (curr.querySelector('[role="textbox"]')) break;
-      const replyBtns = Array.from(curr.querySelectorAll<HTMLElement>('button, [role="button"]')).filter(
-        (b) => matchesAny(b, REPLY_BUTTON_PATTERNS),
+      const replyBtns = Array.from(curr.querySelectorAll<HTMLElement>('button, [role="button"]')).filter((b) =>
+        matchesAny(b, REPLY_BUTTON_PATTERNS),
       );
       if (replyBtns.length > 1) break;
-
       const found = findReactButtonInContainer(curr);
       if (found) return found;
       curr = curr.parentElement;
@@ -127,6 +290,7 @@ function findMessageReactButtonForTarget(
     }
   }
 
+  // Coordinate proximity fallback: ONLY match a React button that does NOT belong to a different message container
   if (clientY > 0) {
     const allButtons = Array.from(main.querySelectorAll<HTMLElement>('button, [role="button"]'));
     let bestBtn: HTMLElement | null = null;
@@ -134,6 +298,10 @@ function findMessageReactButtonForTarget(
 
     for (const btn of allButtons) {
       if (!matchesAny(btn, REACT_BUTTON_PATTERNS)) continue;
+      if (msgContainer) {
+        const btnContainer = findMessageContainer(main, btn);
+        if (btnContainer && btnContainer !== msgContainer) continue;
+      }
       const rect = btn.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) continue;
       const midY = rect.top + rect.height / 2;
@@ -146,6 +314,34 @@ function findMessageReactButtonForTarget(
     if (bestBtn) return bestBtn;
   }
 
+  return null;
+}
+
+function resolveTriggerContainer(btn: HTMLElement | null): HTMLElement | null {
+  if (!btn || !btn.isConnected) return null;
+  const threadRow = findThreadRowContainer(btn);
+  if (threadRow) return threadRow;
+
+  const main = btn.closest<HTMLElement>('[role="main"]');
+  if (main) return findMessageContainer(main, btn);
+
+  return null;
+}
+
+function findClickedMenuTrigger(target: Element | null): HTMLElement | null {
+  if (!target) return null;
+  const btn = target.closest<HTMLElement>('button, [role="button"]');
+  if (!btn || btn.closest('[role="banner"]')) return null;
+
+  if (
+    btn.getAttribute('aria-haspopup') === 'menu' ||
+    btn.getAttribute('aria-expanded') === 'true' ||
+    matchesAny(btn, REACT_BUTTON_PATTERNS) ||
+    matchesAny(btn, MORE_BUTTON_PATTERNS) ||
+    matchesAny(btn, THREE_DOTS_PATTERNS)
+  ) {
+    return btn;
+  }
   return null;
 }
 
@@ -180,113 +376,66 @@ function isInsideChatHeaderOrComposer(main: HTMLElement, target: Element): boole
   return false;
 }
 
-function collectMessageHoverTargets(main: HTMLElement, target: Element): HTMLElement[] {
+function collectMessageHoverTargets(
+  main: HTMLElement,
+  target: Element,
+  msgContainer: HTMLElement | null,
+): HTMLElement[] {
   const targets: HTMLElement[] = [];
   let curr: HTMLElement | null = target instanceof HTMLElement ? target : target.parentElement;
   let depth = 0;
-  while (curr && curr !== main && depth < 6) {
+  while (curr && curr !== main && depth < MAX_MESSAGE_ANCESTOR_DEPTH) {
     targets.push(curr);
-    if (curr.getAttribute('role') === 'row' || curr.getAttribute('role') === 'listitem') {
-      break;
-    }
+    if (curr === msgContainer) break;
+    const role = curr.getAttribute('role');
+    if (role === 'article' || role === 'row' || role === 'listitem') break;
     curr = curr.parentElement;
     depth++;
+  }
+  if (msgContainer && !targets.includes(msgContainer)) {
+    targets.push(msgContainer);
   }
   return targets;
 }
 
-function isVisibleElement(el: HTMLElement, doc: Document): boolean {
-  if (!el.isConnected) return false;
-  const style = window.getComputedStyle(el);
-  if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
+function isSameMenuTarget(prev: MenuTargetRef, next: MenuTargetRef, isMessageContext: boolean): boolean {
+  // If both triggers are live in DOM, compare triggers directly so switching between
+  // message 3-dots ("More") and emote picker ("React") on the same message is treated as DIFFERENT.
+  if (prev.trigger && next.trigger) {
+    return prev.trigger === next.trigger;
+  }
+
+  // If the previously open menu belonged to a message 3-dots ("More") button (not React),
+  // right-clicking that message wants to open the emote picker, not just cancel.
+  if (
+    isMessageContext &&
+    prev.trigger &&
+    !matchesAny(prev.trigger, REACT_BUTTON_PATTERNS) &&
+    matchesAny(prev.trigger, MORE_BUTTON_PATTERNS)
+  ) {
     return false;
   }
-  // In real browsers (where document.body has layout dimensions), reject hidden 0x0 menu/toolbar stubs
-  const bodyW = doc.body?.getBoundingClientRect().width ?? 0;
-  if (bodyW > 0) {
-    const rect = el.getBoundingClientRect();
-    if (rect.width < 20 || rect.height < 20) {
-      return false;
-    }
+
+  if (prev.container && next.container && prev.container === next.container) {
+    return true;
   }
-  return true;
-}
-
-const STRICT_PICKER_CONTAINER_LABEL_RX =
-  /bày tỏ cảm xúc|chọn cảm xúc|choose a reaction|add reaction|react to/i;
-
-function isReactionPopoverDialog(el: HTMLElement): boolean {
-  // Never mistake Messenger's inline message hover toolbar or composer bar inside [role="main"] for a floating popover!
-  if (el.closest('[role="main"], [role="row"], [role="grid"]')) return false;
-  if (el.getAttribute('aria-modal') === 'true') return false;
-  if (el.getAttribute('data-mui-emote-popover') === 'true') return true;
-
-  const rect = el.getBoundingClientRect();
-  if (rect.height > 140 || rect.width > 480) return false;
-
-  const label = getButtonLabel(el);
-  if (STRICT_PICKER_CONTAINER_LABEL_RX.test(label)) return true;
-
-  const buttons = Array.from(el.querySelectorAll<HTMLElement>('button, [role="button"], [role="menuitem"]'));
-  if (buttons.length >= 4 && buttons.length <= 12) {
-    const emojiMatches = buttons.filter((b) => EMOTE_PICKER_LABEL_RX.test(getButtonLabel(b))).length;
-    if (emojiMatches >= 4) return true;
+  if (prev.container && next.trigger && prev.container.contains(next.trigger)) {
+    return true;
   }
-
+  if (prev.trigger && next.container && next.container.contains(prev.trigger)) {
+    return true;
+  }
   return false;
 }
 
-export function findOpenContextPopovers(doc: Document): HTMLElement[] {
-  const results: HTMLElement[] = [];
-  const seen = new Set<HTMLElement>();
-
-  // 1. All visible [role="menu"] popovers (conversation "..." menus AND message 3-dots menus)
-  for (const menu of Array.from(doc.querySelectorAll<HTMLElement>('[role="menu"]'))) {
-    if (menu.closest('[data-mui-popover-ghost="true"]')) continue;
-    if (!isVisibleElement(menu, doc)) continue;
-    if (seen.has(menu)) continue;
-    seen.add(menu);
-    results.push(menu);
-  }
-
-  // 2. Compact floating reaction / emote picker popovers (strictly outside [role="navigation"] and [role="main"])
-  for (const dlg of Array.from(
-    doc.querySelectorAll<HTMLElement>('[role="dialog"], [role="toolbar"]'),
-  )) {
-    if (dlg.closest('[data-mui-popover-ghost="true"]')) continue;
-    if (dlg.closest('[role="navigation"]')) continue;
-    if (!isVisibleElement(dlg, doc)) continue;
-    if (!isReactionPopoverDialog(dlg)) continue;
-    if (seen.has(dlg)) continue;
-    seen.add(dlg);
-    results.push(dlg);
-  }
-
-  // Deduplicate nested popovers (e.g. Facebook nests [role="toolbar"] inside [role="dialog"])
-  // so we never tag or spawn two overlapping exit ghosts for the same emote picker!
-  return results.filter(
-    (el) => !results.some((other) => other !== el && other.contains(el)),
-  );
-}
-
-function isMessageMoreOrReactTrigger(el: Element | null): HTMLElement | null {
-  let curr = el instanceof HTMLElement ? el : el?.parentElement ?? null;
-  let depth = 0;
-  while (curr && depth < 5) {
-    if (curr.tagName === 'BUTTON' || curr.getAttribute('role') === 'button') {
-      if (
-        matchesAny(curr, MORE_BUTTON_PATTERNS) ||
-        matchesAny(curr, THREE_DOTS_PATTERNS) ||
-        matchesAny(curr, REACT_BUTTON_PATTERNS)
-      ) {
-        return curr;
-      }
-      return null;
+function copyThemeCssVariables(source: HTMLElement, target: HTMLElement): void {
+  const style = source.style;
+  for (let i = 0; i < style.length; i++) {
+    const prop = style.item(i);
+    if (prop.startsWith('--')) {
+      target.style.setProperty(prop, style.getPropertyValue(prop));
     }
-    curr = curr.parentElement;
-    depth++;
   }
-  return null;
 }
 
 export function createContextMenuController(
@@ -296,40 +445,54 @@ export function createContextMenuController(
   let started = false;
   let isSyntheticTrigger = false;
   let isSyntheticEscape = false;
-  interface ExitGhostSnapshot {
-    source: HTMLElement;
-    clone: HTMLElement;
-    expiresAt: number;
-  }
 
   let lastOpenedTriggerBtn: HTMLElement | null = null;
   let lastOpenedTargetContainer: HTMLElement | null = null;
-  let rightDownHadOpenPopover = false;
-  let rightDownPrevTrigger: HTMLElement | null = null;
-  let rightDownPrevContainer: HTMLElement | null = null;
-  let rightDownAt = 0;
-  let popoverObserver: MutationObserver | null = null;
+  let pendingSameTriggerCloseBtn: HTMLElement | null = null;
+  let rightDownSnapshot: RightDownSnapshot | null = null;
+  let popoverTagObserver: MutationObserver | null = null;
+
   const pendingOpenTimers = new Set<ReturnType<typeof setTimeout>>();
   const pendingCleanupTimers = new Set<ReturnType<typeof setTimeout>>();
   const activeRevealedAnchors = new Set<HTMLElement>();
-  const activeGhosts = new Set<HTMLElement>();
-  const pendingExitGhosts = new Map<HTMLElement, ExitGhostSnapshot>();
+  const activeGhosts = new Map<HTMLElement, HTMLElement | null>();
+  const pendingExitGhosts = new Map<HTMLElement, PendingExitGhost>();
 
   const clearOpenTimers = (): void => {
     for (const t of pendingOpenTimers) clearTimeout(t);
     pendingOpenTimers.clear();
   };
 
+  const cancelPendingGhost = (source: HTMLElement): void => {
+    const entry = pendingExitGhosts.get(source);
+    if (!entry) return;
+    pendingExitGhosts.delete(source);
+    clearTimeout(entry.discardTimer);
+    entry.observer?.disconnect();
+  };
+
+  const clearGhosts = (): void => {
+    for (const source of Array.from(pendingExitGhosts.keys())) {
+      cancelPendingGhost(source);
+    }
+    for (const g of activeGhosts.keys()) g.remove();
+    activeGhosts.clear();
+  };
+
+  const clearGhostsForContainer = (container: HTMLElement | null): void => {
+    if (!container) return;
+    for (const [ghost, owner] of Array.from(activeGhosts.entries())) {
+      if (owner === container) {
+        activeGhosts.delete(ghost);
+        ghost.remove();
+      }
+    }
+  };
+
   const clearAllTimers = (): void => {
     clearOpenTimers();
     for (const t of pendingCleanupTimers) clearTimeout(t);
     pendingCleanupTimers.clear();
-  };
-
-  const clearGhosts = (): void => {
-    pendingExitGhosts.clear();
-    for (const g of activeGhosts) g.remove();
-    activeGhosts.clear();
   };
 
   const clearRevealedAnchors = (): void => {
@@ -355,9 +518,16 @@ export function createContextMenuController(
     }
   };
 
-  const captureExitGhostSnapshot = (popover: HTMLElement): ExitGhostSnapshot | null => {
+  const createGhostClone = (popover: HTMLElement): HTMLElement | null => {
     const rect = popover.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return null;
+
+    // Prefer true unscaled layout dimensions when available so closing mid-enter-animation
+    // never squeezes flex items inside the horizontal reaction pill.
+    const layoutW = popover.offsetWidth > 0 ? popover.offsetWidth : rect.width;
+    const layoutH = popover.offsetHeight > 0 ? popover.offsetHeight : rect.height;
+    const left = rect.left + (rect.width - layoutW) / 2;
+    const top = rect.top + (rect.height - layoutH) / 2;
 
     const clone = popover.cloneNode(true) as HTMLElement;
     clone.removeAttribute('id');
@@ -366,8 +536,12 @@ export function createContextMenuController(
     clone.setAttribute('data-mui-popover-ghost', 'true');
     clone.setAttribute('aria-hidden', 'true');
 
-    // Preserve Facebook's theme class (__fb-dark-mode / __fb-light-mode) so CSS variables
-    // like --popover-background don't flash white when mounted directly on document.body!
+    if (popover.getAttribute('aria-orientation') === 'horizontal') {
+      clone.setAttribute('data-mui-ghost-origin', 'bottom');
+    }
+
+    // Preserve Facebook's theme class (__fb-dark-mode / __fb-light-mode) and inline theme CSS variables
+    // so CSS vars (--popover-background, --primary-icon, etc.) stay identical when mounted on document.body.
     const themeHost = popover.closest<HTMLElement>('.__fb-dark-mode, .__fb-light-mode');
     if (themeHost) {
       if (themeHost.classList.contains('__fb-dark-mode')) {
@@ -375,9 +549,10 @@ export function createContextMenuController(
       } else if (themeHost.classList.contains('__fb-light-mode')) {
         clone.classList.add('__fb-light-mode');
       }
+      copyThemeCssVariables(themeHost, clone);
     }
 
-    // Strip ids, roles, and enter-animation tags on descendants so ghosts never replay pop-in or affect a11y
+    // Strip ids, roles, and animation markers on descendants so ghosts never replay pop-in or affect a11y
     for (const node of Array.from(
       clone.querySelectorAll<HTMLElement>('[id], [role], [data-mui-emote-popover]'),
     )) {
@@ -388,12 +563,12 @@ export function createContextMenuController(
 
     const computed = window.getComputedStyle(popover);
     clone.style.setProperty('box-sizing', 'border-box', 'important');
-    clone.style.setProperty('left', `${Number(rect.left.toFixed(2))}px`, 'important');
-    clone.style.setProperty('top', `${Number(rect.top.toFixed(2))}px`, 'important');
+    clone.style.setProperty('left', `${Number(left.toFixed(2))}px`, 'important');
+    clone.style.setProperty('top', `${Number(top.toFixed(2))}px`, 'important');
     clone.style.setProperty('right', 'auto', 'important');
     clone.style.setProperty('bottom', 'auto', 'important');
-    clone.style.setProperty('width', `${Number(rect.width.toFixed(2))}px`, 'important');
-    clone.style.setProperty('height', `${Number(rect.height.toFixed(2))}px`, 'important');
+    clone.style.setProperty('width', `${Number(layoutW.toFixed(2))}px`, 'important');
+    clone.style.setProperty('height', `${Number(layoutH.toFixed(2))}px`, 'important');
     clone.style.setProperty('transform', 'none', 'important');
     clone.style.setProperty('animation', 'none', 'important');
     if (computed.backgroundColor && computed.backgroundColor !== 'rgba(0, 0, 0, 0)') {
@@ -402,17 +577,12 @@ export function createContextMenuController(
     if (computed.borderRadius) clone.style.borderRadius = computed.borderRadius;
     if (computed.boxShadow) clone.style.boxShadow = computed.boxShadow;
 
-    return {
-      source: popover,
-      clone,
-      expiresAt: Date.now() + 180,
-    };
+    return clone;
   };
 
-  const playExitGhost = (snapshot: ExitGhostSnapshot): void => {
-    const { clone } = snapshot;
+  const playExitGhost = (clone: HTMLElement, ownerContainer: HTMLElement | null): void => {
     (doc.body ?? doc.documentElement)?.appendChild(clone);
-    activeGhosts.add(clone);
+    activeGhosts.set(clone, ownerContainer);
 
     void clone.offsetWidth;
     clone.setAttribute('data-mui-ghost-out', 'true');
@@ -425,34 +595,66 @@ export function createContextMenuController(
     pendingCleanupTimers.add(cleanupTimer);
   };
 
-  // Mount ghost ONLY once the real popover is actually gone/hidden so real popover + ghost
-  // NEVER overlap on screen (eliminating double-shadow & blink flickers)!
+  // Mount ghost ONLY once the real popover is detached or hidden (e.g. p3[hidden=""]),
+  // guaranteeing zero overlap frame and zero late zombie pop-back!
   const flushPendingExitGhosts = (): void => {
     if (pendingExitGhosts.size === 0) return;
-    const now = Date.now();
-    for (const [source, snapshot] of Array.from(pendingExitGhosts.entries())) {
-      const closed = !source.isConnected || !isVisibleElement(source, doc);
-      if (closed) {
-        pendingExitGhosts.delete(source);
-        playExitGhost(snapshot);
-      } else if (now >= snapshot.expiresAt) {
-        pendingExitGhosts.delete(source);
+    for (const [source, entry] of Array.from(pendingExitGhosts.entries())) {
+      if (!source.isConnected || !isPopoverVisible(source, doc)) {
+        cancelPendingGhost(source);
+        playExitGhost(entry.clone, entry.ownerContainer);
       }
     }
   };
 
-  const queueExitGhost = (popover: HTMLElement): void => {
+  const queueExitGhost = (popover: HTMLElement, ownerContainer: HTMLElement | null = null): void => {
     if (pendingExitGhosts.has(popover)) return;
-    const snapshot = captureExitGhostSnapshot(popover);
-    if (!snapshot) return;
-    pendingExitGhosts.set(popover, snapshot);
+    const clone = createGhostClone(popover);
+    if (!clone) return;
 
-    const expireTimer = setTimeout(() => {
-      pendingCleanupTimers.delete(expireTimer);
-      flushPendingExitGhosts();
-      pendingExitGhosts.delete(popover);
-    }, 190);
-    pendingCleanupTimers.add(expireTimer);
+    const resolvedOwner =
+      ownerContainer ??
+      resolveTriggerContainer(findExpandedMenuTriggers(doc)[0] ?? lastOpenedTriggerBtn) ??
+      lastOpenedTargetContainer;
+
+    let observer: MutationObserver | null = null;
+    if (typeof MutationObserver !== 'undefined') {
+      observer = new MutationObserver(() => {
+        if (!pendingExitGhosts.has(popover)) return;
+        if (!popover.isConnected || !isPopoverVisible(popover, doc)) {
+          cancelPendingGhost(popover);
+          playExitGhost(clone, resolvedOwner);
+        }
+      });
+
+      // Watch both DOM detachment (right-click / outside left-click) AND ancestor hidden/style/class
+      // mutations (Facebook hides the emote picker's portal wrapper via hidden="" on Escape / React re-click!).
+      if (doc.body) {
+        observer.observe(doc.body, { childList: true, subtree: true });
+      }
+      let anc: HTMLElement | null = popover;
+      while (anc && anc !== doc.body && anc !== doc.documentElement) {
+        observer.observe(anc, {
+          attributes: true,
+          attributeFilter: ['hidden', 'style', 'class', 'aria-hidden'],
+        });
+        anc = anc.parentElement;
+      }
+    }
+
+    // Strict discard-only TTL: if the popover didn't actually close within 80ms,
+    // silently drop the snapshot — NEVER play a delayed zombie ghost!
+    const discardTimer = setTimeout(() => {
+      cancelPendingGhost(popover);
+    }, PENDING_GHOST_MAX_WAIT_MS);
+
+    pendingExitGhosts.set(popover, {
+      source: popover,
+      clone,
+      ownerContainer: resolvedOwner,
+      observer,
+      discardTimer,
+    });
   };
 
   const dispatchEscapeToClose = (popovers: HTMLElement[]): void => {
@@ -470,13 +672,12 @@ export function createContextMenuController(
         pop.dispatchEvent(new KeyboardEvent('keydown', escInit));
       }
       // Only dispatch Escape to activeElement if it belongs to one of the open popovers
-      // (NEVER blast global Escape onto document.body/window indiscriminately, which can trigger
-      // Messenger's scroll-to-bottom / composer-focus shortcut when scrolled up in a chat!)
+      // (never blast global Escape onto document.body unnecessarily, which can trigger Messenger scroll-to-bottom).
       const active = doc.activeElement;
       if (active && popovers.some((p) => p.contains(active))) {
         active.dispatchEvent(new KeyboardEvent('keydown', escInit));
       }
-      const stillOpen = popovers.some((p) => isVisibleElement(p, doc));
+      const stillOpen = popovers.some((p) => isPopoverVisible(p, doc));
       if (stillOpen) {
         doc.body?.dispatchEvent(new KeyboardEvent('keydown', escInit));
       }
@@ -485,7 +686,7 @@ export function createContextMenuController(
     }
   };
 
-  const dismissOpenPopovers = (animate = true, skipTriggerFallback = false): boolean => {
+  const dismissOpenPopovers = (animate = true): boolean => {
     const openPopovers = findOpenContextPopovers(doc);
     if (openPopovers.length === 0) {
       clearRevealedAnchors();
@@ -498,24 +699,13 @@ export function createContextMenuController(
       }
     }
 
+    // Strictly idempotent close via Escape ONLY — NEVER call prevTrigger.click() as a fallback!
+    // Trigger buttons are toggles (!open), so clicking one while Escape or Facebook's native
+    // outside-click handler is also closing the menu causes double-toggle re-open bugs.
     dispatchEscapeToClose(openPopovers);
     clearRevealedAnchors();
-
-    // Fallback: if a Facebook button-owned popover ignored Escape, toggle its trigger button closed
-    const prevTrigger = lastOpenedTriggerBtn;
     lastOpenedTriggerBtn = null;
     lastOpenedTargetContainer = null;
-    if (!skipTriggerFallback && prevTrigger && prevTrigger.isConnected) {
-      const stillOpen = openPopovers.some((p) => p.isConnected && isVisibleElement(p, doc));
-      if (stillOpen && prevTrigger.getAttribute('aria-expanded') === 'true') {
-        isSyntheticTrigger = true;
-        try {
-          prevTrigger.click();
-        } finally {
-          isSyntheticTrigger = false;
-        }
-      }
-    }
 
     if (animate) {
       flushPendingExitGhosts();
@@ -524,112 +714,31 @@ export function createContextMenuController(
     return true;
   };
 
-  const triggerNativeClick = (
+  const clickTriggerToOpen = (
     btn: HTMLElement,
     targetContainer: HTMLElement | null = null,
   ): void => {
+    if (!btn.isConnected) return;
+    // Ground-truth guard: never click a trigger whose menu is already open (prevents inverted open->close toggles!)
+    if (btn.getAttribute('aria-expanded') === 'true') {
+      lastOpenedTriggerBtn = btn;
+      lastOpenedTargetContainer = targetContainer ?? resolveTriggerContainer(btn);
+      return;
+    }
+
+    const resolvedContainer = targetContainer ?? resolveTriggerContainer(btn);
+    clearGhostsForContainer(resolvedContainer);
     revealHiddenAncestors(btn);
     lastOpenedTriggerBtn = btn;
-    lastOpenedTargetContainer = targetContainer;
+    lastOpenedTargetContainer = resolvedContainer;
+
     isSyntheticTrigger = true;
     try {
-      const opts: MouseEventInit = { bubbles: true, cancelable: true, button: 0 };
-      btn.dispatchEvent(new MouseEvent('pointerdown', opts));
-      btn.dispatchEvent(new MouseEvent('pointerup', opts));
+      // Plain click() only — dispatching fake pointerdown/pointerup triggers Facebook's global
+      // outside-pointerdown dismiss handlers right before click and causes open/close flicker races.
       btn.click();
     } finally {
       isSyntheticTrigger = false;
-    }
-  };
-
-  const onDismissKeyDown = (event: KeyboardEvent): void => {
-    if (isSyntheticEscape) return;
-    if (event.key === 'Escape') {
-      const openPopovers = findOpenContextPopovers(doc);
-      for (const pop of openPopovers) {
-        queueExitGhost(pop);
-      }
-      clearRevealedAnchors();
-      lastOpenedTriggerBtn = null;
-      lastOpenedTargetContainer = null;
-      queueMicrotask(() => flushPendingExitGhosts());
-    }
-  };
-
-  // Single-menu enforcement + reliable click-outside dismissal for ALL context menus
-  // (including conversation "..." menus, emote pickers, AND message 3-dots menus!)
-  const onDocumentPointerDownCapture = (event: MouseEvent): void => {
-    if (isSyntheticTrigger) return;
-
-    const target = event.target instanceof Element ? event.target : null;
-    const openPopovers = findOpenContextPopovers(doc);
-
-    // Track right-click down BEFORE Facebook's mousedown handler can close an open popover,
-    // so the subsequent contextmenu event knows whether the user right-clicked the SAME target!
-    if (event.button === 2) {
-      if (openPopovers.length > 0 && (!target || !openPopovers.some((pop) => pop.contains(target)))) {
-        rightDownHadOpenPopover = true;
-        rightDownPrevTrigger = lastOpenedTriggerBtn;
-        rightDownPrevContainer = lastOpenedTargetContainer;
-        rightDownAt = Date.now();
-        for (const pop of openPopovers) {
-          queueExitGhost(pop);
-        }
-      } else {
-        rightDownHadOpenPopover = false;
-        rightDownPrevTrigger = null;
-        rightDownPrevContainer = null;
-      }
-      return;
-    }
-
-    if (event.button !== 0) return;
-
-    if (openPopovers.length === 0) {
-      // Track manual clicks on message 3-dots or reaction triggers too!
-      const trigger = isMessageMoreOrReactTrigger(target);
-      if (trigger) {
-        lastOpenedTriggerBtn = trigger;
-        lastOpenedTargetContainer =
-          trigger.closest<HTMLElement>(
-            '[data-scope="messages_table"], [role="row"], [role="article"], article',
-          ) ?? null;
-      }
-      return;
-    }
-
-    // Clicking an item INSIDE an open menu -> let Facebook execute it, then clean up revealed anchors
-    if (target && openPopovers.some((pop) => pop.contains(target))) {
-      const t = setTimeout(() => {
-        pendingCleanupTimers.delete(t);
-        clearRevealedAnchors();
-      }, 100);
-      pendingCleanupTimers.add(t);
-      return;
-    }
-
-    // Clicking the SAME trigger button that opened the active menu -> queue exit ghost so it plays
-    // the exact frame Facebook unmounts the popover (never overlapping while button is held down)
-    const clickedTrigger = isMessageMoreOrReactTrigger(target);
-    if (clickedTrigger && clickedTrigger === lastOpenedTriggerBtn) {
-      for (const pop of openPopovers) {
-        queueExitGhost(pop);
-      }
-      clearRevealedAnchors();
-      lastOpenedTriggerBtn = null;
-      lastOpenedTargetContainer = null;
-      return;
-    }
-
-    // Clicking ANYWHERE outside (empty area, another chat, another message, or a DIFFERENT 3-dots button!)
-    // -> Immediately close all currently open menus with smooth exit animation while letting the click proceed!
-    dismissOpenPopovers(true, Boolean(clickedTrigger));
-    if (clickedTrigger) {
-      lastOpenedTriggerBtn = clickedTrigger;
-      lastOpenedTargetContainer =
-        clickedTrigger.closest<HTMLElement>(
-          '[data-scope="messages_table"], [role="row"], [role="article"], article',
-        ) ?? null;
     }
   };
 
@@ -642,7 +751,7 @@ export function createContextMenuController(
     const runNow = (): void => {
       const immediate = finder();
       if (immediate) {
-        triggerNativeClick(immediate, targetContainer);
+        clickTriggerToOpen(immediate, targetContainer);
         return;
       }
 
@@ -653,7 +762,7 @@ export function createContextMenuController(
           pendingOpenTimers.delete(timer);
           const found = finder();
           if (found) {
-            triggerNativeClick(found, targetContainer);
+            clickTriggerToOpen(found, targetContainer);
           } else if (!isFinal) {
             for (const t of hoverTargets) dispatchHoverSignals(t);
             attempt(80, true);
@@ -676,29 +785,151 @@ export function createContextMenuController(
     }
   };
 
-  const consumeRightDownContext = (): {
+  const consumeRightClickContext = (): {
     hadPriorPopover: boolean;
-    prevTrigger: HTMLElement | null;
-    prevContainer: HTMLElement | null;
+    trigger: HTMLElement | null;
+    container: HTMLElement | null;
   } => {
     const openNow = findOpenContextPopovers(doc).length > 0;
-    const recentRightDown = rightDownHadOpenPopover && Date.now() - rightDownAt < 300;
-    const prevTrigger = openNow ? lastOpenedTriggerBtn : recentRightDown ? rightDownPrevTrigger : null;
-    const prevContainer = openNow
-      ? lastOpenedTargetContainer
-      : recentRightDown
-        ? rightDownPrevContainer
-        : null;
+    const recentRightDown =
+      rightDownSnapshot !== null &&
+      rightDownSnapshot.hadOpenPopover &&
+      Date.now() - rightDownSnapshot.at < RIGHT_DOWN_CONTEXT_TTL_MS;
 
-    rightDownHadOpenPopover = false;
-    rightDownPrevTrigger = null;
-    rightDownPrevContainer = null;
+    let trigger: HTMLElement | null = null;
+    let container: HTMLElement | null = null;
 
+    if (openNow) {
+      const liveExpanded = findExpandedMenuTriggers(doc)[0] ?? lastOpenedTriggerBtn;
+      trigger = liveExpanded;
+      container = resolveTriggerContainer(liveExpanded) ?? lastOpenedTargetContainer;
+    } else if (recentRightDown && rightDownSnapshot) {
+      trigger = rightDownSnapshot.trigger;
+      container = rightDownSnapshot.container;
+    }
+
+    rightDownSnapshot = null;
     return {
       hadPriorPopover: openNow || recentRightDown,
-      prevTrigger,
-      prevContainer,
+      trigger,
+      container,
     };
+  };
+
+  const onDismissKeyDown = (event: KeyboardEvent): void => {
+    if (isSyntheticEscape || event.key !== 'Escape') return;
+    const openPopovers = findOpenContextPopovers(doc);
+    for (const pop of openPopovers) {
+      queueExitGhost(pop);
+    }
+    clearRevealedAnchors();
+    lastOpenedTriggerBtn = null;
+    lastOpenedTargetContainer = null;
+    queueMicrotask(() => flushPendingExitGhosts());
+  };
+
+  const onDocumentPointerDownCapture = (event: MouseEvent): void => {
+    if (isSyntheticTrigger) return;
+
+    const target = event.target instanceof Element ? event.target : null;
+    const openPopovers = findOpenContextPopovers(doc);
+
+    // 1. Right-click down: snapshot open menu owner BEFORE Facebook's native mousedown closes/detaches it
+    if (event.button === 2) {
+      pendingSameTriggerCloseBtn = null;
+      if (openPopovers.length > 0 && (!target || !openPopovers.some((pop) => pop.contains(target)))) {
+        const ownerTrigger = findExpandedMenuTriggers(doc)[0] ?? lastOpenedTriggerBtn;
+        const ownerContainer = resolveTriggerContainer(ownerTrigger) ?? lastOpenedTargetContainer;
+        rightDownSnapshot = {
+          hadOpenPopover: true,
+          trigger: ownerTrigger,
+          container: ownerContainer,
+          at: Date.now(),
+        };
+        for (const pop of openPopovers) {
+          queueExitGhost(pop);
+        }
+      } else {
+        rightDownSnapshot = null;
+      }
+      return;
+    }
+
+    if (event.button !== 0) return;
+
+    const clickedTrigger = findClickedMenuTrigger(target);
+
+    // 2. No open popovers -> just track manual trigger clicks cleanly
+    if (openPopovers.length === 0) {
+      pendingSameTriggerCloseBtn = null;
+      if (clickedTrigger) {
+        lastOpenedTriggerBtn = clickedTrigger;
+        lastOpenedTargetContainer = resolveTriggerContainer(clickedTrigger);
+      }
+      return;
+    }
+
+    // 3. Clicking INSIDE an open popover (e.g. picking an emoji or menu action) -> do not interfere
+    if (target && openPopovers.some((pop) => pop.contains(target))) {
+      pendingSameTriggerCloseBtn = null;
+      const t = setTimeout(() => {
+        pendingCleanupTimers.delete(t);
+        clearRevealedAnchors();
+      }, 120);
+      pendingCleanupTimers.add(t);
+      return;
+    }
+
+    // 4. Left-clicking an ALREADY-EXPANDED trigger (e.g. React button with aria-expanded="true")
+    // -> NEVER dispatch Escape on pointerdown (which would close on pointerdown then reopen on click!).
+    // Queue short-lived (80ms discard-only) exit ghost to catch mousedown-close, AND remember it
+    // for click-capture in case the user holds the mouse button >80ms before releasing.
+    const isSameExpandedTrigger = Boolean(
+      clickedTrigger &&
+        (clickedTrigger.getAttribute('aria-expanded') === 'true' ||
+          clickedTrigger === lastOpenedTriggerBtn),
+    );
+    if (isSameExpandedTrigger && clickedTrigger) {
+      pendingSameTriggerCloseBtn = clickedTrigger;
+      for (const pop of openPopovers) {
+        queueExitGhost(pop);
+      }
+      clearRevealedAnchors();
+      lastOpenedTriggerBtn = null;
+      lastOpenedTargetContainer = null;
+      return;
+    }
+
+    // 5. Clicking ANYWHERE outside (empty space, another chat/message, or a DIFFERENT trigger)
+    // -> Close currently open popover cleanly with single-menu enforcement while letting the click proceed.
+    pendingSameTriggerCloseBtn = null;
+    dismissOpenPopovers(true);
+    if (clickedTrigger) {
+      lastOpenedTriggerBtn = clickedTrigger;
+      lastOpenedTargetContainer = resolveTriggerContainer(clickedTrigger);
+    }
+  };
+
+  // Capture left-clicks on an already-expanded trigger at the exact click moment (t=0ms before React closes it)
+  // so exit ghosts play frame-synchronously even on slow mouse holds, and never fire if the user drags off.
+  const onDocumentClickCapture = (event: MouseEvent): void => {
+    if (isSyntheticTrigger || event.button !== 0) return;
+    const target = event.target instanceof Element ? event.target : null;
+    const clickedTrigger = findClickedMenuTrigger(target);
+    const matchesPendingSame =
+      pendingSameTriggerCloseBtn !== null && clickedTrigger === pendingSameTriggerCloseBtn;
+    pendingSameTriggerCloseBtn = null;
+
+    if (!clickedTrigger) return;
+    if (clickedTrigger.getAttribute('aria-expanded') !== 'true' && !matchesPendingSame) return;
+
+    const openPopovers = findOpenContextPopovers(doc);
+    for (const pop of openPopovers) {
+      queueExitGhost(pop);
+    }
+    clearRevealedAnchors();
+    lastOpenedTriggerBtn = null;
+    lastOpenedTargetContainer = null;
   };
 
   const onContextMenuCapture = (event: MouseEvent): void => {
@@ -716,40 +947,34 @@ export function createContextMenuController(
     if (target.closest('[role="dialog"], [role="menu"]')) return;
 
     // 1. Right-click on a left-sidebar conversation row -> toggle/open native "..." menu
-    const nav = target.closest<HTMLElement>('[role="navigation"]');
-    if (nav) {
-      const threadRow =
-        target.closest<HTMLElement>('[role="row"]') ??
-        target.closest<HTMLElement>('[data-mui-chat-card="true"]');
-      if (threadRow && threadRow.querySelector('a[href*="/messages/"]')) {
-        event.preventDefault();
-        event.stopPropagation();
+    const threadRow = findThreadRowContainer(target);
+    if (threadRow) {
+      event.preventDefault();
+      event.stopPropagation();
 
-        clearOpenTimers();
-        const { hadPriorPopover, prevTrigger, prevContainer } = consumeRightDownContext();
-        const nextDots = findThreadMenuButton(threadRow);
-        const isSameTarget =
-          hadPriorPopover &&
-          ((prevContainer !== null && prevContainer === threadRow) ||
-            (prevTrigger !== null && nextDots !== null && prevTrigger === nextDots));
+      clearOpenTimers();
+      const prior = consumeRightClickContext();
+      const nextDots = findThreadMenuButton(threadRow);
+      const sameTarget =
+        prior.hadPriorPopover &&
+        isSameMenuTarget(prior, { trigger: nextDots, container: threadRow }, false);
 
-        const dismissedNow = dismissOpenPopovers(true);
-        flushPendingExitGhosts();
-        if (isSameTarget) {
-          lastOpenedTriggerBtn = null;
-          lastOpenedTargetContainer = null;
-          return;
-        }
-
-        const anchor = threadRow.querySelector<HTMLElement>('a[href*="/messages/"]');
-        scheduleFindAndClick(
-          [threadRow, anchor],
-          () => findThreadMenuButton(threadRow),
-          dismissedNow || hadPriorPopover ? REOPEN_DELAY_MS : 0,
-          threadRow,
-        );
+      const dismissedNow = dismissOpenPopovers(true);
+      flushPendingExitGhosts();
+      if (sameTarget) {
+        lastOpenedTriggerBtn = null;
+        lastOpenedTargetContainer = null;
         return;
       }
+
+      const anchor = threadRow.querySelector<HTMLElement>('a[href*="/messages/"]');
+      scheduleFindAndClick(
+        [threadRow, anchor],
+        () => findThreadMenuButton(threadRow),
+        dismissedNow || prior.hadPriorPopover ? REOPEN_DELAY_MS : 0,
+        threadRow,
+      );
+      return;
     }
 
     // 2. Right-click on a message inside [role="main"] -> toggle/open native emote/reaction picker
@@ -758,11 +983,14 @@ export function createContextMenuController(
       if (hasSelectedText()) return;
       if (isInsideChatHeaderOrComposer(main, target)) return;
 
-      const nextReactBtn = findMessageReactButtonForTarget(main, target, event.clientY);
+      const msgContainer = findMessageContainer(main, target);
+      const nextReactBtn = findMessageReactButtonForTarget(main, target, event.clientY, msgContainer);
       const isMessageSurface = Boolean(
-        target.closest(
-          '[role="row"], [role="listitem"], [data-scope="messages_table"], [role="article"], article, [dir="auto"], [role="presentation"], img, video, svg',
-        ) || nextReactBtn,
+        msgContainer ||
+          nextReactBtn ||
+          target.closest(
+            '[role="row"], [role="listitem"], [data-scope="messages_table"], [role="article"], article, [dir="auto"], [role="presentation"], img, video, svg',
+          ),
       );
       if (!isMessageSurface) return;
 
@@ -770,50 +998,37 @@ export function createContextMenuController(
       event.stopPropagation();
 
       clearOpenTimers();
-      const { hadPriorPopover, prevTrigger, prevContainer } = consumeRightDownContext();
-      const msgContainer =
-        target.closest<HTMLElement>(
-          '[data-scope="messages_table"], [role="row"], [role="article"], article',
-        ) ??
-        nextReactBtn?.closest<HTMLElement>(
-          '[data-scope="messages_table"], [role="row"], [role="article"], article',
-        ) ??
-        null;
-
-      const isSameTarget =
-        hadPriorPopover &&
-        ((prevContainer !== null && msgContainer !== null && prevContainer === msgContainer) ||
-          (prevTrigger !== null && nextReactBtn !== null && prevTrigger === nextReactBtn));
+      const prior = consumeRightClickContext();
+      const sameTarget =
+        prior.hadPriorPopover &&
+        isSameMenuTarget(prior, { trigger: nextReactBtn, container: msgContainer }, true);
 
       const dismissedNow = dismissOpenPopovers(true);
       flushPendingExitGhosts();
-      if (isSameTarget) {
+      if (sameTarget) {
         lastOpenedTriggerBtn = null;
         lastOpenedTargetContainer = null;
         return;
       }
 
-      const hoverTargets = collectMessageHoverTargets(main, target);
+      const hoverTargets = collectMessageHoverTargets(main, target, msgContainer);
       scheduleFindAndClick(
         hoverTargets,
-        () => findMessageReactButtonForTarget(main, target, event.clientY),
-        dismissedNow || hadPriorPopover ? REOPEN_DELAY_MS : 0,
+        () => findMessageReactButtonForTarget(main, target, event.clientY, msgContainer),
+        dismissedNow || prior.hadPriorPopover ? REOPEN_DELAY_MS : 0,
         msgContainer,
       );
     }
   };
 
-  // Tag compact reaction pickers on mount (strictly outer-most container, never nested children)
-  // AND flush any queued exit ghosts the instant their source popover unmounts!
-  const onPopoverMutations = (mutations: MutationRecord[]): void => {
-    if (pendingExitGhosts.size > 0) {
-      flushPendingExitGhosts();
-    }
+  // Tag compact fallback reaction dialogs/toolbars (outside [role="main"]) for enter animation
+  const onPopoverTagMutations = (mutations: MutationRecord[]): void => {
     for (const mut of mutations) {
       for (const node of Array.from(mut.addedNodes)) {
         if (!(node instanceof HTMLElement)) continue;
         if (node.getAttribute('data-mui-popover-ghost') === 'true') continue;
         if (node.closest('[data-mui-popover-ghost="true"]')) continue;
+
         const candidates = [
           node,
           ...Array.from(node.querySelectorAll<HTMLElement>('[role="dialog"], [role="toolbar"]')),
@@ -838,9 +1053,10 @@ export function createContextMenuController(
       doc.addEventListener('contextmenu', onContextMenuCapture, true);
       window.addEventListener('keydown', onDismissKeyDown, true);
       doc.addEventListener('pointerdown', onDocumentPointerDownCapture, true);
+      doc.addEventListener('click', onDocumentClickCapture, true);
       if (doc.body && typeof MutationObserver !== 'undefined') {
-        popoverObserver = new MutationObserver(onPopoverMutations);
-        popoverObserver.observe(doc.body, { childList: true, subtree: true });
+        popoverTagObserver = new MutationObserver(onPopoverTagMutations);
+        popoverTagObserver.observe(doc.body, { childList: true, subtree: true });
       }
     },
 
@@ -849,15 +1065,15 @@ export function createContextMenuController(
         doc.removeEventListener('contextmenu', onContextMenuCapture, true);
         window.removeEventListener('keydown', onDismissKeyDown, true);
         doc.removeEventListener('pointerdown', onDocumentPointerDownCapture, true);
+        doc.removeEventListener('click', onDocumentClickCapture, true);
         started = false;
       }
-      popoverObserver?.disconnect();
-      popoverObserver = null;
+      popoverTagObserver?.disconnect();
+      popoverTagObserver = null;
       lastOpenedTriggerBtn = null;
       lastOpenedTargetContainer = null;
-      rightDownHadOpenPopover = false;
-      rightDownPrevTrigger = null;
-      rightDownPrevContainer = null;
+      pendingSameTriggerCloseBtn = null;
+      rightDownSnapshot = null;
       clearAllTimers();
       clearGhosts();
       clearRevealedAnchors();

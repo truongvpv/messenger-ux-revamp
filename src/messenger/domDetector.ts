@@ -375,10 +375,10 @@ export function hasOpenFacebookDialogOrMenu(
     doc.querySelectorAll<HTMLElement>('[role="dialog"], [role="menu"], [aria-modal="true"]'),
   );
   for (const el of overlays) {
+    if (el.closest('[data-mui-popover-ghost="true"]')) continue;
     if (sidebarEl && (el === sidebarEl || sidebarEl.contains(el))) continue;
     if (el.contains(sidebarEl)) continue;
-    const style = window.getComputedStyle(el);
-    if (style.display === 'none' || style.visibility === 'hidden') continue;
+    if (isElementCssOrAttrHidden(el)) continue;
     return true;
   }
   return false;

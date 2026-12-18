@@ -1715,10 +1715,35 @@ html[data-mui-plus="on"][data-mui-theme="light"]:not([data-mui-skin="oled"]) #mu
   }
 }
 
+@keyframes mui-emote-popover-enter {
+  0% {
+    opacity: 0;
+    scale: 0.92;
+    translate: 0 4px;
+  }
+  100% {
+    opacity: 1;
+    scale: 1;
+    translate: 0 0;
+  }
+}
+
 html[data-mui-plus="on"] [role="menu"],
 html[data-mui-plus="on"] [data-mui-emote-popover="true"] {
-  animation: mui-popover-enter 175ms var(--mui-spring-ease) both;
+  animation: mui-popover-enter 165ms var(--mui-spring-ease) both;
   transform-origin: top center;
+}
+
+html[data-mui-plus="on"] [role="menu"][aria-orientation="horizontal"] {
+  animation: mui-emote-popover-enter 155ms var(--mui-spring-ease) both;
+  transform-origin: bottom center;
+}
+
+/* Never double-animate nested [role="menu"] inside [role="menu"] (e.g. FB message More actions) */
+html[data-mui-plus="on"] [role="menu"] [role="menu"],
+html[data-mui-plus="on"] [role="menu"] [data-mui-emote-popover="true"],
+html[data-mui-plus="on"] [data-mui-emote-popover="true"] [role="menu"] {
+  animation: none !important;
 }
 
 [data-mui-popover-ghost="true"],
@@ -1734,23 +1759,31 @@ html[data-mui-plus="on"] [data-mui-emote-popover="true"] {
   min-height: 0 !important;
   max-width: none !important;
   max-height: none !important;
-  transform-origin: center center !important;
+  transform-origin: top center !important;
   pointer-events: none !important;
   z-index: 2147482950 !important;
   opacity: 1;
   scale: 1;
   translate: 0 0;
   transition:
-    opacity 140ms ease-out,
-    scale 140ms ease-out,
-    translate 140ms ease-out !important;
+    opacity 125ms ease-out,
+    scale 125ms ease-out,
+    translate 125ms ease-out !important;
   will-change: opacity, scale, translate;
+}
+
+[data-mui-popover-ghost="true"][data-mui-ghost-origin="bottom"] {
+  transform-origin: bottom center !important;
 }
 
 [data-mui-popover-ghost="true"][data-mui-ghost-out="true"] {
   opacity: 0 !important;
-  scale: 0.93 !important;
+  scale: 0.94 !important;
   translate: 0 -4px !important;
+}
+
+[data-mui-popover-ghost="true"][data-mui-ghost-origin="bottom"][data-mui-ghost-out="true"] {
+  translate: 0 3px !important;
 }
 
 /* ==========================================================================

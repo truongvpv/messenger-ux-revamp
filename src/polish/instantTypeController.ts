@@ -238,6 +238,11 @@ export function createInstantTypeController(
     if (event.button !== 0) {
       isPointerDown = false;
       lastPointerDragMoved = false;
+      if (event.button === 2) {
+        // Right-clicking a message opens/toggles Messenger's emote picker; never steal focus
+        // back to the composer via focusin while the right-click popover flow is settling.
+        lastDragOrMultiClickAt = Date.now();
+      }
       return;
     }
     isPointerDown = true;

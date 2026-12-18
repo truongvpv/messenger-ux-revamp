@@ -1,6 +1,5 @@
 import { createRouteGuard, type RouteGuard } from '../core/routeGuard';
 import {
-  extractActiveConversationInfo,
   findActiveMainContainer,
   findRightSidebarContainer,
   isDarkTheme,
@@ -50,7 +49,6 @@ import {
   getLeftSidebarBg,
   getRightSidebarBg,
   getSettings,
-  saveLiveStatus,
   saveSettings,
   subscribeLeftSidebarBg,
   subscribeRightSidebarBg,
@@ -109,7 +107,6 @@ export function createPolishController(doc: Document = document): PolishControll
   let unsubRightBg: (() => void) | null = null;
   let unsubLeftBg: (() => void) | null = null;
   let mounted = false;
-  let lastStatusFingerprint = '';
   let taggedMsgStream: HTMLElement | null = null;
 
   const syncReadingStreamTarget = (): void => {
@@ -268,28 +265,10 @@ export function createPolishController(doc: Document = document): PolishControll
     topBarController?.sync();
     privacyShieldController?.sync();
     mediaLightboxController?.sync();
-    const chatRowsCount = chatRowEnhancer?.sync() ?? 0;
+    chatRowEnhancer?.sync();
     leftSidebarController?.sync();
     railTooltipController?.sync();
-    const sidebarState = sidebarController?.sync() ?? {
-      infoButtonFound: false,
-      rightSidebarOpen: false,
-    };
-    const dark = isDarkTheme(doc);
-    const info = extractActiveConversationInfo(doc, window.location.pathname);
-
-    const payload = {
-      chatRowsCount,
-      infoButtonFound: sidebarState.infoButtonFound,
-      rightSidebarOpen: sidebarState.rightSidebarOpen,
-      isDark: dark,
-      activeConversationName: info.name,
-    };
-    const fp = JSON.stringify(payload);
-    if (fp !== lastStatusFingerprint) {
-      lastStatusFingerprint = fp;
-      void saveLiveStatus({ updatedAt: Date.now(), ...payload });
-    }
+    sidebarController?.sync();
   };
 
   const scheduleSync = (): void => {

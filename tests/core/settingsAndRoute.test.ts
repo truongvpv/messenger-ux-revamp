@@ -2,10 +2,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   clearRightSidebarBg,
   DEFAULT_SETTINGS,
-  getLiveStatus,
   getRightSidebarBg,
   getSettings,
-  saveLiveStatus,
   saveRightSidebarBg,
   saveSettings,
   subscribeSettings,
@@ -141,17 +139,6 @@ describe('shared/settings & core/routeGuard', () => {
 
     expect(await getSettings()).toEqual(DEFAULT_SETTINGS);
     expect(await saveSettings({ skin: 'oled' })).toEqual({ ...DEFAULT_SETTINGS, skin: 'oled' });
-    await expect(
-      saveLiveStatus({
-        updatedAt: 1,
-        chatRowsCount: 0,
-        infoButtonFound: false,
-        rightSidebarOpen: false,
-        isDark: true,
-        activeConversationName: '',
-      }),
-    ).resolves.toBeUndefined();
-    expect(await getLiveStatus()).toBeNull();
     expect(await getRightSidebarBg()).toBeNull();
     await expect(
       saveRightSidebarBg({ dataUrl: 'data:image/png;base64,AA==', dimOpacity: 0.4 }),

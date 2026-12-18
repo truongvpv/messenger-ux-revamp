@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, fireEvent, cleanup, waitFor } from '@testing-library/preact';
 import { createPolishController } from '../../src/content/controller';
 import { POLISH_STYLE_ID } from '../../src/polish/polishStyles';
-import { saveLiveStatus, saveSettings } from '../../src/shared/settings';
+import { saveSettings } from '../../src/shared/settings';
 import { PopupApp } from '../../src/popup/PopupApp';
 
 type ChangeListener = (
@@ -84,16 +84,20 @@ describe('content/controller & popup/PopupApp', () => {
     ctrl.stop();
   });
 
-  it('renders PopupApp with feature switches, hover intensity control, and live detection status', async () => {
-    await saveLiveStatus({
-      updatedAt: Date.now(),
-      chatRowsCount: 17,
-      infoButtonFound: true,
-      rightSidebarOpen: false,
-      isDark: true,
-      activeConversationName: 'Phạm Hiếu',
-    });
+  it('never writes the name of the open conversation to storage', async () => {
+    document.querySelector('[role="main"]')!.insertAdjacentHTML('afterbegin', '<header><h2>Phạm Hiếu</h2></header>');
+    const ctrl = createPolishController(document);
+    await ctrl.start();
+    await saveSettings({ hoverIntensity: 'snappy' });
 
+    const stored = JSON.stringify(await chrome.storage.local.get());
+    expect(stored).toContain('snappy');
+    expect(stored).not.toContain('Phạm Hiếu');
+
+    ctrl.stop();
+  });
+
+  it('renders PopupApp with feature switches and hover intensity control', async () => {
     const { getByText, getByLabelText, queryByText } = render(<PopupApp />);
 
     await waitFor(() => {
@@ -113,8 +117,6 @@ describe('content/controller & popup/PopupApp', () => {
     });
     expect(queryByText(/Rail hover tooltips/i)).toBeNull();
     expect(queryByText(/Instant type/i)).toBeNull();
-    expect(queryByText(/17 chats/i)).toBeNull();
-    expect(queryByText(/Phạm Hiếu/i)).toBeNull();
     expect(queryByText(/Chat font size/i)).toBeNull();
     expect(queryByText(/\bPro\b/i)).toBeNull();
 

@@ -5,15 +5,6 @@ export interface ChatRowCardRef {
   isActive: boolean;
 }
 
-export interface ActiveConversationInfo {
-  name: string;
-  status: string;
-  avatarUrl?: string;
-  isOnline: boolean;
-  isE2EE: boolean;
-  profileHref?: string;
-}
-
 const INFO_BUTTON_PATTERNS = [
   /thông tin về cuộc trò chuyện/i,
   /thông tin về đoạn chat/i,
@@ -65,33 +56,6 @@ const RIGHT_SIDEBAR_SECTION_PATTERNS = [
   /media,?\s*files/i,
   /privacy\s*&?\s*support/i,
 ];
-
-const STATUS_NOISE_PATTERNS = [
-  /^đang hoạt động$/i,
-  /^active now$/i,
-  /^hoạt động\s+.+\s+trước$/i,
-  /^active\s+.+\s+ago$/i,
-  /^được mã hóa đầu cuối$/i,
-  /^end-to-end encrypted$/i,
-  /^đã tắt thông báo$/i,
-  /^muted$/i,
-];
-
-function isStatusNoise(text: string): boolean {
-  const trimmed = text.trim();
-  if (!trimmed) return true;
-  return STATUS_NOISE_PATTERNS.some((rx) => rx.test(trimmed));
-}
-
-function isStatusLine(text: string): boolean {
-  const trimmed = text.trim();
-  return (
-    /^đang hoạt động$/i.test(trimmed) ||
-    /^active now$/i.test(trimmed) ||
-    /^hoạt động\s+.+/i.test(trimmed) ||
-    /^active\s+.+/i.test(trimmed)
-  );
-}
 
 function normalizePath(href: string): string {
   const m = href.match(/\/messages(?:\/e2ee)?\/t\/[^/?#]+/);
@@ -445,20 +409,17 @@ export function findRightSidebarContainer(doc: Document): HTMLElement | null {
 
   for (const el of candidates) {
     if (el.children.length > 0) continue;
-    if (!isElementRenderedForSidebar(el, doc)) continue;
+    const text = el.textContent?.trim() ?? '';
+    if (text.length === 0 || text.length >= 48) continue;
+    if (!RIGHT_SIDEBAR_SECTION_PATTERNS.some((rx) => rx.test(text))) continue;
     if (nav && nav.contains(el)) continue;
     if (messageGrid && messageGrid.contains(el)) continue;
     if (messageLog && messageLog.contains(el)) continue;
     if (el.closest('[role="dialog"], [role="menu"], [role="banner"]')) continue;
-    const text = el.textContent?.trim() ?? '';
-    if (
-      text.length > 0 &&
-      text.length < 48 &&
-      RIGHT_SIDEBAR_SECTION_PATTERNS.some((rx) => rx.test(text))
-    ) {
-      anchorNode = el;
-      break;
-    }
+    // Last: it reads computed style for every ancestor, and this loop visits most of the page
+    if (!isElementRenderedForSidebar(el, doc)) continue;
+    anchorNode = el;
+    break;
   }
 
   if (anchorNode) {
@@ -484,7 +445,8 @@ export function findRightSidebarContainer(doc: Document): HTMLElement | null {
   const chatRefRect = bodyW > 0 ? getChatColumnReferenceRect(boundaries) : null;
   const backButtons = Array.from(doc.querySelectorAll<HTMLElement>('button, [role="button"]'));
   for (const btn of backButtons) {
-    if (!isElementRenderedForSidebar(btn, doc)) continue;
+    const label = (btn.getAttribute('aria-label') ?? btn.getAttribute('title') ?? '').trim();
+    if (!label || !RIGHT_SIDEBAR_BACK_LABEL_RX.test(label)) continue;
     if (nav && nav.contains(btn)) continue;
     if (messageGrid && messageGrid.contains(btn)) continue;
     if (messageLog && messageLog.contains(btn)) continue;
@@ -495,8 +457,7 @@ export function findRightSidebarContainer(doc: Document): HTMLElement | null {
     ) {
       continue;
     }
-    const label = (btn.getAttribute('aria-label') ?? btn.getAttribute('title') ?? '').trim();
-    if (!label || !RIGHT_SIDEBAR_BACK_LABEL_RX.test(label)) continue;
+    if (!isElementRenderedForSidebar(btn, doc)) continue;
 
     const col = walkUpToRightSidebarColumn(btn, doc, boundaries);
     if (!isValidRightSidebarColumn(col, doc, boundaries)) continue;
@@ -569,119 +530,6 @@ export function isRightSidebarOpen(doc: Document): boolean {
     return true;
   }
   return false;
-}
-
-function getHeaderRegion(doc: Document): HTMLElement | null {
-  const main = findActiveMainContainer(doc);
-  if (!main) return null;
-
-  const explicitHeader = main.querySelector<HTMLElement>('header');
-  if (explicitHeader) return explicitHeader;
-
-  const infoBtn = findInfoButton(doc);
-  if (infoBtn && main.contains(infoBtn)) {
-    let curr: HTMLElement | null = infoBtn.parentElement;
-    while (curr && curr !== main) {
-      if (curr.querySelector('h1, h2, h3, a[href], img')) {
-        return curr;
-      }
-      curr = curr.parentElement;
-    }
-  }
-
-  const grid = main.querySelector('[role="grid"]');
-  for (const child of Array.from(main.children)) {
-    if (child instanceof HTMLElement && (!grid || !child.contains(grid))) {
-      return child;
-    }
-  }
-  return null;
-}
-
-export function extractActiveConversationInfo(
-  doc: Document,
-  pathname: string = window.location.pathname,
-): ActiveConversationInfo {
-  const isE2EE = pathname.includes('/messages/e2ee/');
-  const header = getHeaderRegion(doc);
-  let name = '';
-  let status = '';
-  let avatarUrl: string | undefined;
-  let profileHref: string | undefined;
-  let isOnline = false;
-
-  if (header) {
-    const imgs = Array.from(header.querySelectorAll<HTMLImageElement>('img'));
-    const avatarImg = imgs.find((img) => {
-      const w = Number(img.getAttribute('width') ?? 0);
-      return w === 0 || w >= 24;
-    });
-    avatarUrl = avatarImg?.getAttribute('src') || undefined;
-
-    const profileLink = header.querySelector<HTMLAnchorElement>('a[href]');
-    profileHref = profileLink?.getAttribute('href') || undefined;
-
-    const heading = header.querySelector('h1, h2, h3, [role="heading"]');
-    const headingText = heading?.textContent?.trim() ?? '';
-    if (headingText && !isStatusNoise(headingText)) {
-      name = headingText;
-    }
-
-    const leaves = Array.from(header.querySelectorAll('span, div, a'))
-      .filter((el) => el.children.length === 0)
-      .map((el) => el.textContent?.trim() ?? '')
-      .filter(Boolean);
-
-    for (const text of leaves) {
-      if (/^đang hoạt động$/i.test(text) || /^active now$/i.test(text)) {
-        isOnline = true;
-        if (!status) status = text;
-        continue;
-      }
-      if (isStatusLine(text)) {
-        status = text;
-        continue;
-      }
-      if (!name && !isStatusNoise(text) && text.length <= 80) {
-        name = text;
-      }
-    }
-  }
-
-  if (!name || !avatarUrl) {
-    const activeRow = findChatRowCards(doc).find((r) => r.isActive);
-    if (activeRow) {
-      if (!avatarUrl) {
-        avatarUrl =
-          activeRow.anchor.querySelector<HTMLImageElement>('img')?.getAttribute('src') || undefined;
-      }
-      if (!name) {
-        const leaves = Array.from(activeRow.anchor.querySelectorAll('span, div'))
-          .filter((el) => el.children.length === 0)
-          .map((el) => el.textContent?.trim() ?? '')
-          .filter(Boolean);
-        for (const text of leaves) {
-          if (/^đang hoạt động$/i.test(text) || /^active now$/i.test(text)) {
-            isOnline = true;
-            continue;
-          }
-          if (!isStatusNoise(text)) {
-            name = text;
-            break;
-          }
-        }
-      }
-    }
-  }
-
-  return {
-    name: name || 'Conversation',
-    status: status || (isOnline ? 'Đang hoạt động' : ''),
-    avatarUrl,
-    isOnline,
-    isE2EE,
-    profileHref,
-  };
 }
 
 export function isDarkTheme(doc: Document): boolean {

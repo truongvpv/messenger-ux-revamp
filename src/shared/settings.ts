@@ -44,15 +44,6 @@ export const DEFAULT_SETTINGS: PolishSettings = {
   nativePolish: true,
 };
 
-export interface LiveStatus {
-  updatedAt: number;
-  chatRowsCount: number;
-  infoButtonFound: boolean;
-  rightSidebarOpen: boolean;
-  isDark: boolean;
-  activeConversationName: string;
-}
-
 export interface SidebarBackground {
   dataUrl: string;
   dimOpacity: number;
@@ -63,7 +54,6 @@ export type RightSidebarBackground = SidebarBackground;
 
 export const STORAGE_KEYS = {
   SETTINGS: 'mui_plus_settings',
-  STATUS: 'mui_plus_status',
   RIGHT_SIDEBAR_BG: 'mui_plus_rs_bg',
   LEFT_SIDEBAR_BG: 'mui_plus_ls_bg',
 } as const;
@@ -197,30 +187,6 @@ export function subscribeSettings(cb: (next: PolishSettings) => void): () => voi
     };
   } catch {
     return () => {};
-  }
-}
-
-export async function saveLiveStatus(status: LiveStatus): Promise<void> {
-  const storage = getStorage();
-  if (storage) {
-    try {
-      await storage.set({ [STORAGE_KEYS.STATUS]: status });
-    } catch {
-      // Ignore invalidated extension context after reload
-    }
-  }
-}
-
-export async function getLiveStatus(): Promise<LiveStatus | null> {
-  const storage = getStorage();
-  if (!storage) return null;
-  try {
-    const result = await storage.get(STORAGE_KEYS.STATUS);
-    const raw = result[STORAGE_KEYS.STATUS];
-    if (!raw || typeof raw !== 'object') return null;
-    return raw as LiveStatus;
-  } catch {
-    return null;
   }
 }
 

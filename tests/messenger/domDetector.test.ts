@@ -1,11 +1,10 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   findActiveMainContainer,
   findActiveNavigation,
   findChatRowCards,
   findInfoButton,
   findRightSidebarContainer,
-  extractActiveConversationInfo,
   isDarkTheme,
 } from '../../src/messenger/domDetector';
 
@@ -116,18 +115,6 @@ describe('messenger/domDetector', () => {
     expect(findRightSidebarContainer(document)).toBeNull();
   });
 
-  it('extracts active conversation name, status, avatar, and E2EE flag while skipping "Đang hoạt động" status noise', () => {
-    document.body.innerHTML = REALISTIC_VI_MESSENGER_HTML;
-    // Remove right sidebar so extraction must rely on chat header / active row (the hover-peek case!)
-    document.querySelector('[data-testid="right-sidebar"]')?.remove();
-
-    const info = extractActiveConversationInfo(document, '/messages/e2ee/t/111/');
-    expect(info.name).toBe('Phạm Hiếu');
-    expect(info.status).toBe('Hoạt động 9 giờ trước');
-    expect(info.avatarUrl).toBe('https://scontent.example.com/hieu.jpg');
-    expect(info.isE2EE).toBe(true);
-  });
-
   it('detects dark mode vs light mode from computed background color', () => {
     document.body.style.backgroundColor = 'rgb(28, 30, 33)';
     expect(isDarkTheme(document)).toBe(true);
@@ -211,5 +198,25 @@ describe('messenger/domDetector', () => {
     expect(findChatRowCards(document).map((r) => r.href)).toEqual([
       '/messages/e2ee/t/1350083663494209',
     ]);
+  });
+});
+
+describe('findRightSidebarContainer cost', () => {
+  it('does not run style checks on elements whose text or label already rules them out', () => {
+    const countStyleReads = (extraNodes: number): number => {
+      document.body.innerHTML = `
+        <div role="main">
+          <div role="log"><span>Hello</span></div>
+          <div id="noise">${'<span>noise</span><button aria-label="Like">x</button>'.repeat(extraNodes)}</div>
+        </div>
+      `;
+      const spy = vi.spyOn(window, 'getComputedStyle');
+      findRightSidebarContainer(document);
+      const reads = spy.mock.calls.length;
+      spy.mockRestore();
+      return reads;
+    };
+
+    expect(countStyleReads(200)).toBe(countStyleReads(0));
   });
 });

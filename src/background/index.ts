@@ -15,6 +15,13 @@ async function openMessengerWithSettings(): Promise<void> {
   await chrome.tabs.create({ url: MESSENGER_URL });
 }
 
+// Versions up to 1.1.0 saved the open conversation's name under this key. Nothing reads or writes it now.
+const LEGACY_STATUS_KEY = 'mui_plus_status';
+
+chrome.runtime.onInstalled.addListener(() => {
+  void chrome.storage.local.remove(LEGACY_STATUS_KEY).catch(() => undefined);
+});
+
 chrome.action.onClicked.addListener((tab) => {
   void (async () => {
     if (typeof tab.id === 'number') {

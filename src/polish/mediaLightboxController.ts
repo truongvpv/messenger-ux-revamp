@@ -73,6 +73,10 @@ function isFullViewportCoverBackdrop(
   vw: number,
   vh: number,
 ): boolean {
+  // Never mistake our own actively zoomed/panned lightbox photo for a full-viewport backdrop!
+  if (img.getAttribute('data-mui-lightbox-img') === 'true') {
+    return false;
+  }
   // Facebook's blurred ambient backdrop bleeds negatively outside the viewport (e.g. x=-40, y=-42)
   if (rect.left <= -8 && rect.top <= -8 && rect.width >= vw && rect.height >= vh) {
     return true;
@@ -369,6 +373,7 @@ export function findNativeMediaViewerImage(doc: Document): HTMLImageElement | nu
 
   for (const { img, rect } of candidates) {
     let score = 0;
+    if (img.getAttribute('data-mui-lightbox-img') === 'true') score += 350;
     if (img.getAttribute('data-visualcompletion') === 'media-vc-image') score += 500;
     if (img.closest('[role="dialog"]')) score += 300;
     if (window.getComputedStyle(img).pointerEvents !== 'none') score += 100;

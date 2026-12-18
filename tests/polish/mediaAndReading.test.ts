@@ -388,6 +388,38 @@ describe('polish/mediaLightboxController (hybrid: standalone for inbox, native r
 
     expect(findNativeMediaViewerImage(document)).toBe(dialogPhoto);
   });
+
+  it('does NOT reset zoom/pan on /messenger_media when the zoomed photo overflows past all viewport edges during sync()', () => {
+    window.history.replaceState({}, '', '/messenger_media/?attachment_id=888');
+    document.body.innerHTML = `
+      <div role="dialog" aria-label="Media viewer">
+        <img id="zoomable-photo" alt="No description available." src="https://example.com/photo.jpg" />
+      </div>
+    `;
+    const photo = document.getElementById('zoomable-photo') as HTMLImageElement;
+    mockRect(photo, { left: 260, top: 80, width: 760, height: 540 });
+
+    const ctrl = createMediaLightboxController(document, { isEnabled: () => true });
+    ctrl.start();
+
+    const rail = document.getElementById(MEDIA_CONTROLS_ID)!;
+    const zoomInBtn = rail.querySelector<HTMLButtonElement>('[aria-label="Zoom in"]')!;
+    zoomInBtn.click();
+    zoomInBtn.click();
+    zoomInBtn.click();
+    expect(rail.querySelector('.mui-ml-zoom')?.textContent).toBe('220%');
+
+    // Simulate zoomed bounding box overflowing past all 4 edges of the 1280x800 viewport
+    mockRect(photo, { left: -196, top: -194, width: 1672, height: 1188 });
+
+    // A MutationObserver-triggered sync() must keep the zoomed image and NEVER reset zoom!
+    ctrl.sync();
+    expect(findNativeMediaViewerImage(document)).toBe(photo);
+    expect(rail.querySelector('.mui-ml-zoom')?.textContent).toBe('220%');
+    expect(photo.style.transform).toContain('scale(2.2)');
+
+    ctrl.destroy();
+  });
 });
 
 describe('polish/enterSwapController', () => {

@@ -24,6 +24,7 @@ export interface SidebarStateOptions {
 const SIDEBAR_ENTER_MS = 540;
 const SIDEBAR_CLOSE_MS = 420;
 const USER_OPEN_ANIM_WINDOW_MS = 1800;
+const USER_CLICK_OPENS_WINDOW_MS = 1800;
 const ENFORCE_SETTLE_MS = 220;
 const ENFORCE_CLOSE_MS = 60;
 const MAX_ENFORCE_ATTEMPTS = 2;
@@ -97,6 +98,10 @@ export function createSidebarController(
   let localPreferredOpen: boolean | null = null;
   let lastKnownPath = getNormalizedPath();
   let enforceAttempts = 0;
+  // The saved preference only follows the "i" button. When another control (e.g. search in chat) opens
+  // the sidebar, these let it stay open for the current thread instead of being closed as an auto-open.
+  let lastControlClickAt: number | null = null;
+  let userOpenedInThread = false;
 
   let enterSettleTimer: ReturnType<typeof setTimeout> | null = null;
   let exitDispatchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -119,6 +124,31 @@ export function createSidebarController(
     if (persist) {
       stateOptions?.onPreferredOpenChange?.(next);
     }
+  };
+
+  const forgetUserOpen = (): void => {
+    lastControlClickAt = null;
+    userOpenedInThread = false;
+  };
+
+  const noteControlClick = (target: EventTarget | null): void => {
+    if (!(target instanceof Element)) return;
+    if (!target.closest('button, a, [role="button"], [role="link"], [role="menuitem"]')) return;
+    if (target.closest('[role="navigation"]')) return;
+    // A sidebar that is already there was not opened by this click
+    if (findRightSidebarContainer(doc)) return;
+    lastControlClickAt = Date.now();
+  };
+
+  /** Call only while a sidebar is mounted. */
+  const isUserOpened = (): boolean => {
+    if (
+      lastControlClickAt !== null &&
+      Date.now() - lastControlClickAt <= USER_CLICK_OPENS_WINDOW_MS
+    ) {
+      userOpenedInThread = true;
+    }
+    return userOpenedInThread;
   };
 
   const clearPendingUserOpenAnim = (): void => {
@@ -580,6 +610,8 @@ export function createSidebarController(
       return;
     }
 
+    if (currentlyOpen && !desired && isUserOpened()) return;
+
     if (currentlyOpen === desired) {
       if (desired && trackedSidebar) {
         trackedSidebar.removeAttribute('data-mui-rs-suppress');
@@ -611,12 +643,11 @@ export function createSidebarController(
     if (currentPath === lastKnownPath) return;
     lastKnownPath = currentPath;
     enforceAttempts = 0;
+    forgetUserOpen();
     clearPendingUserOpenAnim();
     stopFastMountObserver();
-    if (enterSettleTimer !== null) {
-      clearTimeout(enterSettleTimer);
-      enterSettleTimer = null;
-    }
+    // enterSettleTimer keeps running: Facebook may reuse the same sidebar for the new thread, and only
+    // that timer moves it from "entering" to "open". It is a no-op if the sidebar was replaced.
     if (exitDispatchTimer !== null) {
       clearTimeout(exitDispatchTimer);
       exitDispatchTimer = null;
@@ -659,7 +690,10 @@ export function createSidebarController(
   // swaps the "i" button DOM node between open and closed states!
   const onDocumentClickCapture = (event: MouseEvent): void => {
     const clickedInfoBtn = findClickedInfoButton(event.target);
-    if (!clickedInfoBtn) return;
+    if (!clickedInfoBtn) {
+      noteControlClick(event.target);
+      return;
+    }
 
     if (bypassNextClick) {
       bypassNextClick = false;
@@ -682,6 +716,7 @@ export function createSidebarController(
     // Record user's explicit open/closed intent (works even when sidebarAnimation is disabled)
     lastKnownPath = getNormalizedPath();
     enforceAttempts = 0;
+    forgetUserOpen();
     cancelEnforce();
     setPreferredOpen(!currentlyOpen, true);
 
@@ -769,6 +804,7 @@ export function createSidebarController(
     // (zero flash!) and close it cleanly via native toggle.
     if (
       desired === false &&
+      !isUserOpened() &&
       !closingInFlight &&
       !pendingUserOpenAnim &&
       btn &&
@@ -820,6 +856,7 @@ export function createSidebarController(
         started = false;
       }
       clearPendingUserOpenAnim();
+      forgetUserOpen();
       cancelEnforce();
       stopFastMountObserver();
       stopResizeObserver();

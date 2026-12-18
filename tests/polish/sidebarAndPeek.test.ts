@@ -112,6 +112,24 @@ describe('polish/sidebarController (slow open & close slide+width animations)', 
     ctrl.destroy();
   });
 
+  it('still settles to "open" when the user switches thread mid open-animation and Facebook keeps the sidebar', () => {
+    const { infoBtn, getSidebar } = createFacebookDom();
+    const ctrl = createSidebarController(document, () => ({ ...DEFAULT_SETTINGS }));
+    ctrl.start();
+
+    infoBtn.click();
+    ctrl.sync();
+    expect(getSidebar()?.getAttribute('data-mui-sidebar-state')).toBe('entering');
+
+    vi.advanceTimersByTime(200);
+    window.history.replaceState({}, '', '/messages/t/777/');
+    ctrl.sync();
+    vi.advanceTimersByTime(1500);
+    expect(getSidebar()?.getAttribute('data-mui-sidebar-state')).toBe('open');
+
+    ctrl.destroy();
+  });
+
   it('tags interactive tabs in the right sidebar for hover highlight & press effects and cleans up on destroy', () => {
     const { infoBtn, getSidebar } = createFacebookDom();
     const ctrl = createSidebarController(document, () => ({ ...DEFAULT_SETTINGS }));
@@ -243,6 +261,86 @@ describe('polish/sidebarController (slow open & close slide+width animations)', 
     expect(reopened?.getAttribute('data-mui-sidebar-state')).toBe('open');
 
     ctrl.destroy();
+  });
+
+  describe('when the user last closed the sidebar with "i"', () => {
+    const setup = () => {
+      const dom = createFacebookDom();
+      const searchBtn = document.createElement('div');
+      searchBtn.setAttribute('role', 'button');
+      searchBtn.setAttribute('aria-label', 'Tìm kiếm');
+      document.querySelector('.header')!.appendChild(searchBtn);
+      const ctrl = createSidebarController(document, () => ({ ...DEFAULT_SETTINGS }), {
+        getPreferredOpen: () => false,
+      });
+      ctrl.start();
+      /** Lets every pending auto-close attempt run, syncing like the page observer does. */
+      const settle = () => {
+        for (let i = 0; i < 10; i++) {
+          ctrl.sync();
+          vi.advanceTimersByTime(100);
+        }
+      };
+      return { ...dom, ctrl, searchBtn, settle };
+    };
+
+    it('leaves a sidebar open when the user opened it with another button', () => {
+      const { ctrl, searchBtn, mountSidebar, settle } = setup();
+      searchBtn.addEventListener('click', () => mountSidebar());
+
+      searchBtn.click();
+      const sidebar = document.querySelector('[role="main"]')!.lastElementChild!;
+      settle();
+      vi.advanceTimersByTime(5000);
+      settle();
+
+      expect(sidebar.isConnected).toBe(true);
+      expect(sidebar.getAttribute('data-mui-rs-suppress')).toBeNull();
+      ctrl.destroy();
+    });
+
+    it('closes that sidebar again after the user moves to another thread', () => {
+      const { ctrl, searchBtn, mountSidebar, getSidebar, settle } = setup();
+      searchBtn.addEventListener('click', () => mountSidebar());
+      searchBtn.click();
+      settle();
+      expect(getSidebar()).not.toBeNull();
+
+      window.history.pushState({}, '', '/messages/t/888/');
+      ctrl.onRouteChange();
+      settle();
+
+      expect(getSidebar()).toBeNull();
+      ctrl.destroy();
+    });
+
+    it('still closes a sidebar Facebook opens by itself right after the click that switched thread', () => {
+      const { ctrl, mountSidebar, getSidebar, settle } = setup();
+      const toast = document.createElement('a');
+      document.body.appendChild(toast);
+      toast.addEventListener('click', () => {
+        window.history.pushState({}, '', '/messages/t/888/');
+        ctrl.onRouteChange();
+        mountSidebar();
+      });
+
+      toast.click();
+      settle();
+
+      expect(getSidebar()).toBeNull();
+      ctrl.destroy();
+    });
+
+    it('still closes a sidebar that shows up long after the last click', () => {
+      const { ctrl, searchBtn, mountSidebar, getSidebar, settle } = setup();
+      searchBtn.click();
+      vi.advanceTimersByTime(5000);
+      mountSidebar();
+      settle();
+
+      expect(getSidebar()).toBeNull();
+      ctrl.destroy();
+    });
   });
 
   it('finds deeply nested inset visual card and tags opaque neutral wrappers on Community / Broadcast Channels', () => {

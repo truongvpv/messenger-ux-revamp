@@ -296,11 +296,26 @@ input:focus-visible {
   opacity: 0.4;
 }
 
-/* Sidebar Wallpapers 2-Slot Grid */
+/* Sidebar Wallpapers 2-Column Stack */
 .bg-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  align-items: start;
+}
+
+.bg-col {
+  display: flex;
+  flex-direction: column;
   gap: 7px;
+  min-width: 0;
+}
+
+.bg-col-sliders {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 2px;
 }
 
 .bg-slot {
@@ -382,19 +397,6 @@ input:focus-visible {
 
 .tiny-btn:disabled {
   opacity: 0.4;
-}
-
-.dim-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-top: 2px;
-}
-
-.bg-slider-pair {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
 }
 
 /* Minimal Toggle Rows */

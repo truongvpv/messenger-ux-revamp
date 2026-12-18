@@ -458,140 +458,93 @@ export const PopupApp: FunctionComponent<PopupAppProps> = ({
                   },
                 ]
               ).map(({ side, label, bg, inputRef }) => (
-                <div key={side} class="bg-slot">
-                  <div
-                    class={`bg-thumb ${bg ? 'has-image' : ''}`}
-                    style={
-                      bg
-                        ? {
-                            backgroundImage: `linear-gradient(rgba(0,0,0,${bg.dimOpacity}), rgba(0,0,0,${bg.dimOpacity})), url("${bg.dataUrl}")`,
-                          }
-                        : undefined
-                    }
-                  >
-                    {!bg && <span class="bg-empty">+</span>}
-                  </div>
-                  <div class="bg-slot-info">
-                    <span class="bg-slot-name">{label}</span>
-                    <div class="bg-slot-actions">
-                      <button
-                        type="button"
-                        class="tiny-btn"
-                        disabled={controlsDisabled}
-                        onClick={() => inputRef.current?.click()}
-                      >
-                        {bg ? 'Edit' : 'Upload'}
-                      </button>
-                      {bg && (
+                <div key={side} class="bg-col">
+                  <div class="bg-slot">
+                    <div
+                      class={`bg-thumb ${bg ? 'has-image' : ''}`}
+                      style={
+                        bg
+                          ? {
+                              backgroundImage: `linear-gradient(rgba(0,0,0,${bg.dimOpacity}), rgba(0,0,0,${bg.dimOpacity})), url("${bg.dataUrl}")`,
+                            }
+                          : undefined
+                      }
+                    >
+                      {!bg && <span class="bg-empty">+</span>}
+                    </div>
+                    <div class="bg-slot-info">
+                      <span class="bg-slot-name">{label}</span>
+                      <div class="bg-slot-actions">
                         <button
                           type="button"
-                          class="tiny-btn icon"
-                          aria-label={`Remove ${label.toLowerCase()} background`}
-                          title="Remove"
+                          class="tiny-btn"
                           disabled={controlsDisabled}
-                          onClick={() => handleRemoveBg(side)}
+                          onClick={() => inputRef.current?.click()}
                         >
-                          ×
+                          {bg ? 'Edit' : 'Upload'}
                         </button>
-                      )}
+                        {bg && (
+                          <button
+                            type="button"
+                            class="tiny-btn icon"
+                            aria-label={`Remove ${label.toLowerCase()} background`}
+                            title="Remove"
+                            disabled={controlsDisabled}
+                            onClick={() => handleRemoveBg(side)}
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
+                  {bg && (
+                    <div class="bg-col-sliders">
+                      <label class="range-row compact">
+                        <div class="range-header">
+                          <span class="row-hint">Dim</span>
+                          <span class="row-value">{Math.round(bg.dimOpacity * 100)}%</span>
+                        </div>
+                        <input
+                          type="range"
+                          aria-label={`${label} background darken`}
+                          min="0"
+                          max="0.75"
+                          step="0.05"
+                          value={bg.dimOpacity}
+                          disabled={controlsDisabled}
+                          onInput={(e) =>
+                            handleQuickBgAdjust(side, {
+                              dimOpacity: Number((e.currentTarget as HTMLInputElement).value),
+                            })
+                          }
+                        />
+                      </label>
+                      <label class="range-row compact">
+                        <div class="range-header">
+                          <span class="row-hint">Blur</span>
+                          <span class="row-value">{bg.blurPx ?? 0}px</span>
+                        </div>
+                        <input
+                          type="range"
+                          aria-label={`${label} background blur`}
+                          min="0"
+                          max="16"
+                          step="1"
+                          value={bg.blurPx ?? 0}
+                          disabled={controlsDisabled}
+                          onInput={(e) =>
+                            handleQuickBgAdjust(side, {
+                              blurPx: Number((e.currentTarget as HTMLInputElement).value),
+                            })
+                          }
+                        />
+                      </label>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
-
-            {(leftBg || rightBg) && (
-              <div class="dim-stack">
-                {leftBg && (
-                  <div class="bg-slider-pair">
-                    <label class="range-row compact">
-                      <div class="range-header">
-                        <span class="row-hint">Left dim</span>
-                        <span class="row-value">{Math.round(leftBg.dimOpacity * 100)}%</span>
-                      </div>
-                      <input
-                        type="range"
-                        aria-label="Left background darken"
-                        min="0"
-                        max="0.75"
-                        step="0.05"
-                        value={leftBg.dimOpacity}
-                        disabled={controlsDisabled}
-                        onInput={(e) =>
-                          handleQuickBgAdjust('left', {
-                            dimOpacity: Number((e.currentTarget as HTMLInputElement).value),
-                          })
-                        }
-                      />
-                    </label>
-                    <label class="range-row compact">
-                      <div class="range-header">
-                        <span class="row-hint">Left blur</span>
-                        <span class="row-value">{leftBg.blurPx ?? 0}px</span>
-                      </div>
-                      <input
-                        type="range"
-                        aria-label="Left background blur"
-                        min="0"
-                        max="16"
-                        step="1"
-                        value={leftBg.blurPx ?? 0}
-                        disabled={controlsDisabled}
-                        onInput={(e) =>
-                          handleQuickBgAdjust('left', {
-                            blurPx: Number((e.currentTarget as HTMLInputElement).value),
-                          })
-                        }
-                      />
-                    </label>
-                  </div>
-                )}
-                {rightBg && (
-                  <div class="bg-slider-pair">
-                    <label class="range-row compact">
-                      <div class="range-header">
-                        <span class="row-hint">Right dim</span>
-                        <span class="row-value">{Math.round(rightBg.dimOpacity * 100)}%</span>
-                      </div>
-                      <input
-                        type="range"
-                        aria-label="Right background darken"
-                        min="0"
-                        max="0.75"
-                        step="0.05"
-                        value={rightBg.dimOpacity}
-                        disabled={controlsDisabled}
-                        onInput={(e) =>
-                          handleQuickBgAdjust('right', {
-                            dimOpacity: Number((e.currentTarget as HTMLInputElement).value),
-                          })
-                        }
-                      />
-                    </label>
-                    <label class="range-row compact">
-                      <div class="range-header">
-                        <span class="row-hint">Right blur</span>
-                        <span class="row-value">{rightBg.blurPx ?? 0}px</span>
-                      </div>
-                      <input
-                        type="range"
-                        aria-label="Right background blur"
-                        min="0"
-                        max="16"
-                        step="1"
-                        value={rightBg.blurPx ?? 0}
-                        disabled={controlsDisabled}
-                        onInput={(e) =>
-                          handleQuickBgAdjust('right', {
-                            blurPx: Number((e.currentTarget as HTMLInputElement).value),
-                          })
-                        }
-                      />
-                    </label>
-                  </div>
-                )}
-              </div>
-            )}
           </section>
 
           <section class="panel" aria-labelledby="cat-reading">

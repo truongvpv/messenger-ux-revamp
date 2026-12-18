@@ -78,78 +78,112 @@ describe('polish/instantTypeController', () => {
     ctrl.destroy();
   });
 
-  it('focuses the composer without scrolling when clicking empty chat space or message bubbles, while ignoring buttons, links, images, drags, and double-clicks', () => {
-    document.body.innerHTML = `
-      <div id="mount_0_0_fb">
-        <div role="navigation"><div id="nav-empty">Sidebar</div></div>
-        <div role="main" id="chat-main">
-          <div data-mui-chat-header="true" id="chat-header">
-            <h2>Phạm Hiếu</h2>
-            <div role="button" id="info-btn" aria-label="Thông tin về cuộc trò chuyện">i</div>
+  it('keeps chat composer focused ("Type everywhere") across roving-tabindex E2EE message rows, empty space clicks, focusin steals, and thread switches without hijacking buttons, search, links, or selections', () => {
+    vi.useFakeTimers();
+    try {
+      document.body.innerHTML = `
+        <div id="mount_0_0_fb">
+          <div role="navigation">
+            <input type="search" id="left-search" />
+            <div id="nav-empty">Sidebar</div>
           </div>
-          <div role="grid" id="msg-grid">
-            <div role="row" id="msg-row">
-              <div id="msg-bubble">Hello world</div>
-              <a id="msg-link" href="https://example.com">Link</a>
-              <button id="msg-btn" type="button">React</button>
-              <img id="msg-img" src="https://example.com/pic.jpg" />
-              <div id="pointer-chip" style="cursor: pointer;">❤️ 2</div>
+          <div role="main" id="chat-main">
+            <div data-mui-chat-header="true" id="chat-header">
+              <h2>Huy Lê</h2>
+              <div role="button" id="info-btn" aria-label="Thông tin về cuộc trò chuyện">i</div>
+            </div>
+            <div role="log" id="msg-log">
+              <div role="article">
+                <div id="msg-row-wrap" data-scope="messages_table" tabindex="0" aria-label="At 3:34 PM, Huy: hey hey">
+                  <div id="msg-bubble">hey hey</div>
+                  <a id="msg-link" href="https://example.com">Link</a>
+                  <button id="msg-btn" type="button">React</button>
+                  <img id="msg-img" src="https://example.com/pic.jpg" />
+                  <div id="pointer-chip" style="cursor: pointer;">❤️ 2</div>
+                </div>
+              </div>
+            </div>
+            <div class="composer-bar">
+              <div role="textbox" contenteditable="true" data-lexical-editor="true" id="composer" tabindex="0"></div>
             </div>
           </div>
-          <div class="composer-bar">
-            <div role="textbox" contenteditable="true" id="composer" tabindex="0"></div>
-          </div>
+          <div data-mui-right-sidebar="true" id="rs"><span>Thông tin về đoạn chat</span></div>
         </div>
-        <div data-mui-right-sidebar="true" id="rs"><span>Thông tin về đoạn chat</span></div>
-      </div>
-    `;
+      `;
 
-    let clickEnabled = true;
-    const ctrl = createInstantTypeController(document, {
-      isEnabled: () => false,
-      isClickToFocusEnabled: () => clickEnabled,
-    });
-    ctrl.start();
+      let typeEverywhereEnabled = true;
+      const ctrl = createInstantTypeController(document, {
+        isEnabled: () => false,
+        isClickToFocusEnabled: () => typeEverywhereEnabled,
+      });
+      ctrl.start();
 
-    const composer = document.getElementById('composer')!;
-    const focusSpy = vi.spyOn(composer, 'focus');
+      const composer = document.getElementById('composer')!;
+      const focusSpy = vi.spyOn(composer, 'focus');
 
-    // Clicking empty chat grid or message text focuses composer with preventScroll: true
-    document
-      .getElementById('msg-bubble')!
-      .dispatchEvent(new MouseEvent('click', { button: 0, detail: 1, bubbles: true, cancelable: true }));
-    expect(focusSpy).toHaveBeenCalledTimes(1);
-    expect(focusSpy).toHaveBeenLastCalledWith({ preventScroll: true });
-    composer.blur();
+      // Clicking a text bubble inside Facebook's roving tabindex="0" div[data-scope="messages_table"] focuses composer!
+      const bubble = document.getElementById('msg-bubble')!;
+      bubble.dispatchEvent(new MouseEvent('click', { button: 0, detail: 1, bubbles: true, cancelable: true }));
+      expect(focusSpy).toHaveBeenCalledTimes(1);
+      expect(focusSpy).toHaveBeenLastCalledWith({ preventScroll: true });
 
-    // Clicking buttons, links, images, pointer chips, header, left/right sidebars must NOT steal focus
-    for (const id of ['msg-btn', 'info-btn', 'msg-link', 'msg-img', 'pointer-chip', 'chat-header', 'nav-empty', 'rs']) {
-      document
-        .getElementById(id)!
-        .dispatchEvent(new MouseEvent('click', { button: 0, detail: 1, bubbles: true, cancelable: true }));
+      // Simulate Facebook's FocusScope stealing focus onto div[data-scope="messages_table"]
+      const msgRowWrap = document.getElementById('msg-row-wrap')!;
+      msgRowWrap.focus();
+      expect(document.activeElement).toBe(msgRowWrap);
+      vi.advanceTimersByTime(40);
+      expect(focusSpy).toHaveBeenCalledTimes(2);
+      expect(document.activeElement).toBe(composer);
+
+      // Clicking buttons, links, images, pointer chips, header, left/right sidebars must NOT steal focus
+      composer.blur();
+      focusSpy.mockClear();
+      for (const id of ['msg-btn', 'info-btn', 'msg-link', 'msg-img', 'pointer-chip', 'chat-header', 'nav-empty', 'rs']) {
+        const el = document.getElementById(id)!;
+        el.addEventListener('click', (e) => e.preventDefault(), { once: true });
+        el.dispatchEvent(new MouseEvent('click', { button: 0, detail: 1, bubbles: true, cancelable: true }));
+      }
+      expect(focusSpy).not.toHaveBeenCalled();
+
+      // Focusing Search input in left sidebar must NEVER be hijacked
+      const search = document.getElementById('left-search') as HTMLInputElement;
+      search.focus();
+      vi.advanceTimersByTime(300);
+      expect(document.activeElement).toBe(search);
+      expect(focusSpy).not.toHaveBeenCalled();
+      search.blur();
+
+      // Double-click (selecting a word) -> ignored
+      bubble.dispatchEvent(new MouseEvent('click', { button: 0, detail: 2, bubbles: true, cancelable: true }));
+      expect(focusSpy).not.toHaveBeenCalled();
+
+      // Drag-selection (> 6px movement) -> ignored
+      bubble.dispatchEvent(new MouseEvent('pointerdown', { button: 0, clientX: 100, clientY: 200, bubbles: true }));
+      window.dispatchEvent(new MouseEvent('pointerup', { button: 0, clientX: 160, clientY: 200, bubbles: true }));
+      bubble.dispatchEvent(
+        new MouseEvent('click', { button: 0, detail: 1, clientX: 160, clientY: 200, bubbles: true, cancelable: true }),
+      );
+      expect(focusSpy).not.toHaveBeenCalled();
+
+      // Switching conversation threads auto-focuses the composer cleanly
+      vi.advanceTimersByTime(300);
+      ctrl.onRouteChange();
+      vi.advanceTimersByTime(100);
+      expect(focusSpy).toHaveBeenCalledTimes(1);
+      composer.blur();
+      focusSpy.mockClear();
+
+      // Turning off Type everywhere disables it cleanly
+      typeEverywhereEnabled = false;
+      bubble.dispatchEvent(new MouseEvent('click', { button: 0, detail: 1, bubbles: true, cancelable: true }));
+      ctrl.onRouteChange();
+      vi.advanceTimersByTime(300);
+      expect(focusSpy).not.toHaveBeenCalled();
+
+      ctrl.destroy();
+    } finally {
+      vi.useRealTimers();
     }
-    expect(focusSpy).toHaveBeenCalledTimes(1);
-
-    // Double-click (selecting a word) -> ignored
-    document
-      .getElementById('msg-bubble')!
-      .dispatchEvent(new MouseEvent('click', { button: 0, detail: 2, bubbles: true, cancelable: true }));
-    expect(focusSpy).toHaveBeenCalledTimes(1);
-
-    // Drag-selection (> 6px movement) -> ignored
-    const bubble = document.getElementById('msg-bubble')!;
-    bubble.dispatchEvent(new MouseEvent('pointerdown', { button: 0, clientX: 100, clientY: 200, bubbles: true }));
-    bubble.dispatchEvent(
-      new MouseEvent('click', { button: 0, detail: 1, clientX: 160, clientY: 200, bubbles: true, cancelable: true }),
-    );
-    expect(focusSpy).toHaveBeenCalledTimes(1);
-
-    // Turning off clickToFocus disables it cleanly
-    clickEnabled = false;
-    bubble.dispatchEvent(new MouseEvent('click', { button: 0, detail: 1, bubbles: true, cancelable: true }));
-    expect(focusSpy).toHaveBeenCalledTimes(1);
-
-    ctrl.destroy();
   });
 });
 

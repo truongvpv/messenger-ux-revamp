@@ -12,11 +12,14 @@ export interface InstantTypeOptions {
 
 export interface InstantTypeController {
   start: () => void;
+  onRouteChange: () => void;
   destroy: () => void;
 }
 
 const EDITABLE_ROLES = new Set(['textbox', 'searchbox', 'combobox']);
 
+// Strictly interactive controls only — NEVER include [tabindex="0"] because Facebook's
+// full-width message rows (`div[data-scope="messages_table"]`) use roving tabindex="0"!
 const INTERACTIVE_SELECTOR = [
   'button',
   '[role="button"]',
@@ -37,7 +40,6 @@ const INTERACTIVE_SELECTOR = [
   '[aria-haspopup]',
   '[aria-expanded]',
   '[aria-pressed]',
-  '[tabindex="0"]',
 ].join(', ');
 
 const EXCLUDED_CONTEXT_SELECTOR = [
@@ -55,6 +57,9 @@ const EXCLUDED_CONTEXT_SELECTOR = [
   '#mui-settings-modal-host',
   '#mui-media-controls',
 ].join(', ');
+
+const MESSAGE_ROW_FOCUS_STEAL_SELECTOR =
+  '[data-scope="messages_table"], [role="row"], [role="grid"], [role="log"], [role="article"], article';
 
 const DRAG_THRESHOLD_PX = 6;
 
@@ -79,7 +84,14 @@ function isInteractiveClickTarget(target: Element, main: HTMLElement): boolean {
   let curr: Element | null = target;
   for (let depth = 0; depth < 4 && curr && curr !== main; depth++) {
     const role = curr.getAttribute('role');
-    if (role === 'row' || role === 'grid' || role === 'log' || curr.tagName === 'ARTICLE') {
+    if (
+      role === 'row' ||
+      role === 'grid' ||
+      role === 'log' ||
+      role === 'article' ||
+      curr.tagName === 'ARTICLE' ||
+      curr.getAttribute('data-scope') === 'messages_table'
+    ) {
       break;
     }
     if (curr instanceof HTMLElement) {
@@ -132,7 +144,19 @@ function focusComposerSafely(doc: Document, composer: HTMLElement): void {
   } catch {
     composer.focus();
   }
-  moveCaretToEnd(doc, composer);
+  // Lexical keeps `<p><br></p>` inside empty composers; only force caret to end when text exists
+  // so empty Lexical editors show their native blinking caret immediately at position 0.
+  if ((composer.textContent ?? '').length > 0) {
+    moveCaretToEnd(doc, composer);
+  }
+}
+
+function isMessageRowContainer(el: Element): boolean {
+  if (el.matches(MESSAGE_ROW_FOCUS_STEAL_SELECTOR)) return true;
+  if (el.getAttribute('tabindex') === '-1' && Boolean(el.closest('[role="log"], [role="grid"]'))) {
+    return true;
+  }
+  return false;
 }
 
 export function createInstantTypeController(
@@ -142,11 +166,58 @@ export function createInstantTypeController(
   let started = false;
   let pointerDownX = 0;
   let pointerDownY = 0;
-  let hasPointerDown = false;
+  let isPointerDown = false;
+  let lastPointerDragMoved = false;
   let hadSelectionOnDown = false;
+  let lastDragOrMultiClickAt = 0;
+  const pendingTimers = new Set<ReturnType<typeof setTimeout>>();
 
-  const isClickToFocusActive = (): boolean =>
+  const clearPendingTimers = (): void => {
+    for (const t of pendingTimers) clearTimeout(t);
+    pendingTimers.clear();
+  };
+
+  const scheduleTimer = (fn: () => void, delayMs: number): void => {
+    const t = setTimeout(() => {
+      pendingTimers.delete(t);
+      if (started) fn();
+    }, delayMs);
+    pendingTimers.add(t);
+  };
+
+  const isTypeEverywhereActive = (): boolean =>
     options.isClickToFocusEnabled ? options.isClickToFocusEnabled() : options.isEnabled();
+
+  const canSafelyFocusComposer = (): boolean => {
+    if (!started || !isTypeEverywhereActive()) return false;
+    if (isMessengerMediaRoute(window.location.pathname)) return false;
+    if (isPointerDown) return false;
+    if (Date.now() - lastDragOrMultiClickAt < 250) return false;
+    if (window.getSelection?.()?.toString().trim()) return false;
+    if (doc.getElementById('mui-lightbox-modal') || doc.getElementById('mui-settings-modal-host')) {
+      return false;
+    }
+
+    const active = doc.activeElement;
+    if (active && active !== doc.body && active !== doc.documentElement) {
+      if (isEditableElement(active)) return false;
+      if (active.closest(EXCLUDED_CONTEXT_SELECTOR)) return false;
+    }
+
+    const rightSidebar = findRightSidebarContainer(doc);
+    if (hasOpenFacebookDialogOrMenu(doc, rightSidebar)) return false;
+    return true;
+  };
+
+  const tryFocusComposer = (): void => {
+    if (!canSafelyFocusComposer()) return;
+    const composer = findChatComposer(doc);
+    if (!composer || !composer.isConnected) return;
+    if (doc.activeElement === composer || (doc.activeElement && composer.contains(doc.activeElement))) {
+      return;
+    }
+    focusComposerSafely(doc, composer);
+  };
 
   const onKeyDown = (event: KeyboardEvent): void => {
     if (!options.isEnabled()) return;
@@ -167,28 +238,48 @@ export function createInstantTypeController(
 
   const onPointerDown = (event: MouseEvent): void => {
     if (event.button !== 0) {
-      hasPointerDown = false;
+      isPointerDown = false;
+      lastPointerDragMoved = false;
       return;
     }
-    hasPointerDown = true;
+    isPointerDown = true;
+    lastPointerDragMoved = false;
     pointerDownX = event.clientX;
     pointerDownY = event.clientY;
     hadSelectionOnDown = Boolean(window.getSelection?.()?.toString().trim());
   };
 
+  const onPointerUp = (event: MouseEvent): void => {
+    if (!isPointerDown) return;
+    const moved =
+      Math.abs(event.clientX - pointerDownX) > DRAG_THRESHOLD_PX ||
+      Math.abs(event.clientY - pointerDownY) > DRAG_THRESHOLD_PX;
+    isPointerDown = false;
+    lastPointerDragMoved = moved;
+    if (moved) {
+      lastDragOrMultiClickAt = Date.now();
+    }
+  };
+
   const onClick = (event: MouseEvent): void => {
     const moved =
-      hasPointerDown &&
-      (Math.abs(event.clientX - pointerDownX) > DRAG_THRESHOLD_PX ||
-        Math.abs(event.clientY - pointerDownY) > DRAG_THRESHOLD_PX);
+      lastPointerDragMoved ||
+      (isPointerDown &&
+        (Math.abs(event.clientX - pointerDownX) > DRAG_THRESHOLD_PX ||
+          Math.abs(event.clientY - pointerDownY) > DRAG_THRESHOLD_PX));
     const prevSelection = hadSelectionOnDown;
-    hasPointerDown = false;
+    isPointerDown = false;
+    lastPointerDragMoved = false;
     hadSelectionOnDown = false;
 
-    if (!isClickToFocusActive()) return;
+    if (event.detail > 1 || moved || prevSelection) {
+      lastDragOrMultiClickAt = Date.now();
+      return;
+    }
+
+    if (!isTypeEverywhereActive()) return;
     if (event.defaultPrevented || event.button !== 0) return;
     if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-    if (event.detail > 1 || moved || prevSelection) return;
     if (isMessengerMediaRoute(window.location.pathname)) return;
 
     // Never steal focus when the user selected text to copy
@@ -210,11 +301,53 @@ export function createInstantTypeController(
 
     const composer = findChatComposer(doc);
     if (!composer || !composer.isConnected) return;
-    if (doc.activeElement === composer || (doc.activeElement && composer.contains(doc.activeElement))) {
-      return;
+    if (doc.activeElement !== composer && !(doc.activeElement && composer.contains(doc.activeElement))) {
+      focusComposerSafely(doc, composer);
     }
 
-    focusComposerSafely(doc, composer);
+    // Re-assert focus right after Facebook's React FocusScope click handlers settle
+    scheduleTimer(() => {
+      if (canSafelyFocusComposer()) {
+        const active = doc.activeElement;
+        if (
+          !active ||
+          active === doc.body ||
+          active === doc.documentElement ||
+          isMessageRowContainer(active)
+        ) {
+          tryFocusComposer();
+        }
+      }
+    }, 16);
+  };
+
+  const onFocusIn = (event: FocusEvent): void => {
+    if (!isTypeEverywhereActive()) return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target || isEditableElement(target)) return;
+    if (target.closest(EXCLUDED_CONTEXT_SELECTOR)) return;
+
+    const main = target.closest<HTMLElement>('[role="main"]');
+    if (!main || main !== findActiveMainContainer(doc)) return;
+    if (isInteractiveClickTarget(target, main)) return;
+
+    // Facebook's roving-tabindex message rows (`div[data-scope="messages_table"]`) steal focus
+    // whenever any message or whitespace beside a bubble is clicked -> gently return focus to composer!
+    if (!isMessageRowContainer(target)) return;
+
+    scheduleTimer(() => {
+      const active = doc.activeElement;
+      if (active === target || active === doc.body || active === doc.documentElement) {
+        tryFocusComposer();
+      }
+    }, 24);
+  };
+
+  const scheduleRouteFocus = (): void => {
+    if (!started || !isTypeEverywhereActive()) return;
+    if (isMessengerMediaRoute(window.location.pathname)) return;
+    scheduleTimer(tryFocusComposer, 80);
+    scheduleTimer(tryFocusComposer, 260);
   };
 
   return {
@@ -223,15 +356,27 @@ export function createInstantTypeController(
       started = true;
       doc.addEventListener('keydown', onKeyDown, true);
       doc.addEventListener('pointerdown', onPointerDown, true);
+      window.addEventListener('pointerup', onPointerUp, true);
+      window.addEventListener('pointercancel', onPointerUp, true);
       doc.addEventListener('click', onClick, false);
+      doc.addEventListener('focusin', onFocusIn, false);
+      scheduleRouteFocus();
+    },
+
+    onRouteChange() {
+      scheduleRouteFocus();
     },
 
     destroy() {
+      clearPendingTimers();
       if (!started) return;
       doc.removeEventListener('keydown', onKeyDown, true);
       doc.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('pointerup', onPointerUp, true);
+      window.removeEventListener('pointercancel', onPointerUp, true);
       doc.removeEventListener('click', onClick, false);
-      hasPointerDown = false;
+      doc.removeEventListener('focusin', onFocusIn, false);
+      isPointerDown = false;
       hadSelectionOnDown = false;
       started = false;
     },

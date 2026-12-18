@@ -481,6 +481,7 @@ export function createPolishController(doc: Document = document): PolishControll
           if (mounted) {
             sidebarController?.onRouteChange();
             likeConfirmController?.onRouteChange();
+            instantTypeController?.onRouteChange();
             runSync();
           }
         },

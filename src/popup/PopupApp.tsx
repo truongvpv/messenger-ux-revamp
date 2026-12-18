@@ -727,8 +727,8 @@ export const PopupApp: FunctionComponent<PopupAppProps> = ({
             />
 
             <MiniToggleRow
-              label="Click to focus"
-              description="Click anywhere in the chat area (outside buttons, links, or text selection) to focus the message box."
+              label="Type everywhere"
+              description="Never lose focus on the chat bar. Keeps the message box ready while clicking or switching chats."
               checked={settings.clickToFocus}
               disabled={controlsDisabled}
               onChange={(clickToFocus) => update({ clickToFocus })}

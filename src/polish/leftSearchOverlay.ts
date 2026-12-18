@@ -260,6 +260,9 @@ function findWorkspaceLockAncestors(
   main: HTMLElement,
 ): Set<HTMLElement> {
   const result = new Set<HTMLElement>();
+  if (nav === main || nav.contains(main) || main.contains(nav)) {
+    return result;
+  }
   // Find Lowest Common Ancestor (LCA) of nav and main
   const navAncestors = new Set<HTMLElement>();
   let curr: HTMLElement | null = nav.parentElement;

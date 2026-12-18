@@ -22,7 +22,7 @@ type LeftAnimPhase = 'idle' | 'pre-collapse' | 'collapsing' | 'pre-expand' | 'ex
 
 function findLeftNavigation(doc: Document): HTMLElement | null {
   const navs = Array.from(doc.querySelectorAll<HTMLElement>('[role="navigation"]')).filter(
-    (nav) => !nav.closest('[role="banner"]'),
+    (nav) => !nav.closest('[role="banner"], [role="main"]'),
   );
   for (const nav of navs) {
     if (

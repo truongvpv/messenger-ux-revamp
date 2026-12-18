@@ -29,7 +29,7 @@ export interface RouteGuard {
   isActive: () => boolean;
 }
 
-export function createRouteGuard(callbacks: RouteGuardCallbacks, pollMs = 500): RouteGuard {
+export function createRouteGuard(callbacks: RouteGuardCallbacks, pollMs = 250): RouteGuard {
   let started = false;
   let active = false;
   let lastPath = '';

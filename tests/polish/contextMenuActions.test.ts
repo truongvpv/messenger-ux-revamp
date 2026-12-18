@@ -314,4 +314,49 @@ describe('polish/contextMenuController & three-dots fix', () => {
 
     ctrl.destroy();
   });
+
+  it('NEVER treats inline message [role="toolbar"] inside [role="main"] or 0x0 hidden menus as open popovers (prevents Escape teleport-to-bottom on click)', () => {
+    const ctrl = createContextMenuController(document, () => ({ ...DEFAULT_SETTINGS }));
+    ctrl.start();
+
+    // Simulate real browser layout engine (body has width > 0)
+    const origBodyRect = document.body.getBoundingClientRect;
+    document.body.getBoundingClientRect = () =>
+      ({ width: 1440, height: 900, top: 0, left: 0, right: 1440, bottom: 900, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+
+    try {
+      // 1. Inline hover toolbar inside [role="main"] containing a "Bày tỏ cảm xúc" button
+      const inlineToolbar = document.createElement('div');
+      inlineToolbar.setAttribute('role', 'toolbar');
+      inlineToolbar.setAttribute('aria-label', 'Bày tỏ cảm xúc');
+      inlineToolbar.innerHTML = '<button aria-label="Bày tỏ cảm xúc">☺</button><button aria-label="Trả lời">↩</button>';
+      inlineToolbar.getBoundingClientRect = () =>
+        ({ width: 120, height: 36, top: 200, left: 500, right: 620, bottom: 236, x: 500, y: 200, toJSON: () => ({}) }) as DOMRect;
+      document.querySelector('[role="main"]')!.appendChild(inlineToolbar);
+
+      // 2. Hidden 0x0 [role="menu"] stub left in DOM by Facebook
+      const zeroMenu = document.createElement('div');
+      zeroMenu.setAttribute('role', 'menu');
+      zeroMenu.getBoundingClientRect = () =>
+        ({ width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+      document.body.appendChild(zeroMenu);
+
+      const globalEscapeSpy = vi.fn();
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') globalEscapeSpy();
+      });
+      document.body.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') globalEscapeSpy();
+      });
+
+      // Clicking inside the chat pane MUST NOT fire any synthetic Escape!
+      document.querySelector('[role="main"]')!.dispatchEvent(
+        new MouseEvent('pointerdown', { bubbles: true, button: 0 }),
+      );
+      expect(globalEscapeSpy).not.toHaveBeenCalled();
+    } finally {
+      document.body.getBoundingClientRect = origBodyRect;
+      ctrl.destroy();
+    }
+  });
 });

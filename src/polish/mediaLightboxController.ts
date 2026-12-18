@@ -33,6 +33,17 @@ function isElementVisible(el: HTMLElement): boolean {
   return style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0';
 }
 
+function isNativeImageVisible(el: HTMLElement): boolean {
+  if (!el.isConnected) return false;
+  const style = window.getComputedStyle(el);
+  if (style.display === 'none' || style.visibility === 'hidden') return false;
+  // Allow media-vc-image during Facebook's initial opacity 0 -> 1 fade-in transition so controls appear immediately
+  if (style.opacity === '0' && el.getAttribute('data-visualcompletion') !== 'media-vc-image') {
+    return false;
+  }
+  return true;
+}
+
 function isEditableElement(node: EventTarget | Element | null): boolean {
   if (!(node instanceof HTMLElement)) return false;
   const tag = node.tagName;
@@ -309,7 +320,7 @@ export function findNativeMediaViewerImage(doc: Document): HTMLImageElement | nu
     ) {
       continue;
     }
-    if (!isElementVisible(img)) continue;
+    if (!isNativeImageVisible(img)) continue;
     if (img.closest('[aria-hidden="true"]')) continue;
     if (hasBlurFilterInChain(img, null)) continue;
 
@@ -487,6 +498,25 @@ export function createMediaLightboxController(
   let nativeZoomLabelEl: HTMLSpanElement | null = null;
   let lastNativeSrc = '';
   let lastNativeSearch = '';
+  const nativeRetryTimers = new Set<ReturnType<typeof setTimeout>>();
+
+  const clearNativeRetries = (): void => {
+    for (const t of nativeRetryTimers) clearTimeout(t);
+    nativeRetryTimers.clear();
+  };
+
+  const scheduleNativeRetries = (): void => {
+    if (nativeRetryTimers.size > 0) return;
+    for (const delay of [120, 320, 700, 1400]) {
+      const t = setTimeout(() => {
+        nativeRetryTimers.delete(t);
+        if (!modalOpen && options.isEnabled() && isMessengerMediaRoute(window.location.pathname)) {
+          sync();
+        }
+      }, delay);
+      nativeRetryTimers.add(t);
+    }
+  };
 
   // Shared transform state (only one mode is ever active at a time)
   let scale = 1;
@@ -1117,6 +1147,7 @@ export function createMediaLightboxController(
 
   const sync = (): void => {
     if (!options.isEnabled() || !isMessagesRoute(window.location.pathname)) {
+      clearNativeRetries();
       if (modalOpen) closeModal();
       releaseNativeImage();
       removeNativeRail();
@@ -1124,6 +1155,7 @@ export function createMediaLightboxController(
     }
 
     if (modalOpen) {
+      clearNativeRetries();
       if (openPathname && window.location.pathname !== openPathname) {
         closeModal();
       }
@@ -1131,6 +1163,7 @@ export function createMediaLightboxController(
     }
 
     if (!isMessengerMediaRoute(window.location.pathname)) {
+      clearNativeRetries();
       releaseNativeImage();
       removeNativeRail();
       return;
@@ -1140,8 +1173,11 @@ export function createMediaLightboxController(
     if (!found) {
       releaseNativeImage();
       removeNativeRail();
+      scheduleNativeRetries();
       return;
     }
+
+    clearNativeRetries();
 
     const currentSrc = found.currentSrc || found.src || '';
     const currentSearch = window.location.search || '';
@@ -1174,6 +1210,13 @@ export function createMediaLightboxController(
     }
   };
 
+  const onTransitionEndCapture = (event: Event): void => {
+    if (!options.isEnabled() || modalOpen || nativeImg) return;
+    if (event.target instanceof HTMLImageElement && isMessengerMediaRoute(window.location.pathname)) {
+      sync();
+    }
+  };
+
   return {
     start() {
       if (!started) {
@@ -1185,6 +1228,7 @@ export function createMediaLightboxController(
         doc.addEventListener('dragstart', onDragStartCapture, true);
         doc.addEventListener('keydown', onKeyDownCapture, true);
         doc.addEventListener('load', onImageLoadCapture, true);
+        doc.addEventListener('transitionend', onTransitionEndCapture, true);
         window.addEventListener('pointermove', onPointerMove, { passive: true });
         window.addEventListener('pointerup', onPointerUp);
         window.addEventListener('pointercancel', onPointerUp);
@@ -1197,6 +1241,7 @@ export function createMediaLightboxController(
     sync,
 
     destroy() {
+      clearNativeRetries();
       if (started) {
         doc.removeEventListener('click', onDocumentClickCapture, true);
         doc.removeEventListener('wheel', onNativeWheelCapture, true);
@@ -1205,6 +1250,7 @@ export function createMediaLightboxController(
         doc.removeEventListener('dragstart', onDragStartCapture, true);
         doc.removeEventListener('keydown', onKeyDownCapture, true);
         doc.removeEventListener('load', onImageLoadCapture, true);
+        doc.removeEventListener('transitionend', onTransitionEndCapture, true);
         window.removeEventListener('pointermove', onPointerMove);
         window.removeEventListener('pointerup', onPointerUp);
         window.removeEventListener('pointercancel', onPointerUp);

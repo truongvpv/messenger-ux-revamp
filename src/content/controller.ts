@@ -116,35 +116,40 @@ export function createPolishController(doc: Document = document): PolishControll
         const isOutsideRightSidebar = (el: HTMLElement): boolean =>
           !rightSidebar || (el !== rightSidebar && !rightSidebar.contains(el) && !el.contains(rightSidebar));
 
-        // 1. Prefer [role="grid"] / [role="log"] / [role="list"] inside [role="main"] (excluding right sidebar)
-        const semanticStreams = Array.from(
-          main.querySelectorAll<HTMLElement>('[role="grid"], [role="log"], [role="list"]'),
-        ).filter((el) => isOutsideRightSidebar(el) && (!composer || !el.contains(composer)));
-        if (semanticStreams.length > 0) {
-          const candidate = semanticStreams[0];
-          const innerScroller = Array.from(candidate.querySelectorAll<HTMLElement>('div')).find(
-            (d) => {
-              const st = window.getComputedStyle(d);
-              return (
-                (st.overflowY === 'auto' || st.overflowY === 'scroll') &&
-                (!composer || !d.contains(composer))
-              );
-            },
-          );
-          nextStream = innerScroller ?? candidate;
-        } else {
-          // 2. Fallback: find the primary scrollable message column inside [role="main"]
-          const divs = Array.from(main.querySelectorAll<HTMLElement>('div'));
-          for (const div of divs) {
-            if (!isOutsideRightSidebar(div)) continue;
-            if (composer && (div === composer || div.contains(composer))) continue;
-            if (div.getAttribute('data-mui-chat-header') === 'true') continue;
-            const st = window.getComputedStyle(div);
-            if (st.overflowY === 'auto' || st.overflowY === 'scroll') {
-              const r = div.getBoundingClientRect();
-              if (r.height >= 200 || r.height === 0) {
-                nextStream = div;
-                break;
+        // Only tag fallback [data-mui-msg-stream] when [role="row"] messages are absent (e.g. Community Channels),
+        // so normal chats using [role="row"] never risk stretching floating siblings like the scroll-to-bottom button!
+        const hasMainRows = Array.from(main.querySelectorAll<HTMLElement>('[role="row"]')).some(
+          (r) => isOutsideRightSidebar(r),
+        );
+        if (!hasMainRows) {
+          const semanticStreams = Array.from(
+            main.querySelectorAll<HTMLElement>('[role="grid"], [role="log"], [role="list"]'),
+          ).filter((el) => isOutsideRightSidebar(el) && (!composer || !el.contains(composer)));
+          if (semanticStreams.length > 0) {
+            const candidate = semanticStreams[0];
+            const innerScroller = Array.from(candidate.querySelectorAll<HTMLElement>('div')).find(
+              (d) => {
+                const st = window.getComputedStyle(d);
+                return (
+                  (st.overflowY === 'auto' || st.overflowY === 'scroll') &&
+                  (!composer || !d.contains(composer))
+                );
+              },
+            );
+            nextStream = innerScroller ?? candidate;
+          } else {
+            const divs = Array.from(main.querySelectorAll<HTMLElement>('div'));
+            for (const div of divs) {
+              if (!isOutsideRightSidebar(div)) continue;
+              if (composer && (div === composer || div.contains(composer))) continue;
+              if (div.getAttribute('data-mui-chat-header') === 'true') continue;
+              const st = window.getComputedStyle(div);
+              if (st.overflowY === 'auto' || st.overflowY === 'scroll') {
+                const r = div.getBoundingClientRect();
+                if (r.height >= 200 || r.height === 0) {
+                  nextStream = div;
+                  break;
+                }
               }
             }
           }

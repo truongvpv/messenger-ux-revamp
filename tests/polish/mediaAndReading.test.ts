@@ -259,6 +259,34 @@ describe('polish/mediaLightboxController (hybrid: standalone for inbox, native r
     ctrl.destroy();
   });
 
+  it('automatically retries and attaches right rail on /messenger_media when full-res photo mounts asynchronously or fades in from opacity: 0', () => {
+    vi.useFakeTimers();
+    try {
+      window.history.replaceState({}, '', '/messenger_media/?attachment_id=900');
+      document.body.innerHTML = `<div role="dialog" id="fb-media-stage"></div>`;
+
+      const ctrl = createMediaLightboxController(document, { isEnabled: () => true });
+      ctrl.start();
+      expect(document.getElementById(MEDIA_CONTROLS_ID)).toBeNull();
+
+      // Photo mounts 100ms later still fading in (opacity: 0) with media-vc-image
+      const img = document.createElement('img');
+      img.setAttribute('data-visualcompletion', 'media-vc-image');
+      img.style.opacity = '0';
+      img.src = 'https://example.com/async-full.jpg';
+      mockRect(img, { left: 240, top: 80, width: 800, height: 540 });
+      document.getElementById('fb-media-stage')!.appendChild(img);
+
+      vi.advanceTimersByTime(150);
+      expect(document.getElementById(MEDIA_CONTROLS_ID)).not.toBeNull();
+      expect(img.getAttribute('data-mui-lightbox-img')).toBe('true');
+
+      ctrl.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('suspends topBarController collapse on /messenger_media so Share/Download buttons never clip off the top edge', () => {
     document.body.innerHTML = `
       <div id="mount_0_0_fb">

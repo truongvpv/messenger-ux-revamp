@@ -195,28 +195,42 @@ function collectMessageHoverTargets(main: HTMLElement, target: Element): HTMLEle
   return targets;
 }
 
-function isVisibleElement(el: HTMLElement): boolean {
+function isVisibleElement(el: HTMLElement, doc: Document): boolean {
+  if (!el.isConnected) return false;
   const style = window.getComputedStyle(el);
   if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
     return false;
   }
+  // In real browsers (where document.body has layout dimensions), reject hidden 0x0 menu/toolbar stubs
+  const bodyW = doc.body?.getBoundingClientRect().width ?? 0;
+  if (bodyW > 0) {
+    const rect = el.getBoundingClientRect();
+    if (rect.width < 20 || rect.height < 20) {
+      return false;
+    }
+  }
   return true;
 }
 
+const STRICT_PICKER_CONTAINER_LABEL_RX =
+  /bày tỏ cảm xúc|chọn cảm xúc|choose a reaction|add reaction|react to/i;
+
 function isReactionPopoverDialog(el: HTMLElement): boolean {
-  if (el.getAttribute('data-mui-emote-popover') === 'true') return true;
+  // Never mistake Messenger's inline message hover toolbar or composer bar inside [role="main"] for a floating popover!
+  if (el.closest('[role="main"], [role="row"], [role="grid"]')) return false;
   if (el.getAttribute('aria-modal') === 'true') return false;
+  if (el.getAttribute('data-mui-emote-popover') === 'true') return true;
 
   const rect = el.getBoundingClientRect();
   if (rect.height > 140 || rect.width > 480) return false;
 
   const label = getButtonLabel(el);
-  if (EMOTE_PICKER_LABEL_RX.test(label)) return true;
+  if (STRICT_PICKER_CONTAINER_LABEL_RX.test(label)) return true;
 
   const buttons = Array.from(el.querySelectorAll<HTMLElement>('button, [role="button"], [role="menuitem"]'));
   if (buttons.length >= 4 && buttons.length <= 12) {
     const emojiMatches = buttons.filter((b) => EMOTE_PICKER_LABEL_RX.test(getButtonLabel(b))).length;
-    if (emojiMatches >= 3) return true;
+    if (emojiMatches >= 4) return true;
   }
 
   return false;
@@ -229,19 +243,19 @@ export function findOpenContextPopovers(doc: Document): HTMLElement[] {
   // 1. All visible [role="menu"] popovers (conversation "..." menus AND message 3-dots menus)
   for (const menu of Array.from(doc.querySelectorAll<HTMLElement>('[role="menu"]'))) {
     if (menu.closest('[data-mui-popover-ghost="true"]')) continue;
-    if (!isVisibleElement(menu)) continue;
+    if (!isVisibleElement(menu, doc)) continue;
     if (seen.has(menu)) continue;
     seen.add(menu);
     results.push(menu);
   }
 
-  // 2. Compact reaction / emote picker popovers ([role="dialog"] or [role="toolbar"])
+  // 2. Compact floating reaction / emote picker popovers (strictly outside [role="navigation"] and [role="main"])
   for (const dlg of Array.from(
     doc.querySelectorAll<HTMLElement>('[role="dialog"], [role="toolbar"]'),
   )) {
     if (dlg.closest('[data-mui-popover-ghost="true"]')) continue;
     if (dlg.closest('[role="navigation"]')) continue;
-    if (!isVisibleElement(dlg)) continue;
+    if (!isVisibleElement(dlg, doc)) continue;
     if (!isReactionPopoverDialog(dlg)) continue;
     if (seen.has(dlg)) continue;
     seen.add(dlg);
@@ -379,11 +393,17 @@ export function createContextMenuController(
       for (const pop of popovers) {
         pop.dispatchEvent(new KeyboardEvent('keydown', escInit));
       }
-      if (doc.activeElement && doc.activeElement !== doc.body) {
-        doc.activeElement.dispatchEvent(new KeyboardEvent('keydown', escInit));
+      // Only dispatch Escape to activeElement if it belongs to one of the open popovers
+      // (NEVER blast global Escape onto document.body/window indiscriminately, which can trigger
+      // Messenger's scroll-to-bottom / composer-focus shortcut when scrolled up in a chat!)
+      const active = doc.activeElement;
+      if (active && popovers.some((p) => p.contains(active))) {
+        active.dispatchEvent(new KeyboardEvent('keydown', escInit));
       }
-      doc.body?.dispatchEvent(new KeyboardEvent('keydown', escInit));
-      window.dispatchEvent(new KeyboardEvent('keydown', escInit));
+      const stillOpen = popovers.some((p) => isVisibleElement(p, doc));
+      if (stillOpen) {
+        doc.body?.dispatchEvent(new KeyboardEvent('keydown', escInit));
+      }
     } finally {
       isSyntheticEscape = false;
     }
@@ -409,7 +429,7 @@ export function createContextMenuController(
     const prevTrigger = lastOpenedTriggerBtn;
     lastOpenedTriggerBtn = null;
     if (!skipTriggerFallback && prevTrigger && prevTrigger.isConnected) {
-      const stillOpen = openPopovers.some((p) => p.isConnected && isVisibleElement(p));
+      const stillOpen = openPopovers.some((p) => p.isConnected && isVisibleElement(p, doc));
       if (stillOpen && prevTrigger.getAttribute('aria-expanded') === 'true') {
         isSyntheticTrigger = true;
         try {

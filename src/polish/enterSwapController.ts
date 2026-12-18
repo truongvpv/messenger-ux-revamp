@@ -1,4 +1,4 @@
-import { findActiveMainContainer } from '../messenger/domDetector';
+import { findActiveMainContainer, isElementCssOrAttrHidden } from '../messenger/domDetector';
 
 export interface EnterSwapOptions {
   isEnabled: () => boolean;
@@ -30,10 +30,8 @@ function hasVisibleAutocompleteListbox(doc: Document): boolean {
   const listboxes = Array.from(doc.querySelectorAll<HTMLElement>('[role="listbox"]'));
   for (const lb of listboxes) {
     if (lb.closest('[role="navigation"]')) continue;
-    const style = window.getComputedStyle(lb);
-    if (style.display !== 'none' && style.visibility !== 'hidden') {
-      return true;
-    }
+    // Ancestors count too: Facebook can leave a closed listbox mounted inside a hidden wrapper
+    if (!isElementCssOrAttrHidden(lb)) return true;
   }
   return false;
 }

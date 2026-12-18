@@ -1,3 +1,4 @@
+import { Blob as NodeBlob } from 'node:buffer';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   collectThreadChatPhotos,
@@ -26,6 +27,40 @@ function mockRect(el: Element, rect: Partial<DOMRect>): void {
     toJSON: () => ({}),
   };
   vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(full);
+}
+
+/** jsdom's Blob has no arrayBuffer(), so photos are Node Blobs. Opens an inbox photo, clicks Download and returns the file name the browser is asked to save. */
+async function downloadedName(readPhoto: () => Promise<unknown>): Promise<string> {
+  document.body.innerHTML = `
+    <div id="main" role="main"><div role="grid"><div role="row">
+      <div role="button"><img id="photo" src="blob:https://www.facebook.com/photo" /></div>
+    </div></div></div>
+  `;
+  mockRect(document.getElementById('main')!, { left: 100, top: 56, width: 900, height: 744 });
+  const photo = document.getElementById('photo')!;
+  mockRect(photo, { left: 200, top: 300, width: 280, height: 210 });
+  vi.stubGlobal('fetch', async () => ({ blob: readPhoto }));
+
+  const names: string[] = [];
+  const onClick = (e: Event): void => {
+    if (e.target instanceof HTMLAnchorElement && e.target.download) {
+      e.preventDefault();
+      names.push(e.target.download);
+    }
+  };
+  document.addEventListener('click', onClick);
+  const ctrl = createMediaLightboxController(document, { isEnabled: () => true });
+  ctrl.start();
+  try {
+    photo.dispatchEvent(new MouseEvent('click', { button: 0, bubbles: true, cancelable: true }));
+    document.querySelector<HTMLButtonElement>('[aria-label^="Download"]')!.click();
+    await vi.waitFor(() => expect(names).toHaveLength(1));
+    return names[0];
+  } finally {
+    ctrl.destroy();
+    document.removeEventListener('click', onClick);
+    vi.unstubAllGlobals();
+  }
 }
 
 describe('polish/mediaLightboxController (hybrid: standalone for inbox, native rail for group /messenger_media)', () => {
@@ -457,6 +492,47 @@ describe('polish/mediaLightboxController (hybrid: standalone for inbox, native r
 
     ctrl.destroy();
   });
+
+  it('does not touch the rail DOM on repeated sync() when the zoom level is unchanged', () => {
+    window.history.replaceState({}, '', '/messenger_media/?attachment_id=77');
+    document.body.innerHTML = `
+      <div role="dialog"><img id="full" data-visualcompletion="media-vc-image" src="https://example.com/full.jpg" /></div>
+    `;
+    mockRect(document.getElementById('full')!, { left: 260, top: 80, width: 760, height: 540 });
+
+    const ctrl = createMediaLightboxController(document, { isEnabled: () => true });
+    ctrl.start();
+    expect(document.getElementById(MEDIA_CONTROLS_ID)).not.toBeNull();
+
+    const observer = new MutationObserver(() => undefined);
+    observer.observe(document.body, { childList: true, subtree: true });
+    ctrl.sync();
+    ctrl.sync();
+    expect(observer.takeRecords()).toHaveLength(0);
+
+    observer.disconnect();
+    ctrl.destroy();
+  });
+
+  it.each([
+    ['jpg', [0xff, 0xd8, 0xff, 0xe0]],
+    ['png', [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]],
+    ['gif', [0x47, 0x49, 0x46, 0x38, 0x39, 0x61]],
+    ['webp', [0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]],
+    ['avif', [0, 0, 0, 0x1c, 0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x66]],
+  ])('names a downloaded photo .%s after its real bytes', async (ext, bytes) => {
+    expect(await downloadedName(async () => new NodeBlob([new Uint8Array(bytes)]))).toMatch(
+      new RegExp(`^messenger-photo-\\d+\\.${ext}$`),
+    );
+  });
+
+  it('still downloads a blob photo when its bytes cannot be read', async () => {
+    expect(
+      await downloadedName(async () => {
+        throw new TypeError('Failed to fetch');
+      }),
+    ).toMatch(/^messenger-photo-\d+\.png$/);
+  });
 });
 
 describe('polish/enterSwapController', () => {
@@ -552,6 +628,28 @@ describe('polish/enterSwapController', () => {
     const acEvt = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
     composer.dispatchEvent(acEvt);
     expect(acEvt.defaultPrevented).toBe(false);
+
+    ctrl.destroy();
+  });
+
+  it('keeps plain Enter as a newline when the only listbox sits inside a hidden container', () => {
+    const composer = document.getElementById('chat-composer')!;
+    const ctrl = createEnterSwapController(document, { isEnabled: () => true });
+    ctrl.start();
+
+    const wrapper = document.createElement('div');
+    wrapper.style.display = 'none';
+    wrapper.innerHTML = '<div role="listbox"></div>';
+    document.body.appendChild(wrapper);
+
+    const plainEnterReachedMessenger = vi.fn();
+    composer.addEventListener('keydown', (e) => {
+      if (!e.shiftKey) plainEnterReachedMessenger();
+    });
+    composer.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+    );
+    expect(plainEnterReachedMessenger).not.toHaveBeenCalled();
 
     ctrl.destroy();
   });

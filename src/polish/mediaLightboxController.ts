@@ -466,12 +466,22 @@ async function copyImageToClipboard(imgEl: HTMLImageElement, src: string): Promi
   return false;
 }
 
+/** Reads the format from the file signature, because a blob can carry no MIME type or a wrong one. */
+async function detectImageExtension(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.slice(0, 12).arrayBuffer());
+  const ascii = String.fromCharCode(...bytes);
+  if (ascii.startsWith('\xff\xd8\xff')) return 'jpg';
+  if (ascii.startsWith('GIF8')) return 'gif';
+  if (ascii.startsWith('RIFF') && ascii.slice(8) === 'WEBP') return 'webp';
+  if (ascii.slice(4) === 'ftypavif') return 'avif';
+  return 'png';
+}
+
 async function downloadImage(doc: Document, src: string): Promise<void> {
-  const filename = `messenger-photo-${Date.now()}.png`;
-  const triggerAnchor = (href: string): void => {
+  const triggerAnchor = (href: string, extension: string): void => {
     const a = doc.createElement('a');
     a.href = href;
-    a.download = filename;
+    a.download = `messenger-photo-${Date.now()}.${extension}`;
     a.rel = 'noopener noreferrer';
     a.style.display = 'none';
     doc.body?.appendChild(a);
@@ -480,15 +490,22 @@ async function downloadImage(doc: Document, src: string): Promise<void> {
   };
 
   if (src.startsWith('blob:') || src.startsWith('data:')) {
-    triggerAnchor(src);
+    let extension = 'png';
+    try {
+      extension = await detectImageExtension(await (await fetch(src)).blob());
+    } catch {
+      // The file itself is still downloadable when its bytes cannot be inspected
+    }
+    triggerAnchor(src, extension);
     return;
   }
 
   try {
     const resp = await fetch(src);
     const blob = await resp.blob();
+    const extension = await detectImageExtension(blob);
     const objectUrl = URL.createObjectURL(blob);
-    triggerAnchor(objectUrl);
+    triggerAnchor(objectUrl, extension);
     setTimeout(() => URL.revokeObjectURL(objectUrl), 4000);
   } catch {
     window.open(src, '_blank', 'noopener,noreferrer');
@@ -627,12 +644,18 @@ export function createMediaLightboxController(
     return btn;
   };
 
+  // Assigning textContent always emits a childList mutation, even for identical text. This runs on
+  // every sync(), and the page observer turns mutations into new syncs, so unchanged text must be skipped.
+  const setText = (el: HTMLElement | null, text: string): void => {
+    if (el && el.textContent !== text) el.textContent = text;
+  };
+
   const updateZoomLabels = (): void => {
     const text = `${Math.round(scale * 100)}%`;
-    if (modalZoomLabelEl) modalZoomLabelEl.textContent = text;
-    if (nativeZoomLabelEl) nativeZoomLabelEl.textContent = text;
+    setText(modalZoomLabelEl, text);
+    setText(nativeZoomLabelEl, text);
     if (counterEl) {
-      counterEl.textContent = photos.length > 1 ? `${currentIndex + 1} / ${photos.length}` : '';
+      setText(counterEl, photos.length > 1 ? `${currentIndex + 1} / ${photos.length}` : '');
       counterEl.style.display = photos.length > 1 ? '' : 'none';
     }
     if (prevBtnEl) {

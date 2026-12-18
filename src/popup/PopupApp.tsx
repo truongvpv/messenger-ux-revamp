@@ -733,6 +733,16 @@ export const PopupApp: FunctionComponent<PopupAppProps> = ({
             />
 
             <MiniToggleRow
+              label="Click to focus"
+              description="Click anywhere in the chat area (outside buttons, links, or text selection) to focus the message box."
+              checked={settings.clickToFocus}
+              disabled={controlsDisabled}
+              onChange={(clickToFocus) => update({ clickToFocus })}
+              onHoverStart={startHoverTip}
+              onHoverEnd={clearHoverTip}
+            />
+
+            <MiniToggleRow
               label="Enter for newline"
               description="Press Enter to insert a new line, and Cmd+Enter or Ctrl+Enter to send."
               checked={settings.enterForNewline}

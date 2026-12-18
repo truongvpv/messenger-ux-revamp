@@ -1,4 +1,5 @@
 import { isMessagesRoute, isMessengerMediaRoute, ROUTE_BRIDGE_EVENT } from '../core/routeGuard';
+import { findActiveMainContainer, isElementCssOrAttrHidden } from '../messenger/domDetector';
 
 export interface MediaLightboxOptions {
   isEnabled: () => boolean;
@@ -28,17 +29,20 @@ const VIDEO_OR_STICKER_LABEL_RX =
   /(phát video|play video|\bvideo\b|\bgif\b|nhãn dán|sticker|biểu tượng cảm xúc|emoji|ảnh đại diện|profile picture)/i;
 
 function isElementVisible(el: HTMLElement): boolean {
-  if (!el.isConnected) return false;
+  if (isElementCssOrAttrHidden(el)) return false;
   const style = window.getComputedStyle(el);
-  return style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0';
+  return style.opacity !== '0';
 }
 
 function isNativeImageVisible(el: HTMLElement): boolean {
-  if (!el.isConnected) return false;
+  if (isElementCssOrAttrHidden(el)) return false;
   const style = window.getComputedStyle(el);
-  if (style.display === 'none' || style.visibility === 'hidden') return false;
-  // Allow media-vc-image during Facebook's initial opacity 0 -> 1 fade-in transition so controls appear immediately
-  if (style.opacity === '0' && el.getAttribute('data-visualcompletion') !== 'media-vc-image') {
+  // Allow opacity 0 -> 1 fade-in for media-vc-image or images inside Facebook's "Media viewer" dialog
+  if (
+    style.opacity === '0' &&
+    el.getAttribute('data-visualcompletion') !== 'media-vc-image' &&
+    !el.closest('[role="dialog"]')
+  ) {
     return false;
   }
   return true;
@@ -69,6 +73,10 @@ function isFullViewportCoverBackdrop(
   vw: number,
   vh: number,
 ): boolean {
+  // Facebook's blurred ambient backdrop bleeds negatively outside the viewport (e.g. x=-40, y=-42)
+  if (rect.left <= -8 && rect.top <= -8 && rect.width >= vw && rect.height >= vh) {
+    return true;
+  }
   const style = window.getComputedStyle(img);
   if (rect.width >= vw * 0.94 && rect.height >= vh * 0.94 && style.objectFit === 'cover') {
     return true;
@@ -170,15 +178,17 @@ export function isChatPhotoImage(img: HTMLImageElement, main: HTMLElement): bool
 
   const inMessageArea =
     Boolean(
-      img.closest('[role="row"], [role="grid"], [role="log"], [data-mui-msg-stream="true"]'),
+      img.closest(
+        '[role="row"], [role="grid"], [role="log"], [data-scope="messages_table"], article, [data-mui-msg-stream="true"]',
+      ),
     ) || Boolean(img.closest('[role="button"]'));
   if (!inMessageArea) return false;
 
   const style = window.getComputedStyle(img);
   const rect = img.getBoundingClientRect();
+  const mainRect = main.getBoundingClientRect();
   if (rect.width > 0 && rect.height > 0) {
     if (rect.width < 96 || rect.height < 96) return false;
-    const mainRect = main.getBoundingClientRect();
     if (
       mainRect.width > 0 &&
       mainRect.height > 0 &&
@@ -198,6 +208,7 @@ export function isChatPhotoImage(img: HTMLImageElement, main: HTMLElement): bool
       return false;
     }
   } else {
+    if (mainRect.width > 0 && mainRect.height > 0) return false;
     const wAttr = Number(img.getAttribute('width') ?? 0);
     const hAttr = Number(img.getAttribute('height') ?? 0);
     if ((wAttr > 0 && wAttr < 96) || (hAttr > 0 && hAttr < 96)) return false;
@@ -206,8 +217,12 @@ export function isChatPhotoImage(img: HTMLImageElement, main: HTMLElement): bool
   return true;
 }
 
-export function collectThreadChatPhotos(doc: Document): ChatPhotoEntry[] {
-  const main = doc.querySelector<HTMLElement>('[role="main"]');
+export function collectThreadChatPhotos(
+  doc: Document,
+  preferredMain?: HTMLElement | null,
+): ChatPhotoEntry[] {
+  const main =
+    preferredMain && preferredMain.isConnected ? preferredMain : findActiveMainContainer(doc);
   if (!main) return [];
   const imgs = Array.from(main.querySelectorAll<HTMLImageElement>('img'));
   const entries: ChatPhotoEntry[] = [];
@@ -226,7 +241,9 @@ function findClickedChatPhoto(
   clientX: number,
   clientY: number,
 ): ChatPhotoEntry | null {
-  const main = doc.querySelector<HTMLElement>('[role="main"]');
+  // Always resolve the [role="main"] containing the clicked element first so hidden stale
+  // Facebook Home News Feed [role="main"] elements mounted earlier in DOM order never block clicks!
+  const main = target.closest<HTMLElement>('[role="main"]') ?? findActiveMainContainer(doc);
   if (!main || !main.contains(target)) return null;
 
   const directBtn = target.closest<HTMLElement>('button, [role="button"]');
@@ -273,10 +290,10 @@ function findClickedChatPhoto(
     if (
       r.width > 0 &&
       r.height > 0 &&
-      clientX >= r.left &&
-      clientX <= r.right &&
-      clientY >= r.top &&
-      clientY <= r.bottom
+      clientX >= r.left - 4 &&
+      clientX <= r.right + 4 &&
+      clientY >= r.top - 4 &&
+      clientY <= r.bottom + 4
     ) {
       return { img, src: img.currentSrc || img.src, triggerEl: getClickableTrigger(img, main) };
     }
@@ -336,9 +353,10 @@ export function findNativeMediaViewerImage(doc: Document): HTMLImageElement | nu
       continue;
     }
 
+    const bodyHasLayout = (doc.body?.getBoundingClientRect().width ?? 0) > 0;
     if (
       img.getAttribute('data-visualcompletion') === 'media-vc-image' ||
-      Number(img.getAttribute('width') ?? 0) >= 120
+      (!bodyHasLayout && Number(img.getAttribute('width') ?? 0) >= 120)
     ) {
       candidates.push({ img, rect });
     }
@@ -352,6 +370,7 @@ export function findNativeMediaViewerImage(doc: Document): HTMLImageElement | nu
   for (const { img, rect } of candidates) {
     let score = 0;
     if (img.getAttribute('data-visualcompletion') === 'media-vc-image') score += 500;
+    if (img.closest('[role="dialog"]')) score += 300;
     if (window.getComputedStyle(img).pointerEvents !== 'none') score += 100;
 
     if (rect.width > 0 && rect.height > 0) {
@@ -840,7 +859,8 @@ export function createMediaLightboxController(
     removeNativeRail();
     closeModal();
 
-    const collected = collectThreadChatPhotos(doc);
+    const clickedMain = entry.img.closest<HTMLElement>('[role="main"]');
+    const collected = collectThreadChatPhotos(doc, clickedMain);
     let idx = collected.findIndex((c) => c.img === entry.img);
     if (idx === -1) {
       photos = [entry];

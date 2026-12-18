@@ -1,4 +1,9 @@
-import { findChatRowCards } from '../messenger/domDetector';
+import {
+  findActiveMainContainer,
+  findActiveNavigation,
+  findChatRowCards,
+  isElementHiddenInDom,
+} from '../messenger/domDetector';
 import { createLeftSearchOverlayManager } from './leftSearchOverlay';
 
 export interface LeftSidebarControllerOptions {
@@ -22,11 +27,13 @@ type LeftAnimPhase = 'idle' | 'pre-collapse' | 'collapsing' | 'pre-expand' | 'ex
 
 function findLeftNavigation(doc: Document): HTMLElement | null {
   const navs = Array.from(doc.querySelectorAll<HTMLElement>('[role="navigation"]')).filter(
-    (nav) => !nav.closest('[role="banner"], [role="main"]'),
+    (nav) => !nav.closest('[role="banner"], [role="main"]') && !isElementHiddenInDom(nav),
   );
   for (const nav of navs) {
     if (
-      nav.querySelector('a[href*="/messages/t/"], a[href*="/messages/e2ee/t/"]') ||
+      nav.querySelector(
+        'a[href*="/messages/t/"], a[href*="/messages/e2ee/t/"], a[href*="/messages/c/"]',
+      ) ||
       CHATS_HEADING_RX.test(nav.getAttribute('aria-label') ?? '')
     ) {
       return nav;
@@ -37,7 +44,7 @@ function findLeftNavigation(doc: Document): HTMLElement | null {
       return nav;
     }
   }
-  return navs[0] ?? null;
+  return findActiveNavigation(doc);
 }
 
 function findChatsHeading(nav: HTMLElement): HTMLElement | null {
@@ -370,7 +377,7 @@ export function createLeftSidebarController(
     if (!trackedNav || !trackedNav.isConnected) return;
     const run = (): void => {
       searchOverlayRaf = null;
-      const main = doc.querySelector<HTMLElement>('[role="main"]');
+      const main = findActiveMainContainer(doc);
       if (!trackedNav || !trackedNav.isConnected || !main) return;
       searchOverlay.sync({
         doc,
@@ -470,7 +477,7 @@ export function createLeftSidebarController(
     viewportH: number,
   ): { topGap: number; bottomGap: number; leftGap: number; radius: string } => {
     const rightSidebar = doc.querySelector<HTMLElement>('[data-mui-right-sidebar="true"]');
-    const main = doc.querySelector<HTMLElement>('[role="main"]');
+    const main = findActiveMainContainer(doc);
     const refCard = findRoundedCard(rightSidebar) ?? findRoundedCard(main);
 
     if (refCard) {
@@ -750,7 +757,7 @@ export function createLeftSidebarController(
 
   const sync = (): void => {
     const nav = findLeftNavigation(doc);
-    const main = doc.querySelector<HTMLElement>('[role="main"]');
+    const main = findActiveMainContainer(doc);
     const grid = nav?.querySelector<HTMLElement>('[role="grid"]') ?? null;
     const chatRows = nav ? findChatRowCards(doc) : [];
     const heading = nav ? findChatsHeading(nav) : null;

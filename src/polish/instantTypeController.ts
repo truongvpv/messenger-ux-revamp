@@ -1,4 +1,4 @@
-import { hasOpenFacebookDialogOrMenu } from '../messenger/domDetector';
+import { findActiveMainContainer, hasOpenFacebookDialogOrMenu } from '../messenger/domDetector';
 
 export interface InstantTypeOptions {
   isEnabled: () => boolean;
@@ -25,7 +25,7 @@ function isEditableElement(node: EventTarget | Element | null): boolean {
 }
 
 export function findChatComposer(doc: Document): HTMLElement | null {
-  const main = doc.querySelector<HTMLElement>('[role="main"]');
+  const main = findActiveMainContainer(doc);
   if (!main) return null;
 
   const candidates = Array.from(

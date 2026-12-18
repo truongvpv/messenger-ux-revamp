@@ -22,4 +22,10 @@
     notify();
     return res;
   };
+
+  window.addEventListener('hashchange', notify);
+  const nav = (window as unknown as { navigation?: EventTarget }).navigation;
+  if (nav && typeof nav.addEventListener === 'function') {
+    nav.addEventListener('navigatesuccess', notify);
+  }
 })();

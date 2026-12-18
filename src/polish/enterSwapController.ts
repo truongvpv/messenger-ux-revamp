@@ -1,3 +1,5 @@
+import { findActiveMainContainer } from '../messenger/domDetector';
+
 export interface EnterSwapOptions {
   isEnabled: () => boolean;
 }
@@ -37,7 +39,7 @@ function hasVisibleAutocompleteListbox(doc: Document): boolean {
 }
 
 function findNativeSendButton(doc: Document): HTMLElement | null {
-  const main = doc.querySelector<HTMLElement>('[role="main"]');
+  const main = findActiveMainContainer(doc);
   if (!main) return null;
   const buttons = Array.from(main.querySelectorAll<HTMLElement>('button, [role="button"]'));
   for (const btn of buttons) {

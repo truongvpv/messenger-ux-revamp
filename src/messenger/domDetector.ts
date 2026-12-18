@@ -98,13 +98,132 @@ function normalizePath(href: string): string {
   return m ? m[0].replace(/\/+$/, '') : '';
 }
 
+const CHAT_NAV_LABEL_RX = /^(đoạn chat|chats|thread list|danh sách đoạn chat)$/i;
+
+export function isElementCssOrAttrHidden(el: Element): boolean {
+  if (!el.isConnected) return true;
+  if (el.closest('[hidden]')) return true;
+
+  let curr: Element | null = el;
+  const docEl = el.ownerDocument?.documentElement;
+  while (curr && curr !== docEl) {
+    if (curr instanceof HTMLElement) {
+      if (curr.hidden || curr.style.display === 'none' || curr.style.visibility === 'hidden') {
+        return true;
+      }
+      const style = window.getComputedStyle(curr);
+      if (style.display === 'none' || style.visibility === 'hidden') {
+        return true;
+      }
+    }
+    curr = curr.parentElement;
+  }
+  return false;
+}
+
+export function isElementHiddenInDom(el: Element): boolean {
+  if (isElementCssOrAttrHidden(el)) return true;
+  return Boolean(el.closest('[aria-hidden="true"]'));
+}
+
+/**
+ * Resolves the currently active Messenger `[role="main"]` container.
+ * During Facebook Comet SPA transitions (e.g. facebook.com/ -> facebook.com/messages/),
+ * Facebook keeps the previous route's hidden `[role="main"]` mounted FIRST in DOM order,
+ * so `doc.querySelector('[role="main"]')` would otherwise return the hidden News Feed!
+ */
+export function findActiveMainContainer(doc: Document): HTMLElement | null {
+  const mains = Array.from(doc.querySelectorAll<HTMLElement>('[role="main"]'));
+  if (mains.length === 0) return null;
+  if (mains.length === 1) return mains[0];
+
+  let best: { el: HTMLElement; score: number } | null = null;
+  for (let idx = 0; idx < mains.length; idx++) {
+    const el = mains[idx];
+    const cssHidden = isElementCssOrAttrHidden(el);
+    const ariaHidden = Boolean(el.closest('[aria-hidden="true"]'));
+    const rect = el.getBoundingClientRect();
+    const hasArea = rect.width > 0 && rect.height > 0;
+
+    let score = idx;
+    if (!cssHidden) score += 1000;
+    if (!ariaHidden) score += 500;
+    if (hasArea) score += 400;
+    if (el.querySelector('[role="textbox"][contenteditable="true"], [role="textbox"]')) {
+      score += 250;
+    }
+    if (el.querySelector('[role="log"], [data-scope="messages_table"]')) {
+      score += 150;
+    }
+    const buttons = Array.from(el.querySelectorAll<HTMLElement>('button, [role="button"]'));
+    if (buttons.some((btn) => isInfoButtonElement(btn))) {
+      score += 150;
+    }
+
+    if (!best || score > best.score) {
+      best = { el, score };
+    }
+  }
+
+  return best?.el ?? mains[mains.length - 1];
+}
+
+/**
+ * Resolves the active Messenger thread-list `[role="navigation"]`, skipping top-banner navs
+ * (`aria-label="Facebook"`, `"Account Controls and Settings"`) and hidden cached Home navs.
+ */
+export function findActiveNavigation(doc: Document): HTMLElement | null {
+  const allNavs = Array.from(doc.querySelectorAll<HTMLElement>('[role="navigation"]'));
+  if (allNavs.length === 0) return null;
+
+  const nonBannerNavs = allNavs.filter((nav) => !nav.closest('[role="banner"], [role="main"]'));
+  const candidates =
+    nonBannerNavs.length > 0
+      ? nonBannerNavs
+      : allNavs.filter((nav) => !nav.closest('[role="main"]'));
+  if (candidates.length === 0) return null;
+  if (candidates.length === 1) return candidates[0];
+
+  let best: { el: HTMLElement; score: number } | null = null;
+  for (let idx = 0; idx < candidates.length; idx++) {
+    const nav = candidates[idx];
+    const cssHidden = isElementCssOrAttrHidden(nav);
+    const ariaHidden = Boolean(nav.closest('[aria-hidden="true"]'));
+    const rect = nav.getBoundingClientRect();
+    const hasArea = rect.width > 0 && rect.height > 0;
+    const label = (nav.getAttribute('aria-label') ?? '').trim();
+
+    let score = idx;
+    if (!cssHidden) score += 1000;
+    if (!ariaHidden) score += 500;
+    if (hasArea) score += 400;
+    if (
+      nav.querySelector(
+        'a[href*="/messages/t/"], a[href*="/messages/e2ee/t/"], a[href*="/messages/c/"]',
+      )
+    ) {
+      score += 350;
+    }
+    if (label && CHAT_NAV_LABEL_RX.test(label)) {
+      score += 250;
+    }
+    if (nav.querySelector('[role="grid"]')) {
+      score += 150;
+    }
+    if (nav.querySelector('input[type="search"], input[role="combobox"]')) {
+      score += 100;
+    }
+
+    if (!best || score > best.score) {
+      best = { el: nav, score };
+    }
+  }
+
+  return best?.el ?? candidates[candidates.length - 1];
+}
+
 export function findChatRowCards(doc: Document): ChatRowCardRef[] {
-  const nav =
-    doc.querySelector<HTMLElement>('[role="navigation"] [role="grid"]')?.closest<HTMLElement>(
-      '[role="navigation"]',
-    ) ??
-    doc.querySelector<HTMLElement>('[role="navigation"]') ??
-    doc;
+  const nav = findActiveNavigation(doc) ?? doc;
 
   const anchors = Array.from(
     nav.querySelectorAll<HTMLAnchorElement>(
@@ -158,9 +277,14 @@ export function isInfoButtonElement(el: Element | null): boolean {
 }
 
 export function findInfoButton(doc: Document): HTMLElement | null {
-  const main = doc.querySelector<HTMLElement>('[role="main"]') ?? doc;
+  const main = findActiveMainContainer(doc) ?? doc;
   const buttons = Array.from(main.querySelectorAll<HTMLElement>('button, [role="button"]'));
 
+  for (const btn of buttons) {
+    if (isInfoButtonElement(btn) && !isElementCssOrAttrHidden(btn)) {
+      return btn;
+    }
+  }
   for (const btn of buttons) {
     if (isInfoButtonElement(btn)) {
       return btn;
@@ -169,6 +293,11 @@ export function findInfoButton(doc: Document): HTMLElement | null {
 
   if (main !== doc) {
     const allButtons = Array.from(doc.querySelectorAll<HTMLElement>('button, [role="button"]'));
+    for (const btn of allButtons) {
+      if (isInfoButtonElement(btn) && !isElementCssOrAttrHidden(btn)) {
+        return btn;
+      }
+    }
     for (const btn of allButtons) {
       if (isInfoButtonElement(btn)) {
         return btn;
@@ -180,10 +309,11 @@ export function findInfoButton(doc: Document): HTMLElement | null {
 }
 
 export function findRightSidebarContainer(doc: Document): HTMLElement | null {
-  const main = doc.querySelector<HTMLElement>('[role="main"]');
-  const nav = doc.querySelector<HTMLElement>('[role="navigation"]');
+  const main = findActiveMainContainer(doc);
+  const nav = findActiveNavigation(doc);
   const infoBtn = findInfoButton(doc);
   const messageGrid = main?.querySelector<HTMLElement>('[role="grid"]') ?? null;
+  const messageLog = main?.querySelector<HTMLElement>('[role="log"]') ?? null;
   const composer =
     main?.querySelector<HTMLElement>('[role="textbox"][contenteditable="true"]') ?? null;
 
@@ -192,9 +322,11 @@ export function findRightSidebarContainer(doc: Document): HTMLElement | null {
 
   for (const el of candidates) {
     if (el.children.length > 0) continue;
+    if (isElementHiddenInDom(el)) continue;
     if (nav && nav.contains(el)) continue;
     if (messageGrid && messageGrid.contains(el)) continue;
-    if (el.closest('[role="dialog"], [role="menu"]')) continue;
+    if (messageLog && messageLog.contains(el)) continue;
+    if (el.closest('[role="dialog"], [role="menu"], [role="banner"]')) continue;
     const text = el.textContent?.trim() ?? '';
     if (
       text.length > 0 &&
@@ -211,7 +343,7 @@ export function findRightSidebarContainer(doc: Document): HTMLElement | null {
   // Walk up to the outermost column container of the right sidebar WITHOUT engulfing:
   // - [role="navigation"] (left chats list)
   // - [role="main"] itself
-  // - the chat message grid, composer, or the "i" button (handles both sibling-of-main AND nested-inside-main FB layouts!)
+  // - the chat message grid/log, composer, or the "i" button (handles both sibling-of-main AND nested-inside-main FB layouts!)
   let current: HTMLElement | null = anchorNode;
   let best: HTMLElement = anchorNode;
 
@@ -221,6 +353,7 @@ export function findRightSidebarContainer(doc: Document): HTMLElement | null {
       (main && current.contains(main)) ||
       (nav && current.contains(nav)) ||
       (messageGrid && current.contains(messageGrid)) ||
+      (messageLog && current.contains(messageLog)) ||
       (composer && current.contains(composer)) ||
       (infoBtn && current.contains(infoBtn)) ||
       current.getAttribute('role') === 'banner'
@@ -273,7 +406,7 @@ export function isRightSidebarOpen(doc: Document): boolean {
 }
 
 function getHeaderRegion(doc: Document): HTMLElement | null {
-  const main = doc.querySelector<HTMLElement>('[role="main"]');
+  const main = findActiveMainContainer(doc);
   if (!main) return null;
 
   const explicitHeader = main.querySelector<HTMLElement>('header');

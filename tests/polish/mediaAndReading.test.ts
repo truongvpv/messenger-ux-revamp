@@ -308,6 +308,86 @@ describe('polish/mediaLightboxController (hybrid: standalone for inbox, native r
 
     topCtrl.destroy();
   });
+
+  it('opens standalone lightbox immediately on first click after Facebook Home -> Messenger SPA nav even when hidden Home [role="main"] persists first in DOM and an overlay div covers the photo', () => {
+    window.history.replaceState({}, '', '/messages/e2ee/t/1350083663494209/');
+    document.body.innerHTML = `
+      <div hidden id="stale-home-route">
+        <div role="main" id="home-main">
+          <div role="grid">
+            <div role="row">
+              <div role="button"><img id="home-feed-photo" width="800" height="600" src="https://example.com/feed.jpg" /></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="messenger-route">
+        <div role="main" id="messenger-main" aria-hidden="false">
+          <div role="log">
+            <article>
+              <div data-scope="messages_table">
+                <div id="e2ee-photo-btn" role="button" tabindex="-1">
+                  <div>
+                    <img id="e2ee-photo" alt="Open photo" width="3072" height="4096" src="data:image/jpeg;base64,/9j/4AAQ" />
+                  </div>
+                  <div id="e2ee-click-overlay"></div>
+                </div>
+              </div>
+            </article>
+          </div>
+          <div role="textbox" contenteditable="true"></div>
+        </div>
+      </div>
+    `;
+
+    const messengerMain = document.getElementById('messenger-main')!;
+    const e2eePhoto = document.getElementById('e2ee-photo') as HTMLImageElement;
+    const clickOverlay = document.getElementById('e2ee-click-overlay')!;
+    mockRect(messengerMain, { left: 300, top: 56, width: 500, height: 744 });
+    mockRect(e2eePhoto, { left: 368, top: 380, width: 270, height: 360 });
+    mockRect(clickOverlay, { left: 368, top: 380, width: 270, height: 360 });
+
+    const nativeClickSpy = vi.fn((e: Event) => e.preventDefault());
+    document.getElementById('e2ee-photo-btn')!.addEventListener('click', nativeClickSpy);
+
+    const ctrl = createMediaLightboxController(document, { isEnabled: () => true });
+    ctrl.start();
+
+    // Clicking the absolute overlay div on the very first click must immediately open #mui-lightbox-modal
+    clickOverlay.dispatchEvent(
+      new MouseEvent('click', { button: 0, clientX: 500, clientY: 560, bubbles: true, cancelable: true }),
+    );
+    expect(nativeClickSpy).not.toHaveBeenCalled();
+
+    const modal = document.getElementById(LIGHTBOX_MODAL_ID);
+    expect(modal).not.toBeNull();
+    const modalImg = modal?.querySelector<HTMLImageElement>('.mui-lb-img');
+    expect(modalImg?.src).toBe('data:image/jpeg;base64,/9j/4AAQ');
+    // Must never leak hidden Home Feed images into the thread gallery
+    expect(collectThreadChatPhotos(document).map((e) => e.img.id)).toEqual(['e2ee-photo']);
+
+    ctrl.destroy();
+  });
+
+  it('picks foreground /messenger_media dialog photo even without data-visualcompletion while rejecting negative-bleed blurred backdrops and hidden Home images', () => {
+    window.history.replaceState({}, '', '/messenger_media/?attachment_id=1550200656941671');
+    document.body.innerHTML = `
+      <div hidden id="stale-home">
+        <img id="hidden-home-img" width="1200" height="800" src="https://example.com/hidden-home.jpg" />
+      </div>
+      <img id="bleed-backdrop" alt="" src="https://example.com/full.jpg" />
+      <div role="dialog" aria-label="Media viewer">
+        <img id="dialog-photo" alt="No description available." style="opacity: 0;" src="https://example.com/full.jpg" />
+      </div>
+    `;
+
+    mockRect(document.body, { left: 0, top: 0, width: 1280, height: 800 });
+    mockRect(document.getElementById('bleed-backdrop')!, { left: -40, top: -42, width: 1360, height: 884 });
+    const dialogPhoto = document.getElementById('dialog-photo') as HTMLImageElement;
+    mockRect(dialogPhoto, { left: 320, top: 70, width: 642, height: 642 });
+
+    expect(findNativeMediaViewerImage(document)).toBe(dialogPhoto);
+  });
 });
 
 describe('polish/enterSwapController', () => {

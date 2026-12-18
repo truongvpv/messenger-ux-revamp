@@ -1,6 +1,7 @@
 import { createRouteGuard, type RouteGuard } from '../core/routeGuard';
 import {
   extractActiveConversationInfo,
+  findActiveMainContainer,
   findRightSidebarContainer,
   isDarkTheme,
 } from '../messenger/domDetector';
@@ -109,7 +110,7 @@ export function createPolishController(doc: Document = document): PolishControll
   const syncReadingStreamTarget = (): void => {
     let nextStream: HTMLElement | null = null;
     if (mounted && settings.enabled && settings.readingWidth !== 'full') {
-      const main = doc.querySelector<HTMLElement>('[role="main"]');
+      const main = findActiveMainContainer(doc);
       if (main) {
         const rightSidebar = findRightSidebarContainer(doc);
         const composer = main.querySelector<HTMLElement>('[role="textbox"]');
@@ -425,7 +426,7 @@ export function createPolishController(doc: Document = document): PolishControll
         childList: true,
         subtree: true,
         attributes: true,
-        attributeFilter: ['aria-current', 'aria-pressed', 'aria-expanded', 'aria-label', 'src'],
+        attributeFilter: ['aria-current', 'aria-pressed', 'aria-expanded', 'aria-label', 'src', 'hidden'],
       });
     }
 

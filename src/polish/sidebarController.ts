@@ -1,5 +1,6 @@
 import { isMessengerMediaRoute } from '../core/routeGuard';
 import {
+  findActiveMainContainer,
   findInfoButton,
   findRightSidebarContainer,
   isInfoButtonElement,
@@ -459,7 +460,7 @@ export function createSidebarController(
     if (visualCard !== sidebar) {
       resizeObserver.observe(visualCard);
     }
-    const main = doc.querySelector<HTMLElement>('[role="main"]');
+    const main = findActiveMainContainer(doc);
     if (main && main !== sidebar) {
       resizeObserver.observe(main);
     }

@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
+  findActiveMainContainer,
+  findActiveNavigation,
   findChatRowCards,
   findInfoButton,
   findRightSidebarContainer,
@@ -164,5 +166,50 @@ describe('messenger/domDetector', () => {
     const panel = findRightSidebarContainer(document);
     expect(panel).not.toBeNull();
     expect(panel?.getAttribute('data-testid')).toBe('channel-rs');
+  });
+
+  it('prefers the visible Messenger [role="main"] and thread-list [role="navigation"] when hidden Facebook Home routes stay mounted earlier in DOM', () => {
+    window.history.replaceState({}, '', '/messages/e2ee/t/1350083663494209/');
+    document.body.innerHTML = `
+      <div id="mount_0_0_fb">
+        <div role="banner">
+          <div role="navigation" aria-label="Facebook"></div>
+          <div role="navigation" aria-label="Account Controls and Settings"></div>
+        </div>
+        <div hidden id="cached-home-route">
+          <div role="navigation" id="home-left-nav"></div>
+          <div role="main" id="home-news-feed">
+            <div role="grid"><div role="row">News feed post</div></div>
+          </div>
+        </div>
+        <div id="messenger-route">
+          <div role="navigation" id="messenger-nav" aria-label="Thread list">
+            <div role="row">
+              <a href="/messages/e2ee/t/1350083663494209/" aria-current="page"><span>Huy Lê</span></a>
+            </div>
+          </div>
+          <div role="main" id="messenger-main" aria-hidden="false">
+            <div class="header">
+              <h2>Huy Lê</h2>
+              <div role="button" id="msg-info-btn" aria-label="Conversation information">i</div>
+            </div>
+            <div role="log"><article>Encrypted message</article></div>
+            <div role="textbox" contenteditable="true"></div>
+          </div>
+          <div id="messenger-rs">
+            <div><span>Chat info</span></div>
+            <div><span>Media, files and links</span></div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    expect(findActiveMainContainer(document)?.id).toBe('messenger-main');
+    expect(findActiveNavigation(document)?.id).toBe('messenger-nav');
+    expect(findInfoButton(document)?.id).toBe('msg-info-btn');
+    expect(findRightSidebarContainer(document)?.id).toBe('messenger-rs');
+    expect(findChatRowCards(document).map((r) => r.href)).toEqual([
+      '/messages/e2ee/t/1350083663494209',
+    ]);
   });
 });

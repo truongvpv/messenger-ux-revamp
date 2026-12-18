@@ -1,4 +1,5 @@
 import { isMessengerMediaRoute } from '../core/routeGuard';
+import { findActiveMainContainer, findActiveNavigation } from '../messenger/domDetector';
 import type { TopBarMode } from '../shared/settings';
 
 export interface TopBarControllerOptions {
@@ -230,8 +231,8 @@ export function createTopBarController(
     const nextFullHeights = new Set<HTMLElement>();
 
     const viewportH = doc.documentElement?.clientHeight || window.innerHeight;
-    const main = doc.querySelector<HTMLElement>('[role="main"]');
-    const nav = doc.querySelector<HTMLElement>('[role="navigation"]');
+    const main = findActiveMainContainer(doc);
+    const nav = findActiveNavigation(doc);
 
     // 1. Detect empty spacer siblings next to [role="banner"] AND banner-only 56px wrapper shells
     if (banner) {

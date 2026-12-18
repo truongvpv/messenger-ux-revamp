@@ -1,4 +1,8 @@
-import { findInfoButton, findRightSidebarContainer } from '../messenger/domDetector';
+import {
+  findActiveMainContainer,
+  findInfoButton,
+  findRightSidebarContainer,
+} from '../messenger/domDetector';
 import type { PrivacyMode } from '../shared/settings';
 
 export interface PrivacyShieldOptions {
@@ -31,6 +35,7 @@ export function createPrivacyShieldController(
     rightSidebar: HTMLElement | null,
   ): HTMLElement | null => {
     const grid = main.querySelector<HTMLElement>('[role="grid"]');
+    const log = main.querySelector<HTMLElement>('[role="log"]');
     const composer = main.querySelector<HTMLElement>('[role="textbox"]');
 
     const isSafeHeader = (el: HTMLElement): boolean => {
@@ -38,6 +43,7 @@ export function createPrivacyShieldController(
         return false;
       }
       if (grid && (el === grid || el.contains(grid))) return false;
+      if (log && (el === log || el.contains(log))) return false;
       if (composer && (el === composer || el.contains(composer))) return false;
       const rect = el.getBoundingClientRect();
       if (rect.height > 110) return false;
@@ -103,7 +109,7 @@ export function createPrivacyShieldController(
     let nextScroller: HTMLElement | null = null;
 
     if (active) {
-      const main = doc.querySelector<HTMLElement>('[role="main"]');
+      const main = findActiveMainContainer(doc);
       if (main) {
         const rightSidebar = findRightSidebarContainer(doc);
         nextHeader = findStrictChatHeader(main, rightSidebar);

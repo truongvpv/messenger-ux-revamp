@@ -303,6 +303,11 @@ export function createContextMenuController(
   }
 
   let lastOpenedTriggerBtn: HTMLElement | null = null;
+  let lastOpenedTargetContainer: HTMLElement | null = null;
+  let rightDownHadOpenPopover = false;
+  let rightDownPrevTrigger: HTMLElement | null = null;
+  let rightDownPrevContainer: HTMLElement | null = null;
+  let rightDownAt = 0;
   let popoverObserver: MutationObserver | null = null;
   const pendingOpenTimers = new Set<ReturnType<typeof setTimeout>>();
   const pendingCleanupTimers = new Set<ReturnType<typeof setTimeout>>();
@@ -499,6 +504,7 @@ export function createContextMenuController(
     // Fallback: if a Facebook button-owned popover ignored Escape, toggle its trigger button closed
     const prevTrigger = lastOpenedTriggerBtn;
     lastOpenedTriggerBtn = null;
+    lastOpenedTargetContainer = null;
     if (!skipTriggerFallback && prevTrigger && prevTrigger.isConnected) {
       const stillOpen = openPopovers.some((p) => p.isConnected && isVisibleElement(p, doc));
       if (stillOpen && prevTrigger.getAttribute('aria-expanded') === 'true') {
@@ -518,9 +524,13 @@ export function createContextMenuController(
     return true;
   };
 
-  const triggerNativeClick = (btn: HTMLElement): void => {
+  const triggerNativeClick = (
+    btn: HTMLElement,
+    targetContainer: HTMLElement | null = null,
+  ): void => {
     revealHiddenAncestors(btn);
     lastOpenedTriggerBtn = btn;
+    lastOpenedTargetContainer = targetContainer;
     isSyntheticTrigger = true;
     try {
       const opts: MouseEventInit = { bubbles: true, cancelable: true, button: 0 };
@@ -541,6 +551,7 @@ export function createContextMenuController(
       }
       clearRevealedAnchors();
       lastOpenedTriggerBtn = null;
+      lastOpenedTargetContainer = null;
       queueMicrotask(() => flushPendingExitGhosts());
     }
   };
@@ -549,16 +560,40 @@ export function createContextMenuController(
   // (including conversation "..." menus, emote pickers, AND message 3-dots menus!)
   const onDocumentPointerDownCapture = (event: MouseEvent): void => {
     if (isSyntheticTrigger) return;
-    if (event.button !== 0) return;
 
     const target = event.target instanceof Element ? event.target : null;
     const openPopovers = findOpenContextPopovers(doc);
+
+    // Track right-click down BEFORE Facebook's mousedown handler can close an open popover,
+    // so the subsequent contextmenu event knows whether the user right-clicked the SAME target!
+    if (event.button === 2) {
+      if (openPopovers.length > 0 && (!target || !openPopovers.some((pop) => pop.contains(target)))) {
+        rightDownHadOpenPopover = true;
+        rightDownPrevTrigger = lastOpenedTriggerBtn;
+        rightDownPrevContainer = lastOpenedTargetContainer;
+        rightDownAt = Date.now();
+        for (const pop of openPopovers) {
+          queueExitGhost(pop);
+        }
+      } else {
+        rightDownHadOpenPopover = false;
+        rightDownPrevTrigger = null;
+        rightDownPrevContainer = null;
+      }
+      return;
+    }
+
+    if (event.button !== 0) return;
 
     if (openPopovers.length === 0) {
       // Track manual clicks on message 3-dots or reaction triggers too!
       const trigger = isMessageMoreOrReactTrigger(target);
       if (trigger) {
         lastOpenedTriggerBtn = trigger;
+        lastOpenedTargetContainer =
+          trigger.closest<HTMLElement>(
+            '[data-scope="messages_table"], [role="row"], [role="article"], article',
+          ) ?? null;
       }
       return;
     }
@@ -582,6 +617,7 @@ export function createContextMenuController(
       }
       clearRevealedAnchors();
       lastOpenedTriggerBtn = null;
+      lastOpenedTargetContainer = null;
       return;
     }
 
@@ -590,6 +626,10 @@ export function createContextMenuController(
     dismissOpenPopovers(true, Boolean(clickedTrigger));
     if (clickedTrigger) {
       lastOpenedTriggerBtn = clickedTrigger;
+      lastOpenedTargetContainer =
+        clickedTrigger.closest<HTMLElement>(
+          '[data-scope="messages_table"], [role="row"], [role="article"], article',
+        ) ?? null;
     }
   };
 
@@ -597,11 +637,12 @@ export function createContextMenuController(
     hoverTargets: Array<HTMLElement | null>,
     finder: () => HTMLElement | null,
     initialDelayMs = 0,
+    targetContainer: HTMLElement | null = null,
   ): void => {
     const runNow = (): void => {
       const immediate = finder();
       if (immediate) {
-        triggerNativeClick(immediate);
+        triggerNativeClick(immediate, targetContainer);
         return;
       }
 
@@ -612,7 +653,7 @@ export function createContextMenuController(
           pendingOpenTimers.delete(timer);
           const found = finder();
           if (found) {
-            triggerNativeClick(found);
+            triggerNativeClick(found, targetContainer);
           } else if (!isFinal) {
             for (const t of hoverTargets) dispatchHoverSignals(t);
             attempt(80, true);
@@ -635,6 +676,31 @@ export function createContextMenuController(
     }
   };
 
+  const consumeRightDownContext = (): {
+    hadPriorPopover: boolean;
+    prevTrigger: HTMLElement | null;
+    prevContainer: HTMLElement | null;
+  } => {
+    const openNow = findOpenContextPopovers(doc).length > 0;
+    const recentRightDown = rightDownHadOpenPopover && Date.now() - rightDownAt < 300;
+    const prevTrigger = openNow ? lastOpenedTriggerBtn : recentRightDown ? rightDownPrevTrigger : null;
+    const prevContainer = openNow
+      ? lastOpenedTargetContainer
+      : recentRightDown
+        ? rightDownPrevContainer
+        : null;
+
+    rightDownHadOpenPopover = false;
+    rightDownPrevTrigger = null;
+    rightDownPrevContainer = null;
+
+    return {
+      hadPriorPopover: openNow || recentRightDown,
+      prevTrigger,
+      prevContainer,
+    };
+  };
+
   const onContextMenuCapture = (event: MouseEvent): void => {
     const settings = getSettings();
     if (!settings.enabled || !settings.rightClickMenus) return;
@@ -649,7 +715,7 @@ export function createContextMenuController(
     if (isEditableElement(target)) return;
     if (target.closest('[role="dialog"], [role="menu"]')) return;
 
-    // 1. Right-click on a left-sidebar conversation row -> trigger native "..." menu
+    // 1. Right-click on a left-sidebar conversation row -> toggle/open native "..." menu
     const nav = target.closest<HTMLElement>('[role="navigation"]');
     if (nav) {
       const threadRow =
@@ -659,43 +725,80 @@ export function createContextMenuController(
         event.preventDefault();
         event.stopPropagation();
 
-        // Cancel any previous pending open and dismiss any already-open menu so strictly 1 is shown
         clearOpenTimers();
-        const hadOpen = dismissOpenPopovers(true);
+        const { hadPriorPopover, prevTrigger, prevContainer } = consumeRightDownContext();
+        const nextDots = findThreadMenuButton(threadRow);
+        const isSameTarget =
+          hadPriorPopover &&
+          ((prevContainer !== null && prevContainer === threadRow) ||
+            (prevTrigger !== null && nextDots !== null && prevTrigger === nextDots));
+
+        const dismissedNow = dismissOpenPopovers(true);
+        flushPendingExitGhosts();
+        if (isSameTarget) {
+          lastOpenedTriggerBtn = null;
+          lastOpenedTargetContainer = null;
+          return;
+        }
+
         const anchor = threadRow.querySelector<HTMLElement>('a[href*="/messages/"]');
         scheduleFindAndClick(
           [threadRow, anchor],
           () => findThreadMenuButton(threadRow),
-          hadOpen ? REOPEN_DELAY_MS : 0,
+          dismissedNow || hadPriorPopover ? REOPEN_DELAY_MS : 0,
+          threadRow,
         );
         return;
       }
     }
 
-    // 2. Right-click on a message inside [role="main"] -> trigger native emote/reaction picker
+    // 2. Right-click on a message inside [role="main"] -> toggle/open native emote/reaction picker
     const main = target.closest<HTMLElement>('[role="main"]');
     if (main) {
       if (hasSelectedText()) return;
       if (isInsideChatHeaderOrComposer(main, target)) return;
 
+      const nextReactBtn = findMessageReactButtonForTarget(main, target, event.clientY);
       const isMessageSurface = Boolean(
         target.closest(
-          '[role="row"], [role="listitem"], [dir="auto"], [role="presentation"], img, video, svg',
-        ) || findMessageReactButtonForTarget(main, target, event.clientY),
+          '[role="row"], [role="listitem"], [data-scope="messages_table"], [role="article"], article, [dir="auto"], [role="presentation"], img, video, svg',
+        ) || nextReactBtn,
       );
       if (!isMessageSurface) return;
 
       event.preventDefault();
       event.stopPropagation();
 
-      // Cancel any previous pending open and dismiss any already-open menu so strictly 1 is shown
       clearOpenTimers();
-      const hadOpen = dismissOpenPopovers(true);
+      const { hadPriorPopover, prevTrigger, prevContainer } = consumeRightDownContext();
+      const msgContainer =
+        target.closest<HTMLElement>(
+          '[data-scope="messages_table"], [role="row"], [role="article"], article',
+        ) ??
+        nextReactBtn?.closest<HTMLElement>(
+          '[data-scope="messages_table"], [role="row"], [role="article"], article',
+        ) ??
+        null;
+
+      const isSameTarget =
+        hadPriorPopover &&
+        ((prevContainer !== null && msgContainer !== null && prevContainer === msgContainer) ||
+          (prevTrigger !== null && nextReactBtn !== null && prevTrigger === nextReactBtn));
+
+      const dismissedNow = dismissOpenPopovers(true);
+      flushPendingExitGhosts();
+      if (isSameTarget) {
+        lastOpenedTriggerBtn = null;
+        lastOpenedTargetContainer = null;
+        return;
+      }
+
       const hoverTargets = collectMessageHoverTargets(main, target);
       scheduleFindAndClick(
         hoverTargets,
         () => findMessageReactButtonForTarget(main, target, event.clientY),
-        hadOpen ? REOPEN_DELAY_MS : 0,
+        dismissedNow || hadPriorPopover ? REOPEN_DELAY_MS : 0,
+        msgContainer,
       );
     }
   };
@@ -751,6 +854,10 @@ export function createContextMenuController(
       popoverObserver?.disconnect();
       popoverObserver = null;
       lastOpenedTriggerBtn = null;
+      lastOpenedTargetContainer = null;
+      rightDownHadOpenPopover = false;
+      rightDownPrevTrigger = null;
+      rightDownPrevContainer = null;
       clearAllTimers();
       clearGhosts();
       clearRevealedAnchors();

@@ -413,4 +413,60 @@ describe('polish/contextMenuController & three-dots fix', () => {
 
     ctrl.destroy();
   });
+
+  it('cleanly toggles closed (without re-opening/flickering) when right-clicking the SAME message again, even if Facebook closes the popup on right pointerdown/mousedown right before contextmenu', () => {
+    const ctrl = createContextMenuController(document, () => ({ ...DEFAULT_SETTINGS }));
+    ctrl.start();
+
+    const msgBubble = document.querySelector<HTMLElement>('[data-testid="msg-row-vi"] .bubble')!;
+    const reactBtn = document.querySelector<HTMLElement>('[data-testid="react-btn-vi"]')!;
+
+    const pickerRef: { el: HTMLDivElement | null } = { el: null };
+    const reactClickSpy = vi.fn(() => {
+      if (pickerRef.el?.isConnected) {
+        pickerRef.el.remove();
+        pickerRef.el = null;
+        return;
+      }
+      const dlg = document.createElement('div');
+      dlg.setAttribute('role', 'dialog');
+      dlg.setAttribute('aria-label', 'Bày tỏ cảm xúc');
+      dlg.innerHTML = '<button aria-label="Thích">👍</button>';
+      dlg.getBoundingClientRect = () =>
+        ({ width: 220, height: 46, top: 200, left: 380, right: 600, bottom: 246, x: 380, y: 200, toJSON: () => ({}) }) as DOMRect;
+      dlg.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          dlg.remove();
+          pickerRef.el = null;
+        }
+      });
+      document.body.appendChild(dlg);
+      pickerRef.el = dlg;
+    });
+    reactBtn.addEventListener('click', reactClickSpy);
+
+    // 1. First right-click opens emote picker
+    msgBubble.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 2 }));
+    msgBubble.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    expect(reactClickSpy).toHaveBeenCalledTimes(1);
+    expect(pickerRef.el?.isConnected).toBe(true);
+
+    // 2. Second right-click on the SAME message (macOS Chrome order: pointerdown btn=2 -> FB mousedown closes -> contextmenu)
+    msgBubble.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 2 }));
+    // Simulate Facebook closing picker on mousedown right before contextmenu fires
+    pickerRef.el?.remove();
+    pickerRef.el = null;
+    msgBubble.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    vi.advanceTimersByTime(100);
+
+    // Must NOT re-click reactBtn (still 1 call total!) and picker stays closed with single smooth ghost
+    expect(reactClickSpy).toHaveBeenCalledTimes(1);
+    expect(pickerRef.el).toBeNull();
+    expect(document.querySelectorAll('[data-mui-popover-ghost="true"]')).toHaveLength(1);
+
+    vi.advanceTimersByTime(200);
+    expect(document.querySelector('[data-mui-popover-ghost="true"]')).toBeNull();
+
+    ctrl.destroy();
+  });
 });

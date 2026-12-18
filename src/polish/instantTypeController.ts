@@ -62,7 +62,7 @@ const MESSAGE_ROW_FOCUS_STEAL_SELECTOR =
 
 const DRAG_THRESHOLD_PX = 6;
 
-function isEditableElement(node: EventTarget | Element | null): boolean {
+export function isEditableElement(node: EventTarget | Element | null): boolean {
   if (!(node instanceof HTMLElement)) return false;
   const tag = node.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;

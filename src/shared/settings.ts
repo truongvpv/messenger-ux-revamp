@@ -22,6 +22,7 @@ export interface PolishSettings {
   rightSidebarPreferredOpen: boolean | null;
   rightClickMenus: boolean;
   nativePolish: boolean;
+  threadShortcuts: boolean;
 }
 
 export const DEFAULT_SETTINGS: PolishSettings = {
@@ -42,6 +43,7 @@ export const DEFAULT_SETTINGS: PolishSettings = {
   rightSidebarPreferredOpen: null,
   rightClickMenus: true,
   nativePolish: true,
+  threadShortcuts: true,
 };
 
 export interface SidebarBackground {
@@ -135,6 +137,10 @@ function mergeSettings(raw: unknown): PolishSettings {
         : DEFAULT_SETTINGS.rightClickMenus,
     nativePolish:
       typeof obj.nativePolish === 'boolean' ? obj.nativePolish : DEFAULT_SETTINGS.nativePolish,
+    threadShortcuts:
+      typeof obj.threadShortcuts === 'boolean'
+        ? obj.threadShortcuts
+        : DEFAULT_SETTINGS.threadShortcuts,
   };
 }
 

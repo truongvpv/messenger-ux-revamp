@@ -43,6 +43,10 @@ import {
   type SettingsModalController,
 } from '../polish/settingsModalController';
 import { createSidebarController, type SidebarController } from '../polish/sidebarController';
+import {
+  createThreadShortcutController,
+  type ThreadShortcutController,
+} from '../polish/threadShortcutController';
 import { createTopBarController, type TopBarController } from '../polish/topBarController';
 import {
   DEFAULT_SETTINGS,
@@ -96,6 +100,7 @@ export function createPolishController(doc: Document = document): PolishControll
   let topBarController: TopBarController | null = null;
   let instantTypeController: InstantTypeController | null = null;
   let enterSwapController: EnterSwapController | null = null;
+  let threadShortcutController: ThreadShortcutController | null = null;
   let likeConfirmController: LikeConfirmController | null = null;
   let mediaLightboxController: MediaLightboxController | null = null;
   let privacyShieldController: PrivacyShieldController | null = null;
@@ -300,6 +305,8 @@ export function createPolishController(doc: Document = document): PolishControll
     instantTypeController = null;
     enterSwapController?.destroy();
     enterSwapController = null;
+    threadShortcutController?.destroy();
+    threadShortcutController = null;
     likeConfirmController?.destroy();
     likeConfirmController = null;
     mediaLightboxController?.destroy();
@@ -371,6 +378,11 @@ export function createPolishController(doc: Document = document): PolishControll
       isEnabled: () => settings.enabled && settings.enterForNewline,
     });
     enterSwapController.start();
+
+    threadShortcutController = createThreadShortcutController(doc, {
+      isEnabled: () => settings.enabled && settings.threadShortcuts,
+    });
+    threadShortcutController.start();
 
     likeConfirmController = createLikeConfirmController(doc, {
       isEnabled: () => settings.enabled && settings.likeConfirm,

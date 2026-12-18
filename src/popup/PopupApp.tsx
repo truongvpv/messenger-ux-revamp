@@ -720,6 +720,16 @@ export const PopupApp: FunctionComponent<PopupAppProps> = ({
             />
 
             <MiniToggleRow
+              label="Chat shortcuts"
+              description="Alt+↑ or Alt+↓ opens the chat above or below. Alt+1 to Alt+9 opens that chat in the list. On Mac, use Option."
+              checked={settings.threadShortcuts}
+              disabled={controlsDisabled}
+              onChange={(threadShortcuts) => update({ threadShortcuts })}
+              onHoverStart={startHoverTip}
+              onHoverEnd={clearHoverTip}
+            />
+
+            <MiniToggleRow
               label="Enter for newline"
               description="Press Enter to insert a new line, and Cmd+Enter or Ctrl+Enter to send."
               checked={settings.enterForNewline}

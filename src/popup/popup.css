@@ -39,11 +39,46 @@ input:focus-visible {
 }
 
 .popup-root {
+  position: relative;
   padding: 14px;
   display: flex;
   flex-direction: column;
   gap: 10px;
   background: #09090b;
+}
+
+.popup-root.is-modal {
+  width: 590px;
+  max-width: calc(100vw - 32px);
+  background: transparent;
+}
+
+.modal-close-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  color: #a1a1aa;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    background 140ms ease,
+    color 140ms ease,
+    border-color 140ms ease,
+    transform 120ms ease;
+}
+
+.modal-close-btn:hover {
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #fafafa;
+}
+
+.modal-close-btn:active {
+  transform: scale(0.94);
 }
 
 .popup-header {
@@ -613,7 +648,7 @@ input:focus-visible {
 }
 
 .popup-hover-tip {
-  position: fixed;
+  position: absolute;
   z-index: 999;
   pointer-events: none;
   padding: 7px 10px;

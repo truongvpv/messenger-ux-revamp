@@ -11,21 +11,20 @@ async function buildExtension() {
   fs.rmSync(distDir, { recursive: true, force: true });
   fs.mkdirSync(distDir, { recursive: true });
 
-  // 1. Popup UI
+  // 1. Background service worker (toggles floating settings modal on action click)
   await build({
     configFile: false,
-    root: path.join(rootDir, 'src/popup'),
-    base: './',
-    esbuild: {
-      jsx: 'automatic',
-      jsxImportSource: 'preact',
-    },
+    root: rootDir,
     build: {
       outDir: distDir,
       emptyOutDir: false,
-      rollupOptions: {
-        input: path.join(rootDir, 'src/popup/popup.html'),
+      lib: {
+        entry: path.join(rootDir, 'src/background/index.ts'),
+        name: 'MessengerUIPlusBackground',
+        formats: ['iife'],
+        fileName: () => 'background.js',
       },
+      rollupOptions: { output: { extend: true } },
     },
   });
 
@@ -46,10 +45,14 @@ async function buildExtension() {
     },
   });
 
-  // 3. Main isolated content script (document_idle)
+  // 3. Main isolated content script (document_end) + Shadow DOM settings modal
   await build({
     configFile: false,
     root: rootDir,
+    esbuild: {
+      jsx: 'automatic',
+      jsxImportSource: 'preact',
+    },
     build: {
       outDir: distDir,
       emptyOutDir: false,
@@ -74,10 +77,10 @@ async function buildExtension() {
 
   const manifest = JSON.parse(fs.readFileSync(path.join(distDir, 'manifest.json'), 'utf8'));
   const requiredFiles = [
-    manifest.action.default_popup,
+    manifest.background?.service_worker,
     ...Object.values(manifest.icons),
     ...manifest.content_scripts.flatMap((cs) => cs.js),
-  ];
+  ].filter(Boolean);
   for (const rel of requiredFiles) {
     if (!fs.existsSync(path.join(distDir, rel))) {
       throw new Error(`Missing extension asset: ${rel}`);

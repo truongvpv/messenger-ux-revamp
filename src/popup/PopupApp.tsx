@@ -11,6 +11,9 @@ import {
   saveLeftSidebarBg,
   saveRightSidebarBg,
   saveSettings,
+  subscribeLeftSidebarBg,
+  subscribeRightSidebarBg,
+  subscribeSettings,
   type HoverIntensity,
   type LiveStatus,
   type PolishSettings,
@@ -20,6 +23,7 @@ import {
   type SkinId,
   type TopBarMode,
 } from '../shared/settings';
+import { MSG_OPEN_MESSAGES_TAB } from '../shared/messages';
 import { ImageCropModal } from './ImageCropModal';
 
 type SidebarSide = 'left' | 'right';
@@ -78,7 +82,18 @@ const MiniToggleRow: FunctionComponent<MiniToggleRowProps> = ({
   </label>
 );
 
-export const PopupApp: FunctionComponent = () => {
+export interface PopupAppProps {
+  mode?: 'popup' | 'modal';
+  showOpenMessages?: boolean;
+  onClose?: () => void;
+}
+
+export const PopupApp: FunctionComponent<PopupAppProps> = ({
+  mode = 'popup',
+  showOpenMessages = true,
+  onClose,
+}) => {
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const leftFileInputRef = useRef<HTMLInputElement | null>(null);
   const rightFileInputRef = useRef<HTMLInputElement | null>(null);
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -92,12 +107,14 @@ export const PopupApp: FunctionComponent = () => {
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
+    let active = true;
     void Promise.all([
       getSettings(),
       getLiveStatus(),
       getLeftSidebarBg(),
       getRightSidebarBg(),
     ]).then(([s, st, lBg, rBg]) => {
+      if (!active) return;
       setSettings(s);
       setStatus(st);
       setLeftBg(lBg);
@@ -105,13 +122,41 @@ export const PopupApp: FunctionComponent = () => {
       setLoaded(true);
     });
 
+    const unsubSettings = subscribeSettings((next) => {
+      if (active) setSettings(next);
+    });
+    const unsubLeftBg = subscribeLeftSidebarBg((next) => {
+      if (active) setLeftBg(next);
+    });
+    const unsubRightBg = subscribeRightSidebarBg((next) => {
+      if (active) setRightBg(next);
+    });
+
     return () => {
+      active = false;
+      unsubSettings();
+      unsubLeftBg();
+      unsubRightBg();
       if (hoverTimerRef.current !== null) {
         clearTimeout(hoverTimerRef.current);
         hoverTimerRef.current = null;
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (!pendingCrop) return;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+        setPendingCrop(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [pendingCrop]);
 
   const clearHoverTip = (): void => {
     if (hoverTimerRef.current !== null) {
@@ -129,17 +174,22 @@ export const PopupApp: FunctionComponent = () => {
     hoverTimerRef.current = setTimeout(() => {
       hoverTimerRef.current = null;
       const rect = el.getBoundingClientRect();
-      const viewportW = window.innerWidth || POPUP_WIDTH;
-      const viewportH = window.innerHeight || 520;
+      const rootRect = rootRef.current?.getBoundingClientRect();
+      const hasRootLayout = Boolean(rootRect && rootRect.width > 0 && rootRect.height > 0);
+      const containerW = hasRootLayout ? rootRect!.width : window.innerWidth || POPUP_WIDTH;
+      const containerH = hasRootLayout ? rootRect!.height : window.innerHeight || 520;
+      const relLeft = hasRootLayout && rect.width > 0 ? rect.left - rootRect!.left : rect.left;
+      const relTop = hasRootLayout && rect.width > 0 ? rect.top - rootRect!.top : rect.top;
+      const relBottom = hasRootLayout && rect.width > 0 ? rect.bottom - rootRect!.top : rect.bottom;
       const tipW = Math.min(264, Math.max(210, Math.round(rect.width || 240)));
-      const rawLeft = rect.width > 0 ? Math.round(rect.left) : 14;
-      const clampedLeft = Math.min(Math.max(12, rawLeft), Math.max(12, viewportW - tipW - 12));
-      const preferAbove = rect.top > 96 && rect.bottom + 72 > viewportH;
+      const rawLeft = rect.width > 0 ? Math.round(relLeft) : 14;
+      const clampedLeft = Math.min(Math.max(12, rawLeft), Math.max(12, containerW - tipW - 12));
+      const preferAbove = relTop > 96 && relBottom + 72 > containerH;
       setHoverTip({
         text,
         left: clampedLeft,
         width: tipW,
-        top: preferAbove ? Math.max(8, Math.round(rect.top - 6)) : Math.round(rect.bottom + 6),
+        top: preferAbove ? Math.max(8, Math.round(relTop - 6)) : Math.round(relBottom + 6),
         placement: preferAbove ? 'above' : 'below',
       });
     }, HOVER_DESC_DELAY_MS);
@@ -206,6 +256,17 @@ export const PopupApp: FunctionComponent = () => {
   const openMessenger = (): void => {
     if (typeof chrome !== 'undefined' && chrome.tabs?.create) {
       void chrome.tabs.create({ url: 'https://www.facebook.com/messages/' });
+      return;
+    }
+    if (mode === 'modal') {
+      onClose?.();
+      if (window.location.hostname.endsWith('facebook.com')) {
+        window.location.assign('https://www.facebook.com/messages/');
+        return;
+      }
+      if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+        void chrome.runtime.sendMessage({ type: MSG_OPEN_MESSAGES_TAB });
+      }
     }
   };
 
@@ -226,7 +287,11 @@ export const PopupApp: FunctionComponent = () => {
   const controlsDisabled = !loaded || !settings.enabled;
 
   return (
-    <div class="popup-root" onMouseLeave={clearHoverTip}>
+    <div
+      ref={rootRef}
+      class={`popup-root ${mode === 'modal' ? 'is-modal' : ''}`}
+      onMouseLeave={clearHoverTip}
+    >
       <header class="popup-header">
         <div class="header-meta">
           <div class="title-line">
@@ -235,9 +300,11 @@ export const PopupApp: FunctionComponent = () => {
           </div>
         </div>
         <div class="header-actions">
-          <button type="button" class="ghost-btn" onClick={openMessenger}>
-            Open Messages
-          </button>
+          {showOpenMessages && (
+            <button type="button" class="ghost-btn" onClick={openMessenger}>
+              Open Messages
+            </button>
+          )}
           <label class="switch" title="Enable or disable Messenger UX Revamp">
             <input
               type="checkbox"
@@ -248,6 +315,30 @@ export const PopupApp: FunctionComponent = () => {
             />
             <span class="slider" />
           </label>
+          {onClose && (
+            <button
+              type="button"
+              class="modal-close-btn"
+              aria-label="Close settings"
+              title="Close (Esc)"
+              onClick={onClose}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                width="15"
+                height="15"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M18 6L6 18" />
+                <path d="M6 6l12 12" />
+              </svg>
+            </button>
+          )}
         </div>
       </header>
 

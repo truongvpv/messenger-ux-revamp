@@ -39,6 +39,10 @@ import {
   createRailTooltipController,
   type RailTooltipController,
 } from '../polish/railTooltipController';
+import {
+  createSettingsModalController,
+  type SettingsModalController,
+} from '../polish/settingsModalController';
 import { createSidebarController, type SidebarController } from '../polish/sidebarController';
 import { createTopBarController, type TopBarController } from '../polish/topBarController';
 import {
@@ -98,6 +102,7 @@ export function createPolishController(doc: Document = document): PolishControll
   let mediaLightboxController: MediaLightboxController | null = null;
   let privacyShieldController: PrivacyShieldController | null = null;
   let sidebarController: SidebarController | null = null;
+  let settingsModalController: SettingsModalController | null = null;
   let observer: MutationObserver | null = null;
   let syncTimer: ReturnType<typeof setTimeout> | null = null;
   let unsubSettings: (() => void) | null = null;
@@ -466,6 +471,9 @@ export function createPolishController(doc: Document = document): PolishControll
         applyBackgroundStyles();
       });
 
+      settingsModalController = createSettingsModalController(doc);
+      settingsModalController.start();
+
       routeGuard = createRouteGuard({
         onEnter: () => mountSession(),
         onRouteChange: () => {
@@ -483,6 +491,8 @@ export function createPolishController(doc: Document = document): PolishControll
     stop() {
       routeGuard?.stop();
       routeGuard = null;
+      settingsModalController?.destroy();
+      settingsModalController = null;
       unsubSettings?.();
       unsubSettings = null;
       unsubRightBg?.();

@@ -1,0 +1,47 @@
+import {
+  MSG_OPEN_MESSAGES_TAB,
+  MSG_TOGGLE_SETTINGS_MODAL,
+  PENDING_SETTINGS_OPEN_KEY,
+} from '../shared/messages';
+
+const MESSENGER_URL = 'https://www.facebook.com/messages/';
+
+async function openMessengerWithSettings(): Promise<void> {
+  try {
+    await chrome.storage.local.set({ [PENDING_SETTINGS_OPEN_KEY]: Date.now() });
+  } catch {
+    // Ignore storage write errors and still open Messenger
+  }
+  await chrome.tabs.create({ url: MESSENGER_URL });
+}
+
+chrome.action.onClicked.addListener((tab) => {
+  void (async () => {
+    if (typeof tab.id === 'number') {
+      try {
+        const res = (await chrome.tabs.sendMessage(tab.id, {
+          type: MSG_TOGGLE_SETTINGS_MODAL,
+        })) as { ok?: boolean } | undefined;
+        if (res?.ok) return;
+      } catch {
+        // Tab is not facebook.com/* or content script is not injected yet
+      }
+    }
+    await openMessengerWithSettings();
+  })();
+});
+
+chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
+  if (
+    typeof message === 'object' &&
+    message !== null &&
+    (message as { type?: unknown }).type === MSG_OPEN_MESSAGES_TAB
+  ) {
+    void chrome.tabs
+      .create({ url: MESSENGER_URL })
+      .then(() => sendResponse({ ok: true }))
+      .catch(() => sendResponse({ ok: false }));
+    return true;
+  }
+  return false;
+});

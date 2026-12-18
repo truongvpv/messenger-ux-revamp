@@ -1728,7 +1728,13 @@ html[data-mui-plus="on"] [data-mui-emote-popover="true"] {
 
 [data-mui-popover-ghost="true"] {
   position: fixed !important;
+  box-sizing: border-box !important;
   margin: 0 !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  transform-origin: center center !important;
   pointer-events: none !important;
   z-index: 2147482950 !important;
   opacity: 1;

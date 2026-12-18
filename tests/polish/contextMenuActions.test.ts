@@ -403,6 +403,7 @@ describe('polish/contextMenuController & three-dots fix', () => {
     expect(ghosts).toHaveLength(1);
     const ghost = ghosts[0];
     expect(ghost.classList.contains('__fb-dark-mode')).toBe(true);
+    expect(ghost.style.boxSizing).toBe('border-box');
     expect(ghost.getAttribute('data-mui-emote-popover')).toBeNull();
     expect(ghost.querySelector('[data-mui-emote-popover]')).toBeNull();
     expect(ghost.getAttribute('data-mui-ghost-out')).toBe('true');

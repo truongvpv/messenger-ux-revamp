@@ -382,6 +382,7 @@ export function createContextMenuController(
     }
 
     const computed = window.getComputedStyle(popover);
+    clone.style.setProperty('box-sizing', 'border-box', 'important');
     clone.style.setProperty('left', `${Number(rect.left.toFixed(2))}px`, 'important');
     clone.style.setProperty('top', `${Number(rect.top.toFixed(2))}px`, 'important');
     clone.style.setProperty('right', 'auto', 'important');

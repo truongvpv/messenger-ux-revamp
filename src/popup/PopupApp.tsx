@@ -5,7 +5,6 @@ import {
   clearRightSidebarBg,
   DEFAULT_SETTINGS,
   getLeftSidebarBg,
-  getLiveStatus,
   getRightSidebarBg,
   getSettings,
   saveLeftSidebarBg,
@@ -15,7 +14,6 @@ import {
   subscribeRightSidebarBg,
   subscribeSettings,
   type HoverIntensity,
-  type LiveStatus,
   type PolishSettings,
   type PrivacyMode,
   type ReadingWidthMode,
@@ -99,7 +97,6 @@ export const PopupApp: FunctionComponent<PopupAppProps> = ({
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [settings, setSettings] = useState<PolishSettings>({ ...DEFAULT_SETTINGS });
-  const [status, setStatus] = useState<LiveStatus | null>(null);
   const [leftBg, setLeftBg] = useState<SidebarBackground | null>(null);
   const [rightBg, setRightBg] = useState<SidebarBackground | null>(null);
   const [pendingCrop, setPendingCrop] = useState<PendingCrop | null>(null);
@@ -110,13 +107,11 @@ export const PopupApp: FunctionComponent<PopupAppProps> = ({
     let active = true;
     void Promise.all([
       getSettings(),
-      getLiveStatus(),
       getLeftSidebarBg(),
       getRightSidebarBg(),
-    ]).then(([s, st, lBg, rBg]) => {
+    ]).then(([s, lBg, rBg]) => {
       if (!active) return;
       setSettings(s);
-      setStatus(st);
       setLeftBg(lBg);
       setRightBg(rBg);
       setLoaded(true);
@@ -296,7 +291,6 @@ export const PopupApp: FunctionComponent<PopupAppProps> = ({
         <div class="header-meta">
           <div class="title-line">
             <h1 class="popup-title">Messenger UX Revamp</h1>
-            {status && <span class="live-dot" title="Connected to Messenger" />}
           </div>
         </div>
         <div class="header-actions">

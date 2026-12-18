@@ -31,10 +31,10 @@ const MODAL_SHELL_CSS = `
   position: fixed;
   inset: 0;
   display: flex;
-  align-items: flex-start;
-  justify-content: flex-end;
-  padding: 14px 16px;
-  background: rgba(0, 0, 0, 0.28);
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.42);
   opacity: 0;
   transition: opacity 180ms ease-out;
 }
@@ -50,17 +50,17 @@ const MODAL_SHELL_CSS = `
 
 .mui-settings-card {
   border-radius: 18px;
-  background: rgba(11, 11, 14, 0.94);
-  backdrop-filter: blur(22px) saturate(145%);
-  -webkit-backdrop-filter: blur(22px) saturate(145%);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(36, 37, 38, 0.95);
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.13);
   box-shadow:
     0 24px 64px rgba(0, 0, 0, 0.62),
     0 4px 18px rgba(0, 0, 0, 0.36),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
   overflow: hidden;
-  transform-origin: top right;
-  transform: translateY(-8px) scale(0.96);
+  transform-origin: center center;
+  transform: translateY(8px) scale(0.96);
   opacity: 0;
   transition:
     transform 210ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -73,7 +73,7 @@ const MODAL_SHELL_CSS = `
 }
 
 .mui-settings-backdrop.is-closing .mui-settings-card {
-  transform: translateY(-6px) scale(0.97);
+  transform: translateY(6px) scale(0.97);
   opacity: 0;
   transition:
     transform 145ms cubic-bezier(0.4, 0, 1, 1),

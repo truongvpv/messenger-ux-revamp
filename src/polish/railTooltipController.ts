@@ -23,6 +23,77 @@ export interface RailRowPreview {
   isUnread: boolean;
 }
 
+function isEmojiImage(img: HTMLImageElement): boolean {
+  const src = img.getAttribute('src') ?? img.src ?? '';
+  if (/emoji\.php|images\/emoji/i.test(src)) return true;
+  const alt = (img.getAttribute('alt') ?? '').trim();
+  if (!alt || alt.length > 12 || /[a-zA-Z0-9]/.test(alt)) return false;
+  const w = Number(img.getAttribute('width') ?? 0);
+  const h = Number(img.getAttribute('height') ?? 0);
+  if ((w > 0 && w <= 24) || (h > 0 && h <= 24)) return true;
+  const rect = img.getBoundingClientRect();
+  return rect.width > 0 && rect.width <= 24 && rect.height > 0 && rect.height <= 24;
+}
+
+function readTextWithEmojis(node: Node): string {
+  if (node.nodeType === Node.TEXT_NODE) {
+    return node.nodeValue ?? '';
+  }
+  if (node instanceof HTMLImageElement) {
+    return isEmojiImage(node) ? (node.getAttribute('alt') ?? '') : '';
+  }
+  if (!(node instanceof Element)) return '';
+  let out = '';
+  for (const child of Array.from(node.childNodes)) {
+    out += readTextWithEmojis(child);
+  }
+  return out;
+}
+
+function hasDirectNonWhitespaceText(el: Element): boolean {
+  for (const child of Array.from(el.childNodes)) {
+    if (child.nodeType === Node.TEXT_NODE && (child.nodeValue ?? '').trim().length > 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isAtomicEmojiTextRun(el: HTMLElement): boolean {
+  if (el.children.length === 0) return false;
+  // Never treat wrappers containing block/interactive elements or non-emoji images (e.g. avatars) as a single text run
+  if (el.querySelector('div, a, button, p, ul, ol, li, svg, [role]')) return false;
+
+  const imgs = Array.from(el.querySelectorAll<HTMLImageElement>('img'));
+  if (imgs.length === 0) return false;
+  if (imgs.some((img) => !isEmojiImage(img))) return false;
+
+  // Match either `<span dir="auto">Name <span><img alt="🏳️‍🌈"/></span></span>`
+  // or a `<div>` with direct text + emoji spans (never an outer multi-line wrapper)
+  if (el.tagName === 'SPAN') return true;
+  return hasDirectNonWhitespaceText(el);
+}
+
+function collectRowTextEntries(anchor: HTMLAnchorElement): Array<{ el: HTMLElement; text: string }> {
+  const nodes = Array.from(anchor.querySelectorAll<HTMLElement>('span, div'));
+  const consumed: HTMLElement[] = [];
+  const entries: Array<{ el: HTMLElement; text: string }> = [];
+
+  for (const el of nodes) {
+    if (consumed.some((parent) => parent.contains(el))) continue;
+
+    if (el.children.length === 0 || isAtomicEmojiTextRun(el)) {
+      const text = readTextWithEmojis(el).replace(/\s+/g, ' ').trim();
+      if (text.length > 0) {
+        consumed.push(el);
+        entries.push({ el, text });
+      }
+    }
+  }
+
+  return entries;
+}
+
 export function extractRailRowPreview(anchor: HTMLAnchorElement): RailRowPreview {
   let isOnline = false;
   let isUnread = false;
@@ -39,10 +110,7 @@ export function extractRailRowPreview(anchor: HTMLAnchorElement): RailRowPreview
     }
   }
 
-  const leaves = Array.from(anchor.querySelectorAll<HTMLElement>('span, div'))
-    .filter((el) => el.children.length === 0)
-    .map((el) => ({ el, text: el.textContent?.trim() ?? '' }))
-    .filter((entry) => entry.text.length > 0);
+  const leaves = collectRowTextEntries(anchor);
 
   let name = '';
   let nameEl: HTMLElement | null = null;
@@ -205,7 +273,7 @@ export function createRailTooltipController(
 
     // 1. Conversation row avatar
     const anchor = rawTarget.closest<HTMLAnchorElement>(
-      'a[href*="/messages/t/"], a[href*="/messages/e2ee/t/"]',
+      'a[href*="/messages/t/"], a[href*="/messages/e2ee/t/"], a[href*="/messages/c/"]',
     );
     if (anchor && nav.contains(anchor)) {
       const card = anchor.closest<HTMLElement>('[data-mui-chat-card="true"]') ?? anchor;

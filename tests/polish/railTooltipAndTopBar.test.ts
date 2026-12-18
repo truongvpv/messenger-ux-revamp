@@ -97,6 +97,52 @@ describe('polish/railTooltipController (Collapsed Left Rail Floating Tooltip)', 
     expect(p2.isUnread).toBe(false);
   });
 
+  it('extracts chat names and message snippets that contain inline Facebook emoji <img> tags instead of falling through to the message preview', () => {
+    const emojiRow = document.createElement('a');
+    emojiRow.href = '/messages/e2ee/t/25010622201918487/';
+    emojiRow.innerHTML = `
+      <div class="av">
+        <img width="56" height="56" alt="avatar" src="https://scontent.example.com/av.jpg" />
+        <span>Đang hoạt động</span>
+      </div>
+      <div class="txt">
+        <div class="title">
+          <span dir="auto">secret gay boyfriend <span><img height="16" width="16" alt="🏳️‍🌈" src="https://static.xx.fbcdn.net/images/emoji.php/v9/t1/1.png" /></span></span>
+        </div>
+        <div class="preview">
+          <span>Bạn: xem hết là hiểu</span>
+          <span> · </span>
+          <span>1 phút</span>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(emojiRow);
+
+    const pEmoji = extractRailRowPreview(emojiRow);
+    expect(pEmoji.name).toBe('secret gay boyfriend 🏳️‍🌈');
+    expect(pEmoji.snippet).toBe('Bạn: xem hết là hiểu · 1 phút');
+    expect(pEmoji.isOnline).toBe(true);
+
+    const multiSpanRow = document.createElement('a');
+    multiSpanRow.href = '/messages/t/555/';
+    multiSpanRow.innerHTML = `
+      <div class="txt">
+        <div>
+          <span><span>Sunday Detox </span><span><img height="16" width="16" alt="😍" src="https://static.xx.fbcdn.net/images/emoji.php/v9/t2/1.png" /></span></span>
+        </div>
+        <div>
+          <span>Hiếu: <span><img height="16" width="16" alt="❤️" src="https://static.xx.fbcdn.net/images/emoji.php/v9/t3/1.png" /></span></span>
+          <span>13 phút</span>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(multiSpanRow);
+
+    const pMulti = extractRailRowPreview(multiSpanRow);
+    expect(pMulti.name).toBe('Sunday Detox 😍');
+    expect(pMulti.snippet).toBe('Hiếu: ❤️ · 13 phút');
+  });
+
   it('shows floating tooltip outside Facebook React tree ONLY when collapsed & settled, and hides on expand or leave', () => {
     let enabled = true;
     const ctrl = createRailTooltipController(document, { isEnabled: () => enabled });

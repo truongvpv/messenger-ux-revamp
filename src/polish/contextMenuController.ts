@@ -816,7 +816,13 @@ export function createContextMenuController(
     };
   };
 
+  const isFeatureOn = (): boolean => {
+    const settings = getSettings();
+    return settings.enabled && settings.rightClickMenus;
+  };
+
   const onDismissKeyDown = (event: KeyboardEvent): void => {
+    if (!isFeatureOn()) return;
     if (isSyntheticEscape || event.key !== 'Escape') return;
     const openPopovers = findOpenContextPopovers(doc);
     for (const pop of openPopovers) {
@@ -829,7 +835,7 @@ export function createContextMenuController(
   };
 
   const onDocumentPointerDownCapture = (event: MouseEvent): void => {
-    if (isSyntheticTrigger) return;
+    if (isSyntheticTrigger || !isFeatureOn()) return;
 
     const target = event.target instanceof Element ? event.target : null;
     const openPopovers = findOpenContextPopovers(doc);
@@ -913,7 +919,7 @@ export function createContextMenuController(
   // Capture left-clicks on an already-expanded trigger at the exact click moment (t=0ms before React closes it)
   // so exit ghosts play frame-synchronously even on slow mouse holds, and never fire if the user drags off.
   const onDocumentClickCapture = (event: MouseEvent): void => {
-    if (isSyntheticTrigger || event.button !== 0) return;
+    if (isSyntheticTrigger || !isFeatureOn() || event.button !== 0) return;
     const target = event.target instanceof Element ? event.target : null;
     const clickedTrigger = findClickedMenuTrigger(target);
     const matchesPendingSame =
@@ -933,8 +939,7 @@ export function createContextMenuController(
   };
 
   const onContextMenuCapture = (event: MouseEvent): void => {
-    const settings = getSettings();
-    if (!settings.enabled || !settings.rightClickMenus) return;
+    if (!isFeatureOn()) return;
 
     // Power-user escape hatch: Shift + Right-Click always shows native browser context menu
     if (event.shiftKey) return;
@@ -1023,6 +1028,7 @@ export function createContextMenuController(
 
   // Tag compact fallback reaction dialogs/toolbars (outside [role="main"]) for enter animation
   const onPopoverTagMutations = (mutations: MutationRecord[]): void => {
+    if (!isFeatureOn()) return;
     for (const mut of mutations) {
       for (const node of Array.from(mut.addedNodes)) {
         if (!(node instanceof HTMLElement)) continue;

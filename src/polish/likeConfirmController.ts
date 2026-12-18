@@ -201,8 +201,21 @@ export function createLikeConfirmController(
     armButton(btn);
   };
 
-  const onKeyDown = (): void => {
-    if (armedBtn) disarm();
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (!armedBtn) return;
+    const pressesArmedBtn =
+      (event.key === 'Enter' || event.key === ' ') &&
+      event.target instanceof Node &&
+      armedBtn.contains(event.target);
+    if (!pressesArmedBtn) {
+      disarm();
+      return;
+    }
+    // Holding the key repeats the click; only a separate press may confirm
+    if (event.repeat) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
   };
 
   return {

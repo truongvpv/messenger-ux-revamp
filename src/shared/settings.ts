@@ -149,18 +149,29 @@ export async function getSettings(): Promise<PolishSettings> {
   }
 }
 
-export async function saveSettings(patch: Partial<PolishSettings>): Promise<PolishSettings> {
-  const current = await getSettings();
-  const next = mergeSettings({ ...current, ...patch });
+async function applySettingsPatch(patch: Partial<PolishSettings>): Promise<PolishSettings> {
   const storage = getStorage();
   if (storage) {
     try {
+      const result = await storage.get(STORAGE_KEYS.SETTINGS);
+      const next = mergeSettings({ ...mergeSettings(result[STORAGE_KEYS.SETTINGS]), ...patch });
       await storage.set({ [STORAGE_KEYS.SETTINGS]: next });
+      return next;
     } catch {
-      // Extension context may be invalidated after an extension reload
+      // The context may be invalidated after an extension reload. After a failed read nothing is
+      // written: saving the patch on top of defaults would wipe every other setting.
     }
   }
-  return next;
+  return mergeSettings({ ...DEFAULT_SETTINGS, ...patch });
+}
+
+let saveQueue: Promise<unknown> = Promise.resolve();
+
+/** Saves run one at a time: each one reads, merges and writes, so overlapping saves would drop changes. */
+export function saveSettings(patch: Partial<PolishSettings>): Promise<PolishSettings> {
+  const run = saveQueue.then(() => applySettingsPatch(patch));
+  saveQueue = run;
+  return run;
 }
 
 export function subscribeSettings(cb: (next: PolishSettings) => void): () => void {

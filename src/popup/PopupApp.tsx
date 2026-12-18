@@ -194,7 +194,7 @@ export const PopupApp: FunctionComponent<PopupAppProps> = ({
 
   const update = (patch: Partial<PolishSettings>): void => {
     setSettings((prev) => ({ ...prev, ...patch }));
-    void saveSettings(patch).then((next) => setSettings(next));
+    void saveSettings(patch);
   };
 
   const handleFileChange = (side: SidebarSide) => (e: Event): void => {

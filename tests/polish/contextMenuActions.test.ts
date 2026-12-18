@@ -319,6 +319,34 @@ describe('polish/contextMenuController & three-dots fix', () => {
     ctrl.destroy();
   });
 
+  it('leaves open Facebook menus alone when right-click menus are turned off', () => {
+    const ctrl = createContextMenuController(document, () => ({
+      ...DEFAULT_SETTINGS,
+      rightClickMenus: false,
+    }));
+    ctrl.start();
+
+    const menu = document.createElement('div');
+    menu.setAttribute('role', 'menu');
+    menu.innerHTML = '<div>Gỡ</div>';
+    const onEscape = vi.fn();
+    menu.addEventListener('keydown', onEscape);
+    document.body.appendChild(menu);
+
+    const main = document.querySelector('[role="main"]')!;
+    main.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+    main.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0 }));
+    expect(onEscape).not.toHaveBeenCalled();
+
+    // Facebook closing the menu by itself plays no extension animation either
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    menu.remove();
+    vi.advanceTimersByTime(20);
+    expect(document.querySelector('[data-mui-popover-ghost="true"]')).toBeNull();
+
+    ctrl.destroy();
+  });
+
   it('NEVER treats inline message [role="toolbar"] inside [role="main"] or 0x0 hidden menus as open popovers (prevents Escape teleport-to-bottom on click)', () => {
     const ctrl = createContextMenuController(document, () => ({ ...DEFAULT_SETTINGS }));
     ctrl.start();

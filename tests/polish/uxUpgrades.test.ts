@@ -262,6 +262,52 @@ describe('polish/likeConfirmController', () => {
     ctrl.destroy();
     expect(document.getElementById(LIKE_CONFIRM_PILL_ID)).toBeNull();
   });
+
+  describe('from the keyboard', () => {
+    /** Like a browser: Enter on a focused button fires keydown, then click unless it was prevented. */
+    const pressEnter = (btn: HTMLElement, repeat = false): void => {
+      const notPrevented = btn.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true }),
+      );
+      if (notPrevented) btn.click();
+    };
+
+    const setup = () => {
+      const likeBtn = document.getElementById('like-btn')!;
+      const nativeSend = vi.fn();
+      likeBtn.addEventListener('click', nativeSend);
+      const ctrl = createLikeConfirmController(document, { isEnabled: () => true });
+      ctrl.start();
+      return { likeBtn, nativeSend, ctrl };
+    };
+
+    it('sends on the second Enter', () => {
+      const { likeBtn, nativeSend, ctrl } = setup();
+      pressEnter(likeBtn);
+      expect(nativeSend).not.toHaveBeenCalled();
+      pressEnter(likeBtn);
+      expect(nativeSend).toHaveBeenCalledTimes(1);
+      ctrl.destroy();
+    });
+
+    it('does not count the auto-repeat of a held Enter as the confirmation', () => {
+      const { likeBtn, nativeSend, ctrl } = setup();
+      pressEnter(likeBtn);
+      for (let i = 0; i < 5; i++) pressEnter(likeBtn, true);
+      expect(nativeSend).not.toHaveBeenCalled();
+      ctrl.destroy();
+    });
+
+    it('still cancels the confirmation when another key is pressed', () => {
+      const { likeBtn, ctrl } = setup();
+      pressEnter(likeBtn);
+      document.getElementById('composer')!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'a', bubbles: true }),
+      );
+      expect(likeBtn.getAttribute('data-mui-like-armed')).toBeNull();
+      ctrl.destroy();
+    });
+  });
 });
 
 describe('polish/privacyShieldController', () => {

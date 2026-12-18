@@ -72,6 +72,32 @@ describe('shared/settings & core/routeGuard', () => {
     unsub();
   });
 
+  it('keeps every change when saves overlap', async () => {
+    await Promise.all([
+      saveSettings({ skin: 'oled' }),
+      saveSettings({ likeConfirm: false }),
+      saveSettings({ readingWidth: 'compact' }),
+    ]);
+
+    expect(await getSettings()).toMatchObject({
+      skin: 'oled',
+      likeConfirm: false,
+      readingWidth: 'compact',
+    });
+  });
+
+  it('does not overwrite stored settings with defaults when reading them fails once', async () => {
+    await saveSettings({ skin: 'oled', likeConfirm: false });
+
+    vi.spyOn(chrome.storage.local, 'get').mockRejectedValueOnce(new Error('read failed') as never);
+    await saveSettings({ readingWidth: 'compact' });
+    expect(await getSettings()).toMatchObject({ skin: 'oled', likeConfirm: false });
+
+    // The failure does not block later saves
+    await saveSettings({ readingWidth: 'compact' });
+    expect(await getSettings()).toMatchObject({ skin: 'oled', readingWidth: 'compact' });
+  });
+
   it('matches /messages* and /messenger_media* routes without flashing off on media lightbox, and reacts to MAIN-world bridge', () => {
     expect(isMessagesRoute('/messages')).toBe(true);
     expect(isMessagesRoute('/messages/t/8024955687557313/')).toBe(true);

@@ -104,7 +104,13 @@ input:focus-visible {
 .title-line {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 9px;
+}
+
+.popup-logo {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
 }
 
 .popup-title {

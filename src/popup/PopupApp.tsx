@@ -22,6 +22,7 @@ import {
   type TopBarMode,
 } from '../shared/settings';
 import { MSG_OPEN_MESSAGES_TAB } from '../shared/messages';
+import { BrandLogo } from './BrandLogo';
 import { ImageCropModal } from './ImageCropModal';
 
 type SidebarSide = 'left' | 'right';
@@ -292,6 +293,7 @@ export const PopupApp: FunctionComponent<PopupAppProps> = ({
       <header class="popup-header">
         <div class="header-meta">
           <div class="title-line">
+            <BrandLogo />
             <h1 class="popup-title">Messenger UX Revamp</h1>
           </div>
         </div>

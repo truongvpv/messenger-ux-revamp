@@ -115,6 +115,9 @@ describe('polish/settingsModalController (Shadow DOM floating rounded menu)', ()
 
     await waitFor(() => {
       expect(shadow.querySelector('.popup-title')?.textContent).toBe('Messenger UX Revamp');
+      const logo = shadow.querySelector('.title-line > svg.popup-logo');
+      expect(logo?.nextElementSibling?.className).toBe('popup-title');
+      expect(logo?.getAttribute('aria-hidden')).toBe('true');
       expect(shadow.querySelector('[aria-label="Close settings"]')).not.toBeNull();
     });
     // Already on /messages -> Open Messages button is omitted

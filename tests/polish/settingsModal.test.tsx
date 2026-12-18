@@ -111,7 +111,7 @@ describe('polish/settingsModalController (Shadow DOM floating rounded menu)', ()
 
     const shadow = host.shadowRoot!;
     expect(shadow).not.toBeNull();
-    expect(shadow.querySelector('style')?.textContent).toContain('border-radius: 18px');
+    expect(shadow.querySelector('style')?.textContent).toContain('--card-radius: 18;');
 
     await waitFor(() => {
       expect(shadow.querySelector('.popup-title')?.textContent).toBe('Messenger UX Revamp');

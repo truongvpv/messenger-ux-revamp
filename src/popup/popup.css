@@ -40,7 +40,7 @@ input:focus-visible {
 
 .popup-root {
   position: relative;
-  padding: 14px;
+  padding: var(--popup-pad, 14px);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -212,7 +212,7 @@ input:focus-visible {
 .panel {
   background: #141417;
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 13px;
+  border-radius: var(--panel-radius, 13px);
   padding: 10px 12px;
   display: flex;
   flex-direction: column;
@@ -256,11 +256,14 @@ input:focus-visible {
 
 /* Monochrome Segmented Pills */
 .segmented {
+  --seg-radius: 8px;
+  --seg-border: 1px;
+  --seg-pad: 2px;
   display: inline-flex;
   background: #1e1f23;
-  border-radius: 8px;
-  padding: 2px;
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: var(--seg-radius);
+  padding: var(--seg-pad);
+  border: var(--seg-border) solid rgba(255, 255, 255, 0.09);
   flex-shrink: 0;
 }
 
@@ -272,7 +275,7 @@ input:focus-visible {
   font-size: 11px;
   font-weight: 500;
   padding: 4px 8px;
-  border-radius: 6px;
+  border-radius: max(var(--seg-radius) / 2, var(--seg-radius) - var(--seg-border) - var(--seg-pad));
   white-space: nowrap;
   transition: background-color 140ms ease, color 140ms ease;
 }
@@ -632,8 +635,19 @@ input:focus-visible {
   font-weight: 600;
 }
 
-.primary-btn:hover {
+.primary-btn:hover:not(:disabled) {
   background: #e4e4e7;
+}
+
+.primary-btn:disabled {
+  opacity: 0.4;
+}
+
+.crop-error {
+  margin: 0;
+  color: #fca5a5;
+  font-size: 11.5px;
+  line-height: 1.4;
 }
 
 /* Delayed 0.5s feature description tooltip */

@@ -37,6 +37,7 @@ export const ImageCropModal: FunctionComponent<ImageCropModalProps> = ({
   const [dimOpacity, setDimOpacity] = useState(initialDim);
   const [blurPx, setBlurPx] = useState(initialBlur);
   const [dragging, setDragging] = useState(false);
+  const [unreadable, setUnreadable] = useState(false);
 
   const buildParams = (nextZoom = zoom, nextOx = offset.x, nextOy = offset.y): CropParams => ({
     imgWidth: imgSize.width,
@@ -111,9 +112,15 @@ export const ImageCropModal: FunctionComponent<ImageCropModalProps> = ({
 
   const handleApply = (): void => {
     const imgEl = imgRef.current;
-    const dataUrl = imgEl
-      ? renderCroppedDataUrl(imgEl, buildParams(zoom, clamped.offsetX, clamped.offsetY))
-      : imageSrc;
+    let dataUrl = imageSrc;
+    if (imgEl) {
+      try {
+        dataUrl = renderCroppedDataUrl(imgEl, buildParams(zoom, clamped.offsetX, clamped.offsetY));
+      } catch {
+        setUnreadable(true);
+        return;
+      }
+    }
     onApply(blurPx > 0 ? { dataUrl, dimOpacity, blurPx } : { dataUrl, dimOpacity });
   };
 
@@ -147,6 +154,7 @@ export const ImageCropModal: FunctionComponent<ImageCropModalProps> = ({
               class="crop-image"
               draggable={false}
               onLoad={handleImageLoad}
+              onError={() => setUnreadable(true)}
               style={{
                 width: `${displayedW}px`,
                 height: `${displayedH}px`,
@@ -216,11 +224,17 @@ export const ImageCropModal: FunctionComponent<ImageCropModalProps> = ({
             </label>
           </section>
 
+          {unreadable && (
+            <p class="crop-error" role="alert">
+              This image can't be opened. Choose a JPG or PNG instead.
+            </p>
+          )}
+
           <div class="crop-actions">
             <button type="button" class="secondary-btn" onClick={onCancel}>
               Cancel
             </button>
-            <button type="button" class="primary-btn" onClick={handleApply}>
+            <button type="button" class="primary-btn" disabled={unreadable} onClick={handleApply}>
               Apply Background
             </button>
           </div>

@@ -49,11 +49,25 @@ const MODAL_SHELL_CSS = `
 }
 
 .mui-settings-card {
-  border-radius: 18px;
+  /* Unitless px so the ratio below is valid calc(). The panels sit 15px in from the card edge, past
+     half its radius, so their radius eases from that half towards their own 13px instead of going
+     down to 18 - 1 - 14 = 3px. */
+  --card-radius: 18;
+  --card-border: 1;
+  --card-pad: 14;
+  --card-inset: calc(var(--card-border) + var(--card-pad));
+  --popup-pad: calc(var(--card-pad) * 1px);
+  --panel-radius: calc(
+    (
+        var(--card-radius) / 2 + (13 - var(--card-radius) / 2) *
+          (var(--card-inset) - var(--card-radius) / 2) / (var(--card-radius) * 1.5)
+      ) * 1px
+  );
+  border-radius: calc(var(--card-radius) * 1px);
   background: rgba(36, 37, 38, 0.95);
   backdrop-filter: blur(22px) saturate(140%);
   -webkit-backdrop-filter: blur(22px) saturate(140%);
-  border: 1px solid rgba(255, 255, 255, 0.13);
+  border: calc(var(--card-border) * 1px) solid rgba(255, 255, 255, 0.13);
   box-shadow:
     0 24px 64px rgba(0, 0, 0, 0.62),
     0 4px 18px rgba(0, 0, 0, 0.36),

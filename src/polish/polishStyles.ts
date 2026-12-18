@@ -2029,6 +2029,9 @@ html[data-mui-plus="on"][data-mui-skin="oled"] #mui-lightbox-modal {
 }
 
 #mui-media-controls {
+  --mui-mc-radius: 16px;
+  --mui-mc-border: 1px;
+  --mui-mc-pad: 9px;
   position: fixed;
   top: 76px;
   right: 18px;
@@ -2038,11 +2041,11 @@ html[data-mui-plus="on"][data-mui-skin="oled"] #mui-lightbox-modal {
   align-items: center;
   gap: 5px;
   width: 60px;
-  padding: 9px 7px;
-  border-radius: 16px;
+  padding: var(--mui-mc-pad) 7px;
+  border-radius: var(--mui-mc-radius);
   background: rgba(24, 24, 27, 0.92);
   color: #f4f4f5;
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  border: var(--mui-mc-border) solid rgba(255, 255, 255, 0.15);
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.54);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
@@ -2066,7 +2069,10 @@ html[data-mui-plus="on"][data-mui-skin="oled"] #mui-media-controls {
   width: 46px;
   height: 40px;
   padding: 0;
-  border-radius: 11px;
+  border-radius: max(
+    var(--mui-mc-radius) / 2,
+    var(--mui-mc-radius) - var(--mui-mc-border) - var(--mui-mc-pad)
+  );
   cursor: pointer;
   display: inline-flex;
   align-items: center;

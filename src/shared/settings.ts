@@ -16,7 +16,6 @@ export interface PolishSettings {
   sidebarAnimation: boolean;
   leftSidebarCollapsed: boolean;
   instantType: boolean;
-  clickToFocus: boolean;
   enterForNewline: boolean;
   likeConfirm: boolean;
   mediaLightbox: boolean;
@@ -37,7 +36,6 @@ export const DEFAULT_SETTINGS: PolishSettings = {
   sidebarAnimation: true,
   leftSidebarCollapsed: false,
   instantType: true,
-  clickToFocus: true,
   enterForNewline: false,
   likeConfirm: true,
   mediaLightbox: true,
@@ -127,8 +125,6 @@ function mergeSettings(raw: unknown): PolishSettings {
         : DEFAULT_SETTINGS.leftSidebarCollapsed,
     instantType:
       typeof obj.instantType === 'boolean' ? obj.instantType : DEFAULT_SETTINGS.instantType,
-    clickToFocus:
-      typeof obj.clickToFocus === 'boolean' ? obj.clickToFocus : DEFAULT_SETTINGS.clickToFocus,
     enterForNewline:
       typeof obj.enterForNewline === 'boolean'
         ? obj.enterForNewline

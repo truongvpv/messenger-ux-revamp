@@ -113,8 +113,7 @@ describe('polish/instantTypeController', () => {
 
       let typeEverywhereEnabled = true;
       const ctrl = createInstantTypeController(document, {
-        isEnabled: () => false,
-        isClickToFocusEnabled: () => typeEverywhereEnabled,
+        isEnabled: () => typeEverywhereEnabled,
       });
       ctrl.start();
 

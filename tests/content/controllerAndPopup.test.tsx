@@ -105,7 +105,6 @@ describe('content/controller & popup/PopupApp', () => {
       expect(getByText('Hide')).toBeTruthy();
       expect(getByText('720px')).toBeTruthy();
       expect(getByText('580px')).toBeTruthy();
-      expect(getByText('Instant type')).toBeTruthy();
       expect(getByText('Type everywhere')).toBeTruthy();
       expect(getByText('Enter for newline')).toBeTruthy();
       expect(getByText('Confirm quick like')).toBeTruthy();
@@ -113,6 +112,7 @@ describe('content/controller & popup/PopupApp', () => {
       expect(getByText('Off')).toBeTruthy();
     });
     expect(queryByText(/Rail hover tooltips/i)).toBeNull();
+    expect(queryByText(/Instant type/i)).toBeNull();
     expect(queryByText(/17 chats/i)).toBeNull();
     expect(queryByText(/Phạm Hiếu/i)).toBeNull();
     expect(queryByText(/Chat font size/i)).toBeNull();
@@ -131,13 +131,13 @@ describe('content/controller & popup/PopupApp', () => {
     // Hovering a feature row for 0.5s reveals its description tooltip, and leaving clears it
     vi.useFakeTimers();
     try {
-      const instantTypeRow = getByText('Instant type').closest('label')!;
-      fireEvent.mouseEnter(instantTypeRow);
+      const typeEverywhereRow = getByText('Type everywhere').closest('label')!;
+      fireEvent.mouseEnter(typeEverywhereRow);
       expect(document.querySelector('.popup-hover-tip')).toBeNull();
       vi.advanceTimersByTime(520);
       await Promise.resolve();
       expect(document.querySelector('.popup-hover-tip')?.textContent).toMatch(/message box/i);
-      fireEvent.mouseLeave(instantTypeRow);
+      fireEvent.mouseLeave(typeEverywhereRow);
       await Promise.resolve();
       expect(document.querySelector('.popup-hover-tip')).toBeNull();
     } finally {

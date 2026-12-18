@@ -553,17 +553,57 @@ export function createMediaLightboxController(
   let dragStartY = 0;
   let dragOriginPanX = 0;
   let dragOriginPanY = 0;
+  let cachedOrigin: { x: number; y: number } | null = null;
+  let lastPointerX: number | null = null;
+  let lastPointerY: number | null = null;
+  let lastPointerOverMedia = false;
+
+  const roundPan = (v: number): number => {
+    const r = Math.round(v * 10) / 10;
+    return Object.is(r, -0) ? 0 : r;
+  };
 
   const clampPan = (nx: number, ny: number, targetScale: number): { x: number; y: number } => {
     if (targetScale <= 1) return { x: 0, y: 0 };
     const vw = doc.documentElement?.clientWidth || window.innerWidth || 1280;
     const vh = doc.documentElement?.clientHeight || window.innerHeight || 800;
-    const maxPanX = Math.round(vw * 0.52 * targetScale);
-    const maxPanY = Math.round(vh * 0.52 * targetScale);
+    const maxPanX = Math.round(vw * 0.65 * targetScale);
+    const maxPanY = Math.round(vh * 0.65 * targetScale);
     return {
-      x: Math.min(maxPanX, Math.max(-maxPanX, Math.round(nx))),
-      y: Math.min(maxPanY, Math.max(-maxPanY, Math.round(ny))),
+      x: Math.min(maxPanX, Math.max(-maxPanX, roundPan(nx))),
+      y: Math.min(maxPanY, Math.max(-maxPanY, roundPan(ny))),
     };
+  };
+
+  const getActiveImageOrigin = (): { x: number; y: number } => {
+    const vw = doc.documentElement?.clientWidth || window.innerWidth || 1280;
+    const vh = doc.documentElement?.clientHeight || window.innerHeight || 800;
+    const activeImg = modalOpen ? modalImgEl : nativeImg;
+    if (scale === 1 && panX === 0 && panY === 0) {
+      if (activeImg && activeImg.isConnected) {
+        const rect = activeImg.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          cachedOrigin = {
+            x: rect.left + rect.width / 2,
+            y: rect.top + rect.height / 2,
+          };
+          return cachedOrigin;
+        }
+      }
+      cachedOrigin = null;
+      return { x: vw / 2, y: vh / 2 };
+    }
+    if (cachedOrigin) return cachedOrigin;
+    if (activeImg && activeImg.isConnected) {
+      const rect = activeImg.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        return {
+          x: rect.left + rect.width / 2 - panX,
+          y: rect.top + rect.height / 2 - panY,
+        };
+      }
+    }
+    return { x: vw / 2, y: vh / 2 };
   };
 
   const createBtn = (
@@ -624,7 +664,7 @@ export function createMediaLightboxController(
         nativeImg.style.transformOrigin = 'center center';
         nativeImg.style.transition =
           animate && !dragging ? 'transform 160ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none';
-        nativeImg.style.transform = `translate(${panX}px, ${panY}px) scale(${scale}) rotate(${rotation}deg)`;
+        nativeImg.style.transform = `translate3d(${panX}px, ${panY}px, 0) scale(${scale}) rotate(${rotation}deg)`;
         nativeImg.setAttribute('data-mui-lightbox-zoomed', scale > 1 ? 'true' : 'false');
       }
       if (dragging) {
@@ -642,6 +682,7 @@ export function createMediaLightboxController(
     panX = 0;
     panY = 0;
     dragging = false;
+    cachedOrigin = null;
     applyTransform(animate);
   };
 
@@ -661,17 +702,16 @@ export function createMediaLightboxController(
     if (nextScale <= 1) {
       nextPanX = 0;
       nextPanY = 0;
+      cachedOrigin = null;
     } else if (
-      modalOpen &&
       typeof focalClientX === 'number' &&
       typeof focalClientY === 'number' &&
       prevScale > 0 &&
       nextScale !== prevScale
     ) {
-      const vw = doc.documentElement?.clientWidth || window.innerWidth || 1280;
-      const vh = doc.documentElement?.clientHeight || window.innerHeight || 800;
-      const dx = focalClientX - vw / 2;
-      const dy = focalClientY - vh / 2;
+      const origin = getActiveImageOrigin();
+      const dx = focalClientX - origin.x;
+      const dy = focalClientY - origin.y;
       const ratio = nextScale / prevScale;
       nextPanX = dx - (dx - panX) * ratio;
       nextPanY = dy - (dy - panY) * ratio;
@@ -775,6 +815,7 @@ export function createMediaLightboxController(
       panX = 0;
       panY = 0;
       dragging = false;
+      cachedOrigin = null;
     }
   };
 
@@ -1045,7 +1086,7 @@ export function createMediaLightboxController(
     event.preventDefault();
     event.stopPropagation();
     const factor = 1 - event.deltaY * 0.0018;
-    setZoom(scale * factor, false);
+    setZoom(scale * factor, false, event.clientX, event.clientY);
   };
 
   const onNativeDblClickCapture = (event: MouseEvent): void => {
@@ -1055,7 +1096,7 @@ export function createMediaLightboxController(
     if (!isOverNativeImg(target, event.clientX, event.clientY)) return;
     event.preventDefault();
     event.stopPropagation();
-    setZoom(scale > 1.05 ? 1 : 2, true);
+    setZoom(scale > 1.05 ? 1 : 2, true, event.clientX, event.clientY);
   };
 
   const onNativePointerDownCapture = (event: PointerEvent): void => {
@@ -1080,6 +1121,14 @@ export function createMediaLightboxController(
   };
 
   const onPointerMove = (event: PointerEvent): void => {
+    if (modalOpen || (nativeImg && nativeImg.isConnected)) {
+      lastPointerX = event.clientX;
+      lastPointerY = event.clientY;
+      const target = event.target instanceof Element ? event.target : null;
+      lastPointerOverMedia = modalOpen
+        ? Boolean(target && !target.closest(`#${MEDIA_CONTROLS_ID}, .mui-lb-topbar, .mui-lb-nav-btn`))
+        : isOverNativeImg(target, event.clientX, event.clientY);
+    }
     if (!dragging || (!modalOpen && !nativeImg)) return;
     const dx = event.clientX - dragStartX;
     const dy = event.clientY - dragStartY;
@@ -1090,6 +1139,10 @@ export function createMediaLightboxController(
     panX = next.x;
     panY = next.y;
     applyTransform(false);
+  };
+
+  const onWindowResize = (): void => {
+    cachedOrigin = null;
   };
 
   const onPointerUp = (): void => {
@@ -1132,11 +1185,21 @@ export function createMediaLightboxController(
       } else if (event.key === '+' || event.key === '=') {
         event.preventDefault();
         event.stopPropagation();
-        setZoom(scale + ZOOM_STEP);
+        setZoom(
+          scale + ZOOM_STEP,
+          true,
+          lastPointerOverMedia ? (lastPointerX ?? undefined) : undefined,
+          lastPointerOverMedia ? (lastPointerY ?? undefined) : undefined,
+        );
       } else if (event.key === '-' || event.key === '_') {
         event.preventDefault();
         event.stopPropagation();
-        setZoom(scale - ZOOM_STEP);
+        setZoom(
+          scale - ZOOM_STEP,
+          true,
+          lastPointerOverMedia ? (lastPointerX ?? undefined) : undefined,
+          lastPointerOverMedia ? (lastPointerY ?? undefined) : undefined,
+        );
       } else if (event.key === '0') {
         event.preventDefault();
         event.stopPropagation();
@@ -1160,10 +1223,20 @@ export function createMediaLightboxController(
       rotateBy(event.shiftKey ? -90 : 90);
     } else if (event.key === '+' || event.key === '=') {
       event.preventDefault();
-      setZoom(scale + ZOOM_STEP);
+      setZoom(
+        scale + ZOOM_STEP,
+        true,
+        lastPointerOverMedia ? (lastPointerX ?? undefined) : undefined,
+        lastPointerOverMedia ? (lastPointerY ?? undefined) : undefined,
+      );
     } else if (event.key === '-' || event.key === '_') {
       event.preventDefault();
-      setZoom(scale - ZOOM_STEP);
+      setZoom(
+        scale - ZOOM_STEP,
+        true,
+        lastPointerOverMedia ? (lastPointerX ?? undefined) : undefined,
+        lastPointerOverMedia ? (lastPointerY ?? undefined) : undefined,
+      );
     } else if (event.key === '0') {
       event.preventDefault();
       resetTransform(true);
@@ -1257,6 +1330,7 @@ export function createMediaLightboxController(
         window.addEventListener('pointermove', onPointerMove, { passive: true });
         window.addEventListener('pointerup', onPointerUp);
         window.addEventListener('pointercancel', onPointerUp);
+        window.addEventListener('resize', onWindowResize);
         window.addEventListener('popstate', onRouteSignal);
         window.addEventListener(ROUTE_BRIDGE_EVENT, onRouteSignal);
       }
@@ -1279,6 +1353,7 @@ export function createMediaLightboxController(
         window.removeEventListener('pointermove', onPointerMove);
         window.removeEventListener('pointerup', onPointerUp);
         window.removeEventListener('pointercancel', onPointerUp);
+        window.removeEventListener('resize', onWindowResize);
         window.removeEventListener('popstate', onRouteSignal);
         window.removeEventListener(ROUTE_BRIDGE_EVENT, onRouteSignal);
         started = false;

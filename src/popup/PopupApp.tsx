@@ -710,21 +710,11 @@ export const PopupApp: FunctionComponent<PopupAppProps> = ({
             </h2>
 
             <MiniToggleRow
-              label="Instant type"
-              description="Start typing anywhere in a conversation to jump straight into the message box."
+              label="Type everywhere"
+              description="Never lose focus on the chat bar. Clicking, switching chats, or typing anywhere jumps straight to the message box."
               checked={settings.instantType}
               disabled={controlsDisabled}
               onChange={(instantType) => update({ instantType })}
-              onHoverStart={startHoverTip}
-              onHoverEnd={clearHoverTip}
-            />
-
-            <MiniToggleRow
-              label="Type everywhere"
-              description="Never lose focus on the chat bar. Keeps the message box ready while clicking or switching chats."
-              checked={settings.clickToFocus}
-              disabled={controlsDisabled}
-              onChange={(clickToFocus) => update({ clickToFocus })}
               onHoverStart={startHoverTip}
               onHoverEnd={clearHoverTip}
             />

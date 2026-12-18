@@ -420,6 +420,43 @@ describe('polish/mediaLightboxController (hybrid: standalone for inbox, native r
 
     ctrl.destroy();
   });
+
+  it('zooms toward the cursor position on /messenger_media (wheel & double-click) using the actual image center origin', () => {
+    window.history.replaceState({}, '', '/messenger_media/?attachment_id=999');
+    document.body.innerHTML = `
+      <div role="dialog" aria-label="Media viewer">
+        <img id="native-focal-photo" alt="No description available." src="https://example.com/photo.jpg" />
+      </div>
+    `;
+    const photo = document.getElementById('native-focal-photo') as HTMLImageElement;
+    // Image sits slightly above viewport center (originX = 640, originY = 340, not 400)
+    mockRect(photo, { left: 300, top: 60, width: 680, height: 560 });
+
+    const ctrl = createMediaLightboxController(document, { isEnabled: () => true });
+    ctrl.start();
+
+    // Double-click at (840, 200) -> dx = +200, dy = -140 from true image center (640, 340).
+    // At 2x zoom, pan must become (-200, +140) so pixel under (840, 200) stays pinned under cursor!
+    photo.dispatchEvent(
+      new MouseEvent('dblclick', { clientX: 840, clientY: 200, bubbles: true, cancelable: true }),
+    );
+    expect(photo.style.transform).toContain('translate3d(-200px, 140px, 0) scale(2)');
+
+    // Double-click again -> resets back to 100% centered
+    photo.dispatchEvent(
+      new MouseEvent('dblclick', { clientX: 840, clientY: 200, bubbles: true, cancelable: true }),
+    );
+    expect(photo.style.transform).toBe('');
+
+    // Wheel zoom at top-left quadrant (440, 200) -> dx = -200, dy = -140 -> shifts pan (+x, +y) toward cursor
+    photo.dispatchEvent(
+      new WheelEvent('wheel', { deltaY: -500, clientX: 440, clientY: 200, bubbles: true, cancelable: true }),
+    );
+    // scale = 1 * (1 - (-500)*0.0018) = 1.9 => panX = -200 - (-200)*1.9 = +180, panY = -140 - (-140)*1.9 = +126
+    expect(photo.style.transform).toContain('translate3d(180px, 126px, 0) scale(1.9)');
+
+    ctrl.destroy();
+  });
 });
 
 describe('polish/enterSwapController', () => {

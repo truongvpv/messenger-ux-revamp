@@ -385,7 +385,6 @@ export function createPolishController(doc: Document = document): PolishControll
 
     instantTypeController = createInstantTypeController(doc, {
       isEnabled: () => settings.enabled && settings.instantType,
-      isClickToFocusEnabled: () => settings.enabled && settings.clickToFocus,
     });
     instantTypeController.start();
 

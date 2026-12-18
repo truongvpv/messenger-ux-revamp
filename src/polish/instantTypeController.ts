@@ -7,7 +7,6 @@ import {
 
 export interface InstantTypeOptions {
   isEnabled: () => boolean;
-  isClickToFocusEnabled?: () => boolean;
 }
 
 export interface InstantTypeController {
@@ -185,8 +184,7 @@ export function createInstantTypeController(
     pendingTimers.add(t);
   };
 
-  const isTypeEverywhereActive = (): boolean =>
-    options.isClickToFocusEnabled ? options.isClickToFocusEnabled() : options.isEnabled();
+  const isTypeEverywhereActive = (): boolean => options.isEnabled();
 
   const canSafelyFocusComposer = (): boolean => {
     if (!started || !isTypeEverywhereActive()) return false;

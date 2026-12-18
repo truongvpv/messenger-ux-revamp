@@ -105,13 +105,14 @@ describe('content/controller & popup/PopupApp', () => {
       expect(getByText('Hide')).toBeTruthy();
       expect(getByText('720px')).toBeTruthy();
       expect(getByText('580px')).toBeTruthy();
-      expect(getByText('Rail hover tooltips')).toBeTruthy();
       expect(getByText('Instant type')).toBeTruthy();
+      expect(getByText('Type everywhere')).toBeTruthy();
       expect(getByText('Enter for newline')).toBeTruthy();
       expect(getByText('Confirm quick like')).toBeTruthy();
       expect(getByText('Media lightbox')).toBeTruthy();
       expect(getByText('Off')).toBeTruthy();
     });
+    expect(queryByText(/Rail hover tooltips/i)).toBeNull();
     expect(queryByText(/17 chats/i)).toBeNull();
     expect(queryByText(/Phạm Hiếu/i)).toBeNull();
     expect(queryByText(/Chat font size/i)).toBeNull();

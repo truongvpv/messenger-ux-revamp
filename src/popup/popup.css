@@ -405,6 +405,11 @@ input:focus-visible {
   border-bottom: none;
 }
 
+.toggle-row.no-divider {
+  border-bottom: none;
+  padding-bottom: 4px;
+}
+
 .toggle-row.is-disabled,
 .range-row.is-disabled {
   opacity: 0.45;

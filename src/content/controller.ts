@@ -379,7 +379,7 @@ export function createPolishController(doc: Document = document): PolishControll
     leftSidebarController.start();
 
     railTooltipController = createRailTooltipController(doc, {
-      isEnabled: () => settings.enabled && settings.railTooltips,
+      isEnabled: () => settings.enabled,
     });
     railTooltipController.start();
 

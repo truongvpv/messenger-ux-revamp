@@ -47,6 +47,7 @@ interface MiniToggleRowProps {
   description: string;
   checked: boolean;
   disabled: boolean;
+  noDivider?: boolean;
   onChange: (checked: boolean) => void;
   onHoverStart: (el: HTMLElement, description: string) => void;
   onHoverEnd: () => void;
@@ -57,12 +58,13 @@ const MiniToggleRow: FunctionComponent<MiniToggleRowProps> = ({
   description,
   checked,
   disabled,
+  noDivider = false,
   onChange,
   onHoverStart,
   onHoverEnd,
 }) => (
   <label
-    class={`toggle-row ${disabled ? 'is-disabled' : ''}`}
+    class={`toggle-row ${disabled ? 'is-disabled' : ''} ${noDivider ? 'no-divider' : ''}`}
     onMouseEnter={(e) => onHoverStart(e.currentTarget as HTMLElement, description)}
     onMouseLeave={onHoverEnd}
     onPointerDown={onHoverEnd}
@@ -632,16 +634,6 @@ export const PopupApp: FunctionComponent<PopupAppProps> = ({
             />
 
             <MiniToggleRow
-              label="Rail hover tooltips"
-              description="Show chat name, online status, and latest message preview when hovering avatars in compact rail."
-              checked={settings.railTooltips}
-              disabled={controlsDisabled}
-              onChange={(railTooltips) => update({ railTooltips })}
-              onHoverStart={startHoverTip}
-              onHoverEnd={clearHoverTip}
-            />
-
-            <MiniToggleRow
               label="Right sidebar slide"
               description="Animate opening and closing the right info panel when clicking the 'i' button."
               checked={settings.sidebarAnimation}
@@ -656,6 +648,7 @@ export const PopupApp: FunctionComponent<PopupAppProps> = ({
               description="Lift and scale conversation rows and right-sidebar tabs when hovering."
               checked={settings.chatRowHover}
               disabled={controlsDisabled}
+              noDivider={settings.chatRowHover}
               onChange={(chatRowHover) => update({ chatRowHover })}
               onHoverStart={startHoverTip}
               onHoverEnd={clearHoverTip}

@@ -15,7 +15,6 @@ export interface PolishSettings {
   chatRowPress: boolean;
   sidebarAnimation: boolean;
   leftSidebarCollapsed: boolean;
-  railTooltips: boolean;
   instantType: boolean;
   clickToFocus: boolean;
   enterForNewline: boolean;
@@ -37,7 +36,6 @@ export const DEFAULT_SETTINGS: PolishSettings = {
   chatRowPress: true,
   sidebarAnimation: true,
   leftSidebarCollapsed: false,
-  railTooltips: true,
   instantType: true,
   clickToFocus: true,
   enterForNewline: false,
@@ -127,8 +125,6 @@ function mergeSettings(raw: unknown): PolishSettings {
       typeof obj.leftSidebarCollapsed === 'boolean'
         ? obj.leftSidebarCollapsed
         : DEFAULT_SETTINGS.leftSidebarCollapsed,
-    railTooltips:
-      typeof obj.railTooltips === 'boolean' ? obj.railTooltips : DEFAULT_SETTINGS.railTooltips,
     instantType:
       typeof obj.instantType === 'boolean' ? obj.instantType : DEFAULT_SETTINGS.instantType,
     clickToFocus:

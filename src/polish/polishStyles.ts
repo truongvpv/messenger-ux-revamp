@@ -459,7 +459,12 @@ html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"]::b
   bottom: var(--mui-rs-bottom, 0px);
   width: var(--mui-rs-width, 360px);
   border-radius: var(--mui-rs-radius, 12px);
-  background-image: var(--mui-rs-bg-image);
+  background-image:
+    linear-gradient(
+      rgba(0, 0, 0, var(--mui-rs-bg-dim, 0.4)),
+      rgba(0, 0, 0, var(--mui-rs-bg-dim, 0.4))
+    ),
+    var(--mui-rs-bg-image);
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
@@ -467,8 +472,8 @@ html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"]::b
   z-index: 0;
 }
 
-/* Darken + frosted glass blur layer (backdrop-filter guarantees zero edge halo!) */
-html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"]::after {
+/* Frosted glass blur layer only when blur > 0 (dim is baked into ::before so zero bright corner arc can ever bleed!) */
+html[data-mui-plus="on"][data-mui-rs-bg="on"][data-mui-rs-blur="on"] [data-mui-right-sidebar="true"]::after {
   content: '';
   position: fixed !important;
   top: var(--mui-rs-top, 56px);
@@ -476,14 +481,12 @@ html[data-mui-plus="on"][data-mui-rs-bg="on"] [data-mui-right-sidebar="true"]::a
   bottom: var(--mui-rs-bottom, 0px);
   width: var(--mui-rs-width, 360px);
   border-radius: var(--mui-rs-radius, 12px);
-  background-color: rgba(0, 0, 0, var(--mui-rs-bg-dim, 0.4));
-  pointer-events: none;
-  z-index: 0;
-}
-
-html[data-mui-plus="on"][data-mui-rs-bg="on"][data-mui-rs-blur="on"] [data-mui-right-sidebar="true"]::after {
+  clip-path: inset(0 round var(--mui-rs-radius, 12px));
+  background-color: transparent;
   backdrop-filter: blur(var(--mui-rs-bg-blur, 0px));
   -webkit-backdrop-filter: blur(var(--mui-rs-bg-blur, 0px));
+  pointer-events: none;
+  z-index: 0;
 }
 
 /* During slide-in/slide-out animations, glide wallpaper + frosted scrim seamlessly with the sidebar card */
@@ -569,7 +572,8 @@ html[data-mui-plus="on"][data-mui-ls-bg="on"] [data-mui-left-surface="true"] {
 }
 
 /* Fixed Left Wallpaper: constant expanded width + GPU clip-path shutter so
-   expanding/collapsing NEVER re-centers, rescales, or flashes the background image! */
+   expanding/collapsing NEVER re-centers, rescales, or flashes the background image!
+   Dim overlay is baked directly into ::before so zero un-dimmed bright corner arc can bleed. */
 html[data-mui-plus="on"][data-mui-ls-bg="on"] [data-mui-left-surface="true"]::before {
   content: '';
   position: fixed !important;
@@ -577,8 +581,14 @@ html[data-mui-plus="on"][data-mui-ls-bg="on"] [data-mui-left-surface="true"]::be
   left: var(--mui-ls-left, 12px);
   width: var(--mui-ls-expanded-width, 360px);
   height: var(--mui-ls-height, calc(100vh - 56px));
+  border-radius: var(--mui-ls-radius, 12px);
   clip-path: inset(0 0px 0 0 round var(--mui-ls-radius, 12px));
-  background-image: var(--mui-ls-bg-image);
+  background-image:
+    linear-gradient(
+      rgba(0, 0, 0, var(--mui-ls-bg-dim, 0.45)),
+      rgba(0, 0, 0, var(--mui-ls-bg-dim, 0.45))
+    ),
+    var(--mui-ls-bg-image);
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
@@ -589,26 +599,24 @@ html[data-mui-plus="on"][data-mui-ls-bg="on"] [data-mui-left-surface="true"]::be
   transition-timing-function: var(--mui-spring-ease);
 }
 
-/* Synchronized darken + frosted glass blur overlay for Left Sidebar */
-html[data-mui-plus="on"][data-mui-ls-bg="on"] [data-mui-left-surface="true"]::after {
+/* Synchronized frosted glass blur overlay for Left Sidebar (only mounted when blur > 0) */
+html[data-mui-plus="on"][data-mui-ls-bg="on"][data-mui-ls-blur="on"] [data-mui-left-surface="true"]::after {
   content: '';
   position: fixed !important;
   top: var(--mui-ls-top, 56px);
   left: var(--mui-ls-left, 12px);
   width: var(--mui-ls-expanded-width, 360px);
   height: var(--mui-ls-height, calc(100vh - 56px));
+  border-radius: var(--mui-ls-radius, 12px);
   clip-path: inset(0 0px 0 0 round var(--mui-ls-radius, 12px));
-  background-color: rgba(0, 0, 0, var(--mui-ls-bg-dim, 0.45));
+  background-color: transparent;
+  backdrop-filter: blur(var(--mui-ls-bg-blur, 0px));
+  -webkit-backdrop-filter: blur(var(--mui-ls-bg-blur, 0px));
   pointer-events: none;
   z-index: 0;
   transition-property: clip-path;
   transition-duration: 460ms;
   transition-timing-function: var(--mui-spring-ease);
-}
-
-html[data-mui-plus="on"][data-mui-ls-bg="on"][data-mui-ls-blur="on"] [data-mui-left-surface="true"]::after {
-  backdrop-filter: blur(var(--mui-ls-bg-blur, 0px));
-  -webkit-backdrop-filter: blur(var(--mui-ls-bg-blur, 0px));
 }
 
 html[data-mui-plus="on"][data-mui-ls-bg="on"][data-mui-left-collapsed="true"] [data-mui-left-surface="true"]::before,
@@ -653,6 +661,8 @@ html[data-mui-plus="on"][data-mui-ls-bg="on"] [data-mui-left-surface="true"] > d
 html[data-mui-plus="on"][data-mui-ls-bg="on"] [data-mui-left-surface="true"] > div > div,
 html[data-mui-plus="on"][data-mui-ls-bg="on"] [data-mui-left-surface="true"] > div > div > div,
 html[data-mui-plus="on"][data-mui-ls-bg="on"] [data-mui-left-surface="true"] > div > div > div > div,
+html[data-mui-plus="on"][data-mui-ls-bg="on"] [data-mui-left-surface="true"] > div > div > div > div > div,
+html[data-mui-plus="on"][data-mui-ls-bg="on"] [data-mui-left-surface="true"] > div > div > div > div > div > div,
 html[data-mui-plus="on"][data-mui-ls-bg="on"] [data-mui-left-surface="true"] [role="grid"] {
   background-color: transparent !important;
 }

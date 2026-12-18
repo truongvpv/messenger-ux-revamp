@@ -519,23 +519,20 @@ export function createLeftSidebarController(
 
     const rect = nav.getBoundingClientRect();
     const hasValidBox = rect.width >= 60 && rect.height >= 200;
-    const leftPx = hasValidBox ? Math.max(0, Math.round(rect.left)) : refGeom.leftGap;
+    const toPx = (v: number): number => Number(v.toFixed(2));
+    const leftPx = hasValidBox ? Math.max(0, toPx(rect.left)) : refGeom.leftGap;
     const topPx =
-      hasValidBox && rect.top >= 0 ? Math.round(rect.top) : bannerBottom + refGeom.topGap;
-    const widthPx = hasValidBox ? Math.round(rect.width) : 348;
+      hasValidBox && rect.top >= 0 ? toPx(rect.top) : bannerBottom + refGeom.topGap;
+    const widthPx = hasValidBox ? toPx(rect.width) : 348;
     const heightPx = hasValidBox
-      ? Math.round(rect.height)
+      ? toPx(rect.height)
       : Math.max(200, viewportH - bannerBottom - refGeom.topGap - refGeom.bottomGap);
-    const computedRadius = window.getComputedStyle(nav).borderRadius;
 
     nav.style.setProperty('--mui-ls-left', `${leftPx}px`);
     nav.style.setProperty('--mui-ls-top', `${topPx}px`);
     nav.style.setProperty('--mui-ls-width', `${widthPx}px`);
     nav.style.setProperty('--mui-ls-height', `${heightPx}px`);
-    nav.style.setProperty(
-      '--mui-ls-radius',
-      computedRadius && computedRadius !== '0px' ? computedRadius : refGeom.radius,
-    );
+    nav.style.setProperty('--mui-ls-radius', refGeom.radius);
   };
 
   const syncExpandedComponentMetrics = (nav: HTMLElement): void => {
@@ -544,7 +541,7 @@ export function createLeftSidebarController(
 
     const navRect = nav.getBoundingClientRect();
     if (navRect.width >= 240 && navRect.width <= 520) {
-      cachedExpandedWidth = Math.round(navRect.width);
+      cachedExpandedWidth = Number(navRect.width.toFixed(2));
       doc.documentElement?.style.setProperty('--mui-ls-expanded-width', `${cachedExpandedWidth}px`);
     }
 

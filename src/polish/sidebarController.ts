@@ -397,22 +397,23 @@ export function createSidebarController(
     const activeRect = hasCardBox ? cardRect : sidebarRect;
     const hasValidBox = activeRect.width >= 200 && activeRect.height >= 200;
 
+    const toPx = (v: number): number => Number(v.toFixed(2));
     const colWidthPx = measureSidebarWidth(sidebar);
     const widthPx =
       activeRect.width >= 200 && activeRect.width <= 600
-        ? Math.round(activeRect.width)
+        ? toPx(activeRect.width)
         : colWidthPx;
     const topPx =
       hasValidBox && activeRect.top >= 0 && activeRect.top < 200
-        ? Math.round(activeRect.top)
+        ? toPx(activeRect.top)
         : measureSidebarTop(sidebar);
 
     // Use layout viewport (clientWidth/clientHeight), NEVER window.innerWidth (which includes
     // browser scrollbars and shifts `right` leftward by ~16px!).
     const viewportW = doc.documentElement?.clientWidth || window.innerWidth;
     const viewportH = doc.documentElement?.clientHeight || window.innerHeight;
-    const rightPx = hasValidBox ? Math.max(0, Math.round(viewportW - activeRect.right)) : 0;
-    const bottomPx = hasValidBox ? Math.max(0, Math.round(viewportH - activeRect.bottom)) : 0;
+    const rightPx = hasValidBox ? Math.max(0, toPx(viewportW - activeRect.right)) : 0;
+    const bottomPx = hasValidBox ? Math.max(0, toPx(viewportH - activeRect.bottom)) : 0;
     const computedRadius = window.getComputedStyle(visualCard).borderRadius;
 
     const insetTop =

@@ -1,0 +1,8 @@
+dist/
+node_modules/
+store-assets/
+docs/
+package-lock.json
+*.png
+*.jpg
+*.zip

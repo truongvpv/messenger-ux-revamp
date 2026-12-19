@@ -7,9 +7,11 @@ import {
   getLeftSidebarBg,
   getRightSidebarBg,
   getSettings,
+  normalizeIdleSeconds,
   saveLeftSidebarBg,
   saveRightSidebarBg,
   saveSettings,
+  SKIN_IDS,
   subscribeLeftSidebarBg,
   subscribeRightSidebarBg,
   subscribeSettings,
@@ -39,6 +41,14 @@ interface HoverTooltipState {
   width: number;
   placement: 'above' | 'below';
 }
+
+const SKIN_LABELS: Record<SkinId, string> = {
+  'native-plus': 'Native+',
+  oled: 'OLED Black',
+  midnight: 'Midnight',
+  graphite: 'Graphite',
+  mocha: 'Mocha',
+};
 
 const HOVER_DESC_DELAY_MS = 500;
 const POPUP_WIDTH = 590;
@@ -105,6 +115,12 @@ export const PopupApp: FunctionComponent<PopupAppProps> = ({
   const [pendingCrop, setPendingCrop] = useState<PendingCrop | null>(null);
   const [hoverTip, setHoverTip] = useState<HoverTooltipState | null>(null);
   const [loaded, setLoaded] = useState(false);
+  // The idle box keeps what is being typed until the user is done; only then is it saved.
+  const [idleDraft, setIdleDraft] = useState(String(DEFAULT_SETTINGS.privacyIdleSeconds));
+
+  useEffect(() => {
+    setIdleDraft(String(settings.privacyIdleSeconds));
+  }, [settings.privacyIdleSeconds]);
 
   useEffect(() => {
     let active = true;
@@ -194,6 +210,12 @@ export const PopupApp: FunctionComponent<PopupAppProps> = ({
   const update = (patch: Partial<PolishSettings>): void => {
     setSettings((prev) => ({ ...prev, ...patch }));
     void saveSettings(patch);
+  };
+
+  const commitIdleSeconds = (raw: string): void => {
+    const next = normalizeIdleSeconds(Number.parseFloat(raw));
+    setIdleDraft(String(next));
+    update({ privacyIdleSeconds: next });
   };
 
   const handleFileChange =
@@ -352,30 +374,30 @@ export const PopupApp: FunctionComponent<PopupAppProps> = ({
               onMouseEnter={(e) =>
                 startHoverTip(
                   e.currentTarget as HTMLElement,
-                  'Switch between Facebook native surface colors and pure #000000 OLED Black.',
+                  'Switch between Facebook native colors, pure OLED Black, or a custom dark theme.',
                 )
               }
               onMouseLeave={clearHoverTip}
               onPointerDown={clearHoverTip}
             >
               <span class="row-label">Theme</span>
-              <div class="segmented" role="group" aria-label="Theme">
-                {(
-                  [
-                    { id: 'native-plus', label: 'Native+' },
-                    { id: 'oled', label: 'OLED Black' },
-                  ] as Array<{ id: SkinId; label: string }>
-                ).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    class={`seg-btn ${settings.skin === opt.id ? 'active' : ''}`}
-                    disabled={controlsDisabled}
-                    onClick={() => update({ skin: opt.id })}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+              <div class="theme-picker">
+                <span class="theme-name">{SKIN_LABELS[settings.skin]}</span>
+                <div class="swatches" role="group" aria-label="Theme">
+                  {SKIN_IDS.map((id) => (
+                    <button
+                      key={id}
+                      type="button"
+                      class={`swatch ${settings.skin === id ? 'active' : ''}`}
+                      data-skin={id}
+                      aria-label={SKIN_LABELS[id]}
+                      title={SKIN_LABELS[id]}
+                      aria-pressed={settings.skin === id}
+                      disabled={controlsDisabled}
+                      onClick={() => update({ skin: id })}
+                    />
+                  ))}
+                </div>
               </div>
             </div>
 
@@ -553,7 +575,7 @@ export const PopupApp: FunctionComponent<PopupAppProps> = ({
               onMouseEnter={(e) =>
                 startHoverTip(
                   e.currentTarget as HTMLElement,
-                  'Blur chat rows, messages, and profiles until hovered. Press Option+B / Alt+B anytime.',
+                  'Blur chat rows, messages, and profiles until hovered. Auto blurs only when you step away. Press Option+B / Alt+B anytime.',
                 )
               }
               onMouseLeave={clearHoverTip}
@@ -566,6 +588,7 @@ export const PopupApp: FunctionComponent<PopupAppProps> = ({
                 {(
                   [
                     { id: 'off', label: 'Off' },
+                    { id: 'auto', label: 'Auto' },
                     { id: 'on', label: 'On' },
                   ] as Array<{ id: PrivacyMode; label: string }>
                 ).map((opt) => (
@@ -581,6 +604,69 @@ export const PopupApp: FunctionComponent<PopupAppProps> = ({
                 ))}
               </div>
             </div>
+
+            {settings.privacyMode === 'auto' && (
+              <>
+                <label
+                  class={`inline-row sub-row ${controlsDisabled ? 'is-disabled' : ''}`}
+                  onMouseEnter={(e) =>
+                    startHoverTip(
+                      e.currentTarget as HTMLElement,
+                      'Blur the chat as soon as this window loses focus.',
+                    )
+                  }
+                  onMouseLeave={clearHoverTip}
+                  onPointerDown={clearHoverTip}
+                >
+                  <span class="row-hint">Window blur</span>
+                  <span class="mini-switch">
+                    <input
+                      type="checkbox"
+                      aria-label="Blur when window loses focus"
+                      checked={settings.privacyBlurOnFocusLoss}
+                      disabled={controlsDisabled}
+                      onChange={(e) =>
+                        update({
+                          privacyBlurOnFocusLoss: (e.currentTarget as HTMLInputElement).checked,
+                        })
+                      }
+                    />
+                    <span class="mini-slider" />
+                  </span>
+                </label>
+
+                <div
+                  class="inline-row sub-row"
+                  onMouseEnter={(e) =>
+                    startHoverTip(
+                      e.currentTarget as HTMLElement,
+                      'Blur the chat after this many seconds without mouse or keyboard activity. Set 0 to turn off.',
+                    )
+                  }
+                  onMouseLeave={clearHoverTip}
+                  onPointerDown={clearHoverTip}
+                >
+                  <span class="row-hint">Idle after</span>
+                  <span class="number-field">
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      aria-label="Idle seconds"
+                      min={0}
+                      max={3600}
+                      step={1}
+                      value={idleDraft}
+                      disabled={controlsDisabled}
+                      onInput={(e) => setIdleDraft((e.currentTarget as HTMLInputElement).value)}
+                      onChange={(e) =>
+                        commitIdleSeconds((e.currentTarget as HTMLInputElement).value)
+                      }
+                    />
+                    <span class="number-unit">sec</span>
+                  </span>
+                </div>
+              </>
+            )}
 
             <div
               class="inline-row"

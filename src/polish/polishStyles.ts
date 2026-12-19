@@ -112,103 +112,164 @@ html[data-mui-plus="on"][data-mui-native-polish="on"] [data-mui-right-sidebar="t
 }
 
 /* ==========================================================================
-   OLED Pure Black Theme Mode (html[data-mui-skin="oled"])
-   Converts the entire Messenger workspace into true #000000 OLED black
-   while remaining 100% compatible with custom sidebar wallpapers & chat themes
+   Dark skins: OLED Black, Midnight, Graphite, Mocha
+   Each skin only defines its --mui-skin-* palette below. Every rule after the palettes targets
+   "any skin but native-plus" and reads colours from those variables, so a new theme is one block.
+   Stays 100% compatible with custom sidebar wallpapers & chat themes.
    ========================================================================== */
-html[data-mui-plus="on"][data-mui-skin="oled"],
-html[data-mui-plus="on"][data-mui-skin="oled"] .__fb-dark-mode {
+/* OLED Black palette */
+html[data-mui-plus="on"][data-mui-skin="oled"] {
+  --mui-skin-bg: #000000;
+  --mui-skin-reply: #101013;
+  --mui-skin-field: #141417;
+  --mui-skin-button: #16161a;
+  --mui-skin-popover: #0d0d10;
+  --mui-skin-banner: #08080a;
+  --mui-skin-overlay: rgba(6, 6, 8, 0.96);
+  --mui-skin-controls: rgba(8, 8, 10, 0.96);
+  --mui-skin-scrim: rgba(0, 0, 0, 0.96);
+  --mui-skin-text: #f5f5f7;
+  --mui-skin-text-2: #9ca3af;
+}
+
+/* Midnight (deep navy) palette */
+html[data-mui-plus="on"][data-mui-skin="midnight"] {
+  --mui-skin-bg: #0b1020;
+  --mui-skin-reply: #111830;
+  --mui-skin-field: #151d38;
+  --mui-skin-button: #19223f;
+  --mui-skin-popover: #0e1530;
+  --mui-skin-banner: #0d1328;
+  --mui-skin-overlay: rgba(9, 13, 28, 0.96);
+  --mui-skin-controls: rgba(11, 16, 34, 0.96);
+  --mui-skin-scrim: rgba(5, 8, 18, 0.96);
+  --mui-skin-text: #eef2ff;
+  --mui-skin-text-2: #9aa7c7;
+}
+
+/* Graphite (between Native+ and OLED) palette */
+html[data-mui-plus="on"][data-mui-skin="graphite"] {
+  --mui-skin-bg: #121315;
+  --mui-skin-reply: #18191b;
+  --mui-skin-field: #1d1e21;
+  --mui-skin-button: #222326;
+  --mui-skin-popover: #17181a;
+  --mui-skin-banner: #141517;
+  --mui-skin-overlay: rgba(18, 19, 21, 0.96);
+  --mui-skin-controls: rgba(20, 21, 23, 0.96);
+  --mui-skin-scrim: rgba(8, 8, 9, 0.96);
+  --mui-skin-text: #f2f2f3;
+  --mui-skin-text-2: #9a9ca1;
+}
+
+/* Mocha (warm dark brown) palette */
+html[data-mui-plus="on"][data-mui-skin="mocha"] {
+  --mui-skin-bg: #14100e;
+  --mui-skin-reply: #1c1613;
+  --mui-skin-field: #221b17;
+  --mui-skin-button: #281f1a;
+  --mui-skin-popover: #1a1411;
+  --mui-skin-banner: #181210;
+  --mui-skin-overlay: rgba(20, 15, 13, 0.96);
+  --mui-skin-controls: rgba(24, 18, 15, 0.96);
+  --mui-skin-scrim: rgba(8, 6, 5, 0.96);
+  --mui-skin-text: #f5ede6;
+  --mui-skin-text-2: #b3a398;
+}
+
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]),
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]) .__fb-dark-mode {
   color-scheme: dark;
-  --web-wash: #000000 !important;
-  --wash: #000000 !important;
-  --surface-background: #000000 !important;
-  --card-background: #000000 !important;
-  --card-background-flat: #000000 !important;
-  --messenger-card-background: #000000 !important;
-  --messenger-surface-background: #000000 !important;
-  --bg-primary: #000000 !important;
-  --bg-secondary: #000000 !important;
-  --nav-bar-background: #000000 !important;
-  --nav-bar-background-gradient: linear-gradient(#000000, #000000) !important;
-  --messenger-reply-background: #101013 !important;
-  --comment-background: #141417 !important;
-  --secondary-button-background: #16161a !important;
-  --secondary-button-background-floating: #16161a !important;
+  --web-wash: var(--mui-skin-bg) !important;
+  --wash: var(--mui-skin-bg) !important;
+  --surface-background: var(--mui-skin-bg) !important;
+  --card-background: var(--mui-skin-bg) !important;
+  --card-background-flat: var(--mui-skin-bg) !important;
+  --messenger-card-background: var(--mui-skin-bg) !important;
+  --messenger-surface-background: var(--mui-skin-bg) !important;
+  --bg-primary: var(--mui-skin-bg) !important;
+  --bg-secondary: var(--mui-skin-bg) !important;
+  --nav-bar-background: var(--mui-skin-bg) !important;
+  --nav-bar-background-gradient: linear-gradient(var(--mui-skin-bg), var(--mui-skin-bg)) !important;
+  --messenger-reply-background: var(--mui-skin-reply) !important;
+  --comment-background: var(--mui-skin-field) !important;
+  --secondary-button-background: var(--mui-skin-button) !important;
+  --secondary-button-background-floating: var(--mui-skin-button) !important;
   --hosted-view-selected-state: rgba(255, 255, 255, 0.08) !important;
-  --popover-background: #0d0d10 !important;
-  --card-background-floating: #0d0d10 !important;
+  --popover-background: var(--mui-skin-popover) !important;
+  --card-background-floating: var(--mui-skin-popover) !important;
   --hover-overlay: rgba(255, 255, 255, 0.07) !important;
   --press-overlay: rgba(255, 255, 255, 0.12) !important;
   --divider: rgba(255, 255, 255, 0.08) !important;
   --media-inner-border: rgba(255, 255, 255, 0.08) !important;
-  --primary-text: #f5f5f7 !important;
-  --secondary-text: #9ca3af !important;
-  --primary-icon: #f5f5f7 !important;
+  --primary-text: var(--mui-skin-text) !important;
+  --secondary-text: var(--mui-skin-text-2) !important;
+  --primary-icon: var(--mui-skin-text) !important;
   --mui-surface-ring: rgba(255, 255, 255, 0.09);
   --mui-rs-row-hover: rgba(255, 255, 255, 0.07);
 }
 
-html[data-mui-plus="on"][data-mui-skin="oled"],
-html[data-mui-plus="on"][data-mui-skin="oled"] body,
-html[data-mui-plus="on"][data-mui-skin="oled"] [id^="mount_0_0"],
-html[data-mui-plus="on"][data-mui-skin="oled"] [role="banner"],
-html[data-mui-plus="on"][data-mui-skin="oled"] [role="main"] {
-  background-color: #000000 !important;
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]),
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]) body,
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]) [id^="mount_0_0"],
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]) [role="banner"],
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]) [role="main"] {
+  background-color: var(--mui-skin-bg) !important;
 }
 
-html[data-mui-plus="on"][data-mui-skin="oled"] [role="banner"] {
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]) [role="banner"] {
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 /* Left sidebar true OLED black when no custom left wallpaper is set */
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [role="navigation"],
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [data-mui-left-column="true"],
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [data-mui-left-surface="true"] {
-  background-color: #000000 !important;
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]):not([data-mui-ls-bg="on"]) [role="navigation"],
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]):not([data-mui-ls-bg="on"]) [data-mui-left-column="true"],
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]):not([data-mui-ls-bg="on"]) [data-mui-left-surface="true"] {
+  background-color: var(--mui-skin-bg) !important;
 }
 
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [data-mui-left-column="true"] > div,
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [role="navigation"] > div,
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [role="navigation"] > div > div,
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [role="navigation"] > div > div > div,
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [role="navigation"] > div > div > div > div,
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [role="navigation"] > div > div > div > div > div,
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [role="navigation"] > div > div > div > div > div > div,
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [role="navigation"] [role="grid"],
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [role="navigation"] [role="grid"] > div {
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]):not([data-mui-ls-bg="on"]) [data-mui-left-column="true"] > div,
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]):not([data-mui-ls-bg="on"]) [role="navigation"] > div,
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]):not([data-mui-ls-bg="on"]) [role="navigation"] > div > div,
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]):not([data-mui-ls-bg="on"]) [role="navigation"] > div > div > div,
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]):not([data-mui-ls-bg="on"]) [role="navigation"] > div > div > div > div,
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]):not([data-mui-ls-bg="on"]) [role="navigation"] > div > div > div > div > div,
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]):not([data-mui-ls-bg="on"]) [role="navigation"] > div > div > div > div > div > div,
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]):not([data-mui-ls-bg="on"]) [role="navigation"] [role="grid"],
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]):not([data-mui-ls-bg="on"]) [role="navigation"] [role="grid"] > div {
   background-color: transparent !important;
 }
 
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [data-mui-left-search-wrap="true"] {
-  background-color: #141417 !important;
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]):not([data-mui-ls-bg="on"]) [data-mui-left-search-wrap="true"] {
+  background-color: var(--mui-skin-field) !important;
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 /* Right sidebar true OLED black when no custom right wallpaper is set */
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"],
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] [data-mui-rs-card="true"] {
-  background-color: #000000 !important;
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]):not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"],
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]):not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] [data-mui-rs-card="true"] {
+  background-color: var(--mui-skin-bg) !important;
 }
 
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] > div,
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] > div > div,
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] > div > div > div,
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] > div > div > div > div,
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] > div > div > div > div > div,
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] > div > div > div > div > div > div,
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] > div > div > div > div > div > div > div,
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] > div > div > div > div > div > div > div > div,
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] [data-mui-rs-surface="true"],
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] [role="complementary"],
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] [role="region"],
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] [role="tablist"],
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] [role="tabpanel"] {
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]):not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] > div,
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]):not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] > div > div,
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]):not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] > div > div > div,
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]):not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] > div > div > div > div,
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]):not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] > div > div > div > div > div,
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]):not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] > div > div > div > div > div > div,
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]):not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] > div > div > div > div > div > div > div,
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]):not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] > div > div > div > div > div > div > div > div,
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]):not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] [data-mui-rs-surface="true"],
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]):not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] [role="complementary"],
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]):not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] [role="region"],
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]):not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] [role="tablist"],
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]):not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] [role="tabpanel"] {
   background-color: transparent !important;
 }
 
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [data-mui-left-surface="true"],
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"][data-mui-rs-card="true"],
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] [data-mui-rs-card="true"] {
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]):not([data-mui-ls-bg="on"]) [data-mui-left-surface="true"],
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]):not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"][data-mui-rs-card="true"],
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]):not([data-mui-rs-bg="on"]) [data-mui-right-sidebar="true"] [data-mui-rs-card="true"] {
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
 
@@ -741,8 +802,8 @@ html[data-mui-plus="on"][data-mui-native-polish="on"] [data-mui-search-panel="tr
 }
 
 /* OLED Black parity for search results panel */
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [data-mui-search-panel="true"] {
-  background-color: #000000 !important;
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]):not([data-mui-ls-bg="on"]) [data-mui-search-panel="true"] {
+  background-color: var(--mui-skin-bg) !important;
   border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
   box-shadow:
     inset 1px 0 0 0 rgba(255, 255, 255, 0.08),
@@ -750,11 +811,11 @@ html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [data-
     inset 0 -1px 0 0 rgba(255, 255, 255, 0.08) !important;
 }
 
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [data-mui-search-panel="true"] > div:not([role="button"]):not(button),
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [data-mui-search-panel="true"] > div > div:not([role="button"]):not(button),
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [data-mui-search-panel="true"] > div > div > div:not([role="button"]):not(button),
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [data-mui-search-panel="true"] [role="listbox"],
-html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [data-mui-search-panel="true"] ul {
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]):not([data-mui-ls-bg="on"]) [data-mui-search-panel="true"] > div:not([role="button"]):not(button),
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]):not([data-mui-ls-bg="on"]) [data-mui-search-panel="true"] > div > div:not([role="button"]):not(button),
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]):not([data-mui-ls-bg="on"]) [data-mui-search-panel="true"] > div > div > div:not([role="button"]):not(button),
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]):not([data-mui-ls-bg="on"]) [data-mui-search-panel="true"] [role="listbox"],
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]):not([data-mui-ls-bg="on"]) [data-mui-search-panel="true"] ul {
   background-color: transparent !important;
 }
 
@@ -1432,8 +1493,8 @@ html[data-mui-plus="on"][data-mui-topbar="auto-hide"] [role="banner"] {
     box-shadow 360ms ease !important;
 }
 
-html[data-mui-plus="on"][data-mui-skin="oled"][data-mui-topbar="auto-hide"] [role="banner"] {
-  background-color: #08080a !important;
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"])[data-mui-topbar="auto-hide"] [role="banner"] {
+  background-color: var(--mui-skin-banner) !important;
 }
 
 html[data-mui-plus="on"][data-mui-topbar="auto-hide"][data-mui-topbar-revealed="true"] [role="banner"] {
@@ -1505,27 +1566,27 @@ html[data-mui-plus="on"][data-mui-topbar="auto-hide"][data-mui-topbar-revealed="
   transform: translateY(-50%) rotate(45deg);
 }
 
-html[data-mui-plus="on"][data-mui-skin="oled"] #mui-rail-tooltip {
-  background: rgba(6, 6, 8, 0.96);
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]) #mui-rail-tooltip {
+  background: var(--mui-skin-overlay);
   color: #f4f4f5;
   border-color: rgba(255, 255, 255, 0.12);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
 }
 
-html[data-mui-plus="on"][data-mui-skin="oled"] #mui-rail-tooltip::before {
-  background: rgba(6, 6, 8, 0.96);
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]) #mui-rail-tooltip::before {
+  background: var(--mui-skin-overlay);
   border-left-color: rgba(255, 255, 255, 0.12);
   border-bottom-color: rgba(255, 255, 255, 0.12);
 }
 
-html[data-mui-plus="on"][data-mui-theme="light"]:not([data-mui-skin="oled"]) #mui-rail-tooltip {
+html[data-mui-plus="on"][data-mui-theme="light"][data-mui-skin="native-plus"] #mui-rail-tooltip {
   background: rgba(255, 255, 255, 0.97);
   color: #111827;
   border-color: rgba(15, 23, 42, 0.1);
   box-shadow: 0 10px 26px rgba(15, 23, 42, 0.14);
 }
 
-html[data-mui-plus="on"][data-mui-theme="light"]:not([data-mui-skin="oled"]) #mui-rail-tooltip::before {
+html[data-mui-plus="on"][data-mui-theme="light"][data-mui-skin="native-plus"] #mui-rail-tooltip::before {
   background: rgba(255, 255, 255, 0.97);
   border-left-color: rgba(15, 23, 42, 0.1);
   border-bottom-color: rgba(15, 23, 42, 0.1);
@@ -1575,7 +1636,7 @@ html[data-mui-plus="on"][data-mui-theme="light"]:not([data-mui-skin="oled"]) #mu
   text-overflow: ellipsis;
 }
 
-html[data-mui-plus="on"][data-mui-theme="light"]:not([data-mui-skin="oled"]) #mui-rail-tooltip .mui-rt-snippet {
+html[data-mui-plus="on"][data-mui-theme="light"][data-mui-skin="native-plus"] #mui-rail-tooltip .mui-rt-snippet {
   color: #64748b;
 }
 
@@ -1626,12 +1687,12 @@ html[data-mui-plus="on"][data-mui-theme="light"] [data-mui-like-armed="true"] {
   transform: translateY(0) scale(1);
 }
 
-html[data-mui-plus="on"][data-mui-skin="oled"] #mui-like-confirm-pill {
-  background: rgba(6, 6, 8, 0.96);
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]) #mui-like-confirm-pill {
+  background: var(--mui-skin-overlay);
   color: #fafafa;
 }
 
-html[data-mui-plus="on"][data-mui-theme="light"]:not([data-mui-skin="oled"]) #mui-like-confirm-pill {
+html[data-mui-plus="on"][data-mui-theme="light"][data-mui-skin="native-plus"] #mui-like-confirm-pill {
   background: rgba(255, 255, 255, 0.97);
   color: #111827;
   border-color: rgba(15, 23, 42, 0.12);
@@ -1695,12 +1756,12 @@ html[data-mui-plus="on"][data-mui-privacy="on"] [data-mui-right-sidebar="true"]:
   transform: translate(-50%, 0) scale(1);
 }
 
-html[data-mui-plus="on"][data-mui-skin="oled"] #mui-privacy-toast {
-  background: rgba(6, 6, 8, 0.96);
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]) #mui-privacy-toast {
+  background: var(--mui-skin-overlay);
   color: #fafafa;
 }
 
-html[data-mui-plus="on"][data-mui-theme="light"]:not([data-mui-skin="oled"]) #mui-privacy-toast {
+html[data-mui-plus="on"][data-mui-theme="light"][data-mui-skin="native-plus"] #mui-privacy-toast {
   background: rgba(255, 255, 255, 0.97);
   color: #111827;
   border-color: rgba(15, 23, 42, 0.12);
@@ -1865,8 +1926,8 @@ html[data-mui-plus="on"][data-mui-reading-width="compact"] [data-mui-right-sideb
   user-select: none;
 }
 
-html[data-mui-plus="on"][data-mui-skin="oled"] #mui-lightbox-modal {
-  background: rgba(0, 0, 0, 0.96);
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]) #mui-lightbox-modal {
+  background: var(--mui-skin-scrim);
 }
 
 #mui-lightbox-modal .mui-lb-stage {
@@ -2056,8 +2117,8 @@ html[data-mui-plus="on"][data-mui-skin="oled"] #mui-lightbox-modal {
   z-index: 3;
 }
 
-html[data-mui-plus="on"][data-mui-skin="oled"] #mui-media-controls {
-  background: rgba(8, 8, 10, 0.96);
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]) #mui-media-controls {
+  background: var(--mui-skin-controls);
   color: #fafafa;
 }
 

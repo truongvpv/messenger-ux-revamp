@@ -366,6 +366,8 @@ describe('polish/privacyShieldController', () => {
     const ctrl = createPrivacyShieldController(document, {
       isEnabled: () => true,
       getMode: () => mode,
+      getBlurOnFocusLoss: () => true,
+      getIdleSeconds: () => 0,
       onModeChange: (next) => {
         mode = next;
       },
@@ -374,7 +376,7 @@ describe('polish/privacyShieldController', () => {
 
     expect(document.documentElement.getAttribute('data-mui-privacy')).toBeNull();
 
-    // Window blur does NOT auto-enable privacy (auto mode removed)
+    // Window blur does NOT enable privacy while the mode is Off (only Auto reacts to it)
     window.dispatchEvent(new Event('blur'));
     expect(document.documentElement.getAttribute('data-mui-privacy')).toBeNull();
 
@@ -410,7 +412,7 @@ describe('polish/privacyShieldController', () => {
     expect(POLISH_STYLES).toContain('html[data-mui-plus="on"][data-mui-privacy="on"]');
     expect(POLISH_STYLES).toContain('background: rgba(36, 37, 38, 0.96);');
     expect(POLISH_STYLES).toContain(
-      'html[data-mui-plus="on"][data-mui-skin="oled"] #mui-rail-tooltip',
+      'html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]) #mui-rail-tooltip',
     );
     expect(POLISH_STYLES).toContain('overflow: hidden !important;');
     expect(POLISH_STYLES).toContain('--header-height: var(--mui-topbar-h, 56px) !important;');
@@ -446,6 +448,8 @@ describe('polish/privacyShieldController', () => {
     const ctrl = createPrivacyShieldController(document, {
       isEnabled: () => true,
       getMode: () => 'on',
+      getBlurOnFocusLoss: () => true,
+      getIdleSeconds: () => 0,
       onModeChange: vi.fn(),
     });
     ctrl.start();

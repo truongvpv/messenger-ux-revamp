@@ -395,6 +395,8 @@ export function createPolishController(doc: Document = document): PolishControll
     privacyShieldController = createPrivacyShieldController(doc, {
       isEnabled: () => settings.enabled,
       getMode: () => settings.privacyMode,
+      getBlurOnFocusLoss: () => settings.privacyBlurOnFocusLoss,
+      getIdleSeconds: () => settings.privacyIdleSeconds,
       onModeChange: (next) => {
         settings = { ...settings, privacyMode: next };
         void saveSettings({ privacyMode: next });

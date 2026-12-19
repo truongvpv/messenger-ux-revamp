@@ -8,8 +8,17 @@ import type { PrivacyMode } from '../shared/settings';
 export interface PrivacyShieldOptions {
   isEnabled: () => boolean;
   getMode: () => PrivacyMode;
+  /** Auto mode: blur as soon as the window or tab loses focus. */
+  getBlurOnFocusLoss: () => boolean;
+  /** Auto mode: blur after this many seconds without mouse or keyboard activity; 0 turns it off. */
+  getIdleSeconds: () => number;
   onModeChange: (next: PrivacyMode) => void;
 }
+
+/** Why Auto mode is blurring right now: focus left, nobody is around, or Alt+B was pressed. */
+type AutoReason = 'focus' | 'idle' | 'manual';
+
+const ACTIVITY_EVENTS = ['mousemove', 'pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
 
 export interface PrivacyShieldController {
   start: () => void;
@@ -29,6 +38,10 @@ export function createPrivacyShieldController(
   let toastTimer: ReturnType<typeof setTimeout> | null = null;
   let taggedChatHeader: HTMLElement | null = null;
   let taggedMessageScroller: HTMLElement | null = null;
+  let autoReason: AutoReason | null = null;
+  let wasAuto = false;
+  let lastActivity = Date.now();
+  let idleTimer: ReturnType<typeof setTimeout> | null = null;
 
   const findStrictChatHeader = (
     main: HTMLElement,
@@ -176,17 +189,88 @@ export function createPrivacyShieldController(
     }, TOAST_DURATION_MS);
   };
 
+  const cancelIdleTimer = (): void => {
+    if (idleTimer !== null) {
+      clearTimeout(idleTimer);
+      idleTimer = null;
+    }
+  };
+
+  const isAutoActive = (): boolean => options.isEnabled() && options.getMode() === 'auto';
+
+  /** Runs once the idle time is up; it only blurs if nothing happened in the meantime. */
+  const onIdleTimer = (): void => {
+    idleTimer = null;
+    if (!isAutoActive() || autoReason !== null) return;
+    const idleMs = options.getIdleSeconds() * 1000;
+    if (idleMs <= 0) return;
+    const remaining = lastActivity + idleMs - Date.now();
+    if (remaining <= 0) {
+      autoReason = 'idle';
+      applyPrivacyAttr();
+    } else {
+      idleTimer = setTimeout(onIdleTimer, remaining);
+    }
+  };
+
+  /** Keeps one timer aimed at "last activity + idle time", also after the setting changes. */
+  const scheduleIdleTimer = (): void => {
+    cancelIdleTimer();
+    if (!isAutoActive() || autoReason !== null) return;
+    const idleMs = options.getIdleSeconds() * 1000;
+    if (idleMs <= 0) return;
+    idleTimer = setTimeout(onIdleTimer, Math.max(0, lastActivity + idleMs - Date.now()));
+  };
+
   const applyPrivacyAttr = (): void => {
     const root = doc.documentElement;
     if (!root) return;
 
-    const active = options.isEnabled() && options.getMode() === 'on';
+    const mode = options.getMode();
+    const autoNow = isAutoActive();
+    if (autoNow && !wasAuto) lastActivity = Date.now();
+    if (!autoNow) autoReason = null;
+    wasAuto = autoNow;
+    scheduleIdleTimer();
+
+    const active =
+      options.isEnabled() && (mode === 'on' || (mode === 'auto' && autoReason !== null));
     if (active) {
       root.setAttribute('data-mui-privacy', 'on');
     } else {
       root.removeAttribute('data-mui-privacy');
     }
     syncPrivacyRegions(active);
+  };
+
+  const onFocusLost = (): void => {
+    if (!isAutoActive() || !options.getBlurOnFocusLoss()) return;
+    if (autoReason === 'manual') return;
+    autoReason = 'focus';
+    applyPrivacyAttr();
+  };
+
+  const onFocusBack = (): void => {
+    if (!isAutoActive()) return;
+    lastActivity = Date.now();
+    if (autoReason === 'focus') {
+      autoReason = null;
+      applyPrivacyAttr();
+    }
+  };
+
+  const onVisibilityChange = (): void => {
+    if (doc.hidden) onFocusLost();
+    else onFocusBack();
+  };
+
+  /** Only records the time, so a mouse move costs next to nothing; the timer does the checking. */
+  const onActivity = (): void => {
+    lastActivity = Date.now();
+    if (autoReason === 'idle') {
+      autoReason = null;
+      applyPrivacyAttr();
+    }
   };
 
   const onKeyDown = (event: KeyboardEvent): void => {
@@ -198,6 +282,15 @@ export function createPrivacyShieldController(
     event.preventDefault();
     event.stopPropagation();
 
+    if (options.getMode() === 'auto') {
+      // In Auto, Alt+B is a temporary override: the saved mode stays Auto.
+      const wasShielded = autoReason !== null;
+      autoReason = wasShielded ? null : 'manual';
+      applyPrivacyAttr();
+      showToast(wasShielded ? 'Privacy Shield: OFF' : 'Privacy Shield: ON');
+      return;
+    }
+
     const next: PrivacyMode = options.getMode() === 'on' ? 'off' : 'on';
     options.onModeChange(next);
     applyPrivacyAttr();
@@ -208,7 +301,14 @@ export function createPrivacyShieldController(
     start() {
       if (!started) {
         started = true;
+        // Alt+B must run before the activity listener below, so it sees the blur that is showing.
         doc.addEventListener('keydown', onKeyDown, true);
+        for (const type of ACTIVITY_EVENTS) {
+          doc.addEventListener(type, onActivity, { capture: true, passive: true });
+        }
+        window.addEventListener('blur', onFocusLost);
+        window.addEventListener('focus', onFocusBack);
+        doc.addEventListener('visibilitychange', onVisibilityChange);
       }
       applyPrivacyAttr();
     },
@@ -220,8 +320,17 @@ export function createPrivacyShieldController(
     destroy() {
       if (started) {
         doc.removeEventListener('keydown', onKeyDown, true);
+        for (const type of ACTIVITY_EVENTS) {
+          doc.removeEventListener(type, onActivity, true);
+        }
+        window.removeEventListener('blur', onFocusLost);
+        window.removeEventListener('focus', onFocusBack);
+        doc.removeEventListener('visibilitychange', onVisibilityChange);
         started = false;
       }
+      cancelIdleTimer();
+      autoReason = null;
+      wasAuto = false;
       hideToast();
       syncPrivacyRegions(false);
       toastEl?.remove();

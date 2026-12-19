@@ -498,6 +498,130 @@ input:focus-visible {
   outline-offset: 2px;
 }
 
+/* Theme picker: current name plus one round swatch per theme. */
+.theme-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.theme-name {
+  font-size: 11px;
+  color: #a1a1aa;
+  white-space: nowrap;
+}
+
+.swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.swatch {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: #000000;
+  transition:
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    outline-color 140ms ease;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+}
+
+.swatch:hover:not(:disabled) {
+  transform: scale(1.12);
+}
+
+.swatch.active {
+  outline-color: #fafafa;
+}
+
+.swatch:focus-visible {
+  outline-color: #fafafa;
+}
+
+.swatch:disabled {
+  opacity: 0.4;
+}
+
+.swatch[data-skin='native-plus'] {
+  background: linear-gradient(135deg, #f0f2f5 50%, #242526 50%);
+}
+/* Each dark swatch is split: page colour on top, raised-surface colour below, so the hue shows. */
+.swatch[data-skin='oled'] {
+  background: linear-gradient(135deg, #000000 50%, #16161a 50%);
+}
+.swatch[data-skin='midnight'] {
+  background: linear-gradient(135deg, #0b1020 50%, #19223f 50%);
+}
+.swatch[data-skin='graphite'] {
+  background: linear-gradient(135deg, #121315 50%, #222326 50%);
+}
+.swatch[data-skin='mocha'] {
+  background: linear-gradient(135deg, #14100e 50%, #281f1a 50%);
+}
+
+label.sub-row {
+  cursor: pointer;
+}
+
+.sub-row.is-disabled {
+  opacity: 0.45;
+}
+
+/* Number box for the Privacy "Idle after" row. The box carries the border, radius and focus ring;
+   the input inside stays square and transparent so there is no second rounded corner to align. */
+.number-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  background: #1e1f23;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 8px;
+  padding: 4px 8px;
+}
+
+.number-field:focus-within {
+  outline: 2px solid #fafafa;
+  outline-offset: 2px;
+}
+
+.number-field input {
+  width: 38px;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: #f4f4f5;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  padding: 0;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.number-field input::-webkit-outer-spin-button,
+.number-field input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.number-field input:disabled {
+  opacity: 0.4;
+}
+
+.number-unit {
+  font-size: 11px;
+  color: #a1a1aa;
+}
+
 .sr-only-input {
   position: absolute;
   width: 1px;

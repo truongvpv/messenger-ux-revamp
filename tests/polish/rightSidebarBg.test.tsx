@@ -168,15 +168,13 @@ describe('sidebar custom backgrounds (left & right), OLED mode, and minimalist P
 
     expect(document.documentElement.getAttribute('data-mui-skin')).toBe('oled');
     expect(POLISH_STYLES).toContain('html[data-mui-plus="on"][data-mui-skin="oled"]');
+    // Structural rules are shared by every dark theme, so they target "any skin but native-plus"
+    const darkSkin = 'html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"])';
+    expect(POLISH_STYLES).toContain(`${darkSkin} .__fb-dark-mode`);
     expect(POLISH_STYLES).toContain(
-      'html[data-mui-plus="on"][data-mui-skin="oled"] .__fb-dark-mode',
+      `${darkSkin}:not([data-mui-ls-bg="on"]) [role="navigation"] > div`,
     );
-    expect(POLISH_STYLES).toContain(
-      'html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [role="navigation"] > div',
-    );
-    expect(POLISH_STYLES).not.toContain(
-      'html[data-mui-plus="on"][data-mui-skin="oled"] [role="menu"]',
-    );
+    expect(POLISH_STYLES).not.toContain(`${darkSkin} [role="menu"]`);
     expect(POLISH_STYLES).toContain('::-webkit-scrollbar-track');
 
     // Leaving /messages cleans up everything
@@ -203,13 +201,15 @@ describe('sidebar custom backgrounds (left & right), OLED mode, and minimalist P
     const { getByText, getByLabelText } = render(<PopupApp />);
 
     await waitFor(() => {
-      expect(getByText(/OLED/i)).toBeTruthy();
+      expect(getByLabelText('OLED Black')).toBeTruthy();
       expect(getByLabelText('Upload left sidebar background')).toBeTruthy();
       expect(getByLabelText('Upload right sidebar background')).toBeTruthy();
     });
 
     // Toggle OLED Black theme
-    fireEvent.click(getByText(/OLED/i));
+    const oledSwatch = getByLabelText('OLED Black');
+    fireEvent.click(oledSwatch);
+    await waitFor(() => expect(oledSwatch.getAttribute('aria-pressed')).toBe('true'));
 
     // Upload image for left sidebar -> opens Crop UI
     const leftInput = getByLabelText('Upload left sidebar background') as HTMLInputElement;

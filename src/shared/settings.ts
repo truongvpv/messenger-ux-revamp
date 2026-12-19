@@ -1,7 +1,22 @@
 export type HoverIntensity = 'subtle' | 'medium' | 'snappy';
-export type SkinId = 'native-plus' | 'oled';
+/** Native+ follows Facebook's own colours; every other skin forces its own dark palette. */
+export const SKIN_IDS = ['native-plus', 'oled', 'midnight', 'graphite', 'mocha'] as const;
+export type SkinId = (typeof SKIN_IDS)[number];
+export type DarkSkinId = Exclude<SkinId, 'native-plus'>;
+export const DARK_SKIN_IDS: readonly DarkSkinId[] = SKIN_IDS.filter(
+  (id): id is DarkSkinId => id !== 'native-plus',
+);
 export type TopBarMode = 'visible' | 'auto-hide' | 'hidden';
-export type PrivacyMode = 'off' | 'on';
+export type PrivacyMode = 'off' | 'auto' | 'on';
+
+export const PRIVACY_IDLE_SECONDS_DEFAULT = 120;
+export const PRIVACY_IDLE_SECONDS_MAX = 3600;
+
+/** Whole seconds between 0 (switched off) and the maximum; anything that is not a number gives the default. */
+export function normalizeIdleSeconds(raw: unknown): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return PRIVACY_IDLE_SECONDS_DEFAULT;
+  return Math.min(PRIVACY_IDLE_SECONDS_MAX, Math.max(0, Math.round(raw)));
+}
 export type ReadingWidthMode = 'full' | 'comfortable' | 'compact';
 
 export interface PolishSettings {
@@ -9,6 +24,8 @@ export interface PolishSettings {
   skin: SkinId;
   topBarMode: TopBarMode;
   privacyMode: PrivacyMode;
+  privacyBlurOnFocusLoss: boolean;
+  privacyIdleSeconds: number;
   readingWidth: ReadingWidthMode;
   chatRowHover: boolean;
   hoverIntensity: HoverIntensity;
@@ -30,6 +47,8 @@ export const DEFAULT_SETTINGS: PolishSettings = {
   skin: 'native-plus',
   topBarMode: 'visible',
   privacyMode: 'off',
+  privacyBlurOnFocusLoss: true,
+  privacyIdleSeconds: PRIVACY_IDLE_SECONDS_DEFAULT,
   readingWidth: 'full',
   chatRowHover: true,
   hoverIntensity: 'medium',
@@ -79,15 +98,20 @@ function mergeSettings(raw: unknown): PolishSettings {
   const obj = raw as Partial<PolishSettings>;
   return {
     enabled: typeof obj.enabled === 'boolean' ? obj.enabled : DEFAULT_SETTINGS.enabled,
-    skin: obj.skin === 'native-plus' || obj.skin === 'oled' ? obj.skin : DEFAULT_SETTINGS.skin,
+    skin: SKIN_IDS.find((id) => id === obj.skin) ?? DEFAULT_SETTINGS.skin,
     topBarMode:
       obj.topBarMode === 'visible' || obj.topBarMode === 'auto-hide' || obj.topBarMode === 'hidden'
         ? obj.topBarMode
         : DEFAULT_SETTINGS.topBarMode,
     privacyMode:
-      obj.privacyMode === 'off' || obj.privacyMode === 'on'
+      obj.privacyMode === 'off' || obj.privacyMode === 'auto' || obj.privacyMode === 'on'
         ? obj.privacyMode
         : DEFAULT_SETTINGS.privacyMode,
+    privacyBlurOnFocusLoss:
+      typeof obj.privacyBlurOnFocusLoss === 'boolean'
+        ? obj.privacyBlurOnFocusLoss
+        : DEFAULT_SETTINGS.privacyBlurOnFocusLoss,
+    privacyIdleSeconds: normalizeIdleSeconds(obj.privacyIdleSeconds),
     readingWidth:
       obj.readingWidth === 'full' ||
       obj.readingWidth === 'comfortable' ||

@@ -67,10 +67,7 @@ async function buildExtension() {
   });
 
   // 4. Copy manifest + icons
-  fs.copyFileSync(
-    path.join(rootDir, 'public/manifest.json'),
-    path.join(distDir, 'manifest.json'),
-  );
+  fs.copyFileSync(path.join(rootDir, 'public/manifest.json'), path.join(distDir, 'manifest.json'));
   fs.cpSync(path.join(rootDir, 'public/icons'), path.join(distDir, 'icons'), {
     recursive: true,
   });

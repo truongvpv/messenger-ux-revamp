@@ -11,9 +11,7 @@ export function isMessengerMediaRoute(pathname: string): boolean {
 
 export function isMessagesRoute(pathname: string): boolean {
   return (
-    pathname === '/messages' ||
-    pathname.startsWith('/messages/') ||
-    isMessengerMediaRoute(pathname)
+    pathname === '/messages' || pathname.startsWith('/messages/') || isMessengerMediaRoute(pathname)
   );
 }
 

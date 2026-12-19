@@ -78,9 +78,11 @@ describe('polish/threadShortcutController', () => {
   });
 
   it('moves one more chat per press while Facebook is still switching', () => {
-    document.querySelectorAll('a').forEach((a) =>
-      a.addEventListener('click', () => window.history.replaceState({}, '', '/messages/t/1/')),
-    );
+    document
+      .querySelectorAll('a')
+      .forEach((a) =>
+        a.addEventListener('click', () => window.history.replaceState({}, '', '/messages/t/1/')),
+      );
     window.history.replaceState({}, '', '/messages/t/1/');
     press('ArrowDown');
     press('ArrowDown');
@@ -90,9 +92,11 @@ describe('polish/threadShortcutController', () => {
 
   it('starts from the current chat again if the last switch never happened', () => {
     vi.useFakeTimers();
-    document.querySelectorAll('a').forEach((a) =>
-      a.addEventListener('click', () => window.history.replaceState({}, '', '/messages/t/1/')),
-    );
+    document
+      .querySelectorAll('a')
+      .forEach((a) =>
+        a.addEventListener('click', () => window.history.replaceState({}, '', '/messages/t/1/')),
+      );
     window.history.replaceState({}, '', '/messages/t/1/');
     press('ArrowDown');
     vi.advanceTimersByTime(5000);

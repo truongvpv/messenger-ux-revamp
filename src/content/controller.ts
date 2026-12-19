@@ -9,10 +9,7 @@ import {
   createContextMenuController,
   type ContextMenuController,
 } from '../polish/contextMenuController';
-import {
-  createEnterSwapController,
-  type EnterSwapController,
-} from '../polish/enterSwapController';
+import { createEnterSwapController, type EnterSwapController } from '../polish/enterSwapController';
 import {
   createInstantTypeController,
   type InstantTypeController,
@@ -122,7 +119,8 @@ export function createPolishController(doc: Document = document): PolishControll
         const rightSidebar = findRightSidebarContainer(doc);
         const composer = main.querySelector<HTMLElement>('[role="textbox"]');
         const isOutsideRightSidebar = (el: HTMLElement): boolean =>
-          !rightSidebar || (el !== rightSidebar && !rightSidebar.contains(el) && !el.contains(rightSidebar));
+          !rightSidebar ||
+          (el !== rightSidebar && !rightSidebar.contains(el) && !el.contains(rightSidebar));
 
         // Only tag fallback [data-mui-msg-stream] when [role="row"] messages are absent (e.g. Community Channels),
         // so normal chats using [role="row"] never risk stretching floating siblings like the scroll-to-bottom button!
@@ -422,7 +420,14 @@ export function createPolishController(doc: Document = document): PolishControll
         childList: true,
         subtree: true,
         attributes: true,
-        attributeFilter: ['aria-current', 'aria-pressed', 'aria-expanded', 'aria-label', 'src', 'hidden'],
+        attributeFilter: [
+          'aria-current',
+          'aria-pressed',
+          'aria-expanded',
+          'aria-label',
+          'src',
+          'hidden',
+        ],
       });
     }
 

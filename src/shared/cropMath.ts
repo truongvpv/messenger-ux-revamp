@@ -67,8 +67,14 @@ export function computeCropSourceRect(params: CropParams): CropSourceRect {
 
   const sw = Math.min(params.imgWidth, params.frameWidth / effectiveScale);
   const sh = Math.min(params.imgHeight, params.frameHeight / effectiveScale);
-  const sx = Math.min(Math.max(0, leftInDisplayed / effectiveScale), Math.max(0, params.imgWidth - sw));
-  const sy = Math.min(Math.max(0, topInDisplayed / effectiveScale), Math.max(0, params.imgHeight - sh));
+  const sx = Math.min(
+    Math.max(0, leftInDisplayed / effectiveScale),
+    Math.max(0, params.imgWidth - sw),
+  );
+  const sy = Math.min(
+    Math.max(0, topInDisplayed / effectiveScale),
+    Math.max(0, params.imgHeight - sh),
+  );
 
   return { sx, sy, sw, sh };
 }

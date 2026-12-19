@@ -39,7 +39,10 @@ export function createPrivacyShieldController(
     const composer = main.querySelector<HTMLElement>('[role="textbox"]');
 
     const isSafeHeader = (el: HTMLElement): boolean => {
-      if (rightSidebar && (el === rightSidebar || el.contains(rightSidebar) || rightSidebar.contains(el))) {
+      if (
+        rightSidebar &&
+        (el === rightSidebar || el.contains(rightSidebar) || rightSidebar.contains(el))
+      ) {
         return false;
       }
       if (grid && (el === grid || el.contains(grid))) return false;
@@ -86,7 +89,10 @@ export function createPrivacyShieldController(
     const composer = main.querySelector<HTMLElement>('[role="textbox"]');
     const candidates = Array.from(main.querySelectorAll<HTMLElement>('div'));
     for (const el of candidates) {
-      if (rightSidebar && (el === rightSidebar || el.contains(rightSidebar) || rightSidebar.contains(el))) {
+      if (
+        rightSidebar &&
+        (el === rightSidebar || el.contains(rightSidebar) || rightSidebar.contains(el))
+      ) {
         continue;
       }
       if (chatHeader && (el === chatHeader || el.contains(chatHeader) || chatHeader.contains(el))) {

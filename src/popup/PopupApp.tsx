@@ -108,17 +108,15 @@ export const PopupApp: FunctionComponent<PopupAppProps> = ({
 
   useEffect(() => {
     let active = true;
-    void Promise.all([
-      getSettings(),
-      getLeftSidebarBg(),
-      getRightSidebarBg(),
-    ]).then(([s, lBg, rBg]) => {
-      if (!active) return;
-      setSettings(s);
-      setLeftBg(lBg);
-      setRightBg(rBg);
-      setLoaded(true);
-    });
+    void Promise.all([getSettings(), getLeftSidebarBg(), getRightSidebarBg()]).then(
+      ([s, lBg, rBg]) => {
+        if (!active) return;
+        setSettings(s);
+        setLeftBg(lBg);
+        setRightBg(rBg);
+        setLoaded(true);
+      },
+    );
 
     const unsubSettings = subscribeSettings((next) => {
       if (active) setSettings(next);
@@ -198,20 +196,22 @@ export const PopupApp: FunctionComponent<PopupAppProps> = ({
     void saveSettings(patch);
   };
 
-  const handleFileChange = (side: SidebarSide) => (e: Event): void => {
-    const input = e.currentTarget as HTMLInputElement;
-    const file = input.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        clearHoverTip();
-        setPendingCrop({ side, src: reader.result });
-      }
+  const handleFileChange =
+    (side: SidebarSide) =>
+    (e: Event): void => {
+      const input = e.currentTarget as HTMLInputElement;
+      const file = input.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          clearHoverTip();
+          setPendingCrop({ side, src: reader.result });
+        }
+      };
+      reader.readAsDataURL(file);
+      input.value = '';
     };
-    reader.readAsDataURL(file);
-    input.value = '';
-  };
 
   const handleApplyCrop = (bg: SidebarBackground): void => {
     if (!pendingCrop) return;
@@ -445,17 +445,15 @@ export const PopupApp: FunctionComponent<PopupAppProps> = ({
             />
 
             <div class="bg-grid">
-              {(
-                [
-                  { side: 'left' as const, label: 'Left', bg: leftBg, inputRef: leftFileInputRef },
-                  {
-                    side: 'right' as const,
-                    label: 'Right',
-                    bg: rightBg,
-                    inputRef: rightFileInputRef,
-                  },
-                ]
-              ).map(({ side, label, bg, inputRef }) => (
+              {[
+                { side: 'left' as const, label: 'Left', bg: leftBg, inputRef: leftFileInputRef },
+                {
+                  side: 'right' as const,
+                  label: 'Right',
+                  bg: rightBg,
+                  inputRef: rightFileInputRef,
+                },
+              ].map(({ side, label, bg, inputRef }) => (
                 <div key={side} class="bg-col">
                   <div class="bg-slot">
                     <div

@@ -24,15 +24,29 @@ function createFacebookDom() {
   `;
 
   const main = document.querySelector('[role="main"]')!;
-  const infoBtn = document.querySelector<HTMLElement>('[aria-label="Thông tin về cuộc trò chuyện"]')!;
+  const infoBtn = document.querySelector<HTMLElement>(
+    '[aria-label="Thông tin về cuộc trò chuyện"]',
+  )!;
   let sidebarEl: HTMLElement | null = null;
 
-  const mountSidebar = (html = '<div>Thông tin về đoạn chat</div><div>Tùy chỉnh đoạn chat</div>') => {
+  const mountSidebar = (
+    html = '<div>Thông tin về đoạn chat</div><div>Tùy chỉnh đoạn chat</div>',
+  ) => {
     if (sidebarEl && sidebarEl.isConnected) sidebarEl.remove();
     sidebarEl = document.createElement('div');
     sidebarEl.innerHTML = html;
     sidebarEl.getBoundingClientRect = () =>
-      ({ width: 344, height: 700, top: 56, left: 900, right: 1244, bottom: 756, x: 900, y: 56, toJSON: () => ({}) }) as DOMRect;
+      ({
+        width: 344,
+        height: 700,
+        top: 56,
+        left: 900,
+        right: 1244,
+        bottom: 756,
+        x: 900,
+        y: 56,
+        toJSON: () => ({}),
+      }) as DOMRect;
     main.appendChild(sidebarEl);
     infoBtn.setAttribute('aria-pressed', 'true');
     return sidebarEl;
@@ -148,11 +162,31 @@ describe('polish/sidebarController (slow open & close slide+width animations)', 
     // Mock realistic widths for row vs small circular "..." button
     sidebar.querySelectorAll<HTMLElement>('.rs-section-btn, .rs-action-row').forEach((el) => {
       el.getBoundingClientRect = () =>
-        ({ width: 310, height: 44, top: 0, left: 0, right: 310, bottom: 44, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+        ({
+          width: 310,
+          height: 44,
+          top: 0,
+          left: 0,
+          right: 310,
+          bottom: 44,
+          x: 0,
+          y: 0,
+          toJSON: () => ({}),
+        }) as DOMRect;
     });
     const dots = sidebar.querySelector<HTMLElement>('.rs-member-dots')!;
     dots.getBoundingClientRect = () =>
-      ({ width: 32, height: 32, top: 0, left: 0, right: 32, bottom: 32, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+      ({
+        width: 32,
+        height: 32,
+        top: 0,
+        left: 0,
+        right: 32,
+        bottom: 32,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
 
     ctrl.sync();
 
@@ -188,9 +222,20 @@ describe('polish/sidebarController (slow open & close slide+width animations)', 
     window.history.pushState({}, '', '/messages/t/777/');
     getSidebar()?.remove();
     const nextSidebar = document.createElement('div');
-    nextSidebar.innerHTML = '<div>Thông tin về kênh</div><div>File phương tiện, file và liên kết</div>';
+    nextSidebar.innerHTML =
+      '<div>Thông tin về kênh</div><div>File phương tiện, file và liên kết</div>';
     nextSidebar.getBoundingClientRect = () =>
-      ({ width: 344, height: 700, top: 56, left: 900, right: 1244, bottom: 756, x: 900, y: 56, toJSON: () => ({}) }) as DOMRect;
+      ({
+        width: 344,
+        height: 700,
+        top: 56,
+        left: 900,
+        right: 1244,
+        bottom: 756,
+        x: 900,
+        y: 56,
+        toJSON: () => ({}),
+      }) as DOMRect;
     main.appendChild(nextSidebar);
 
     ctrl.onRouteChange();
@@ -228,7 +273,9 @@ describe('polish/sidebarController (slow open & close slide+width animations)', 
 
     // 2. Switch to another thread where Facebook auto-opens the sidebar
     window.history.pushState({}, '', '/messages/t/888/');
-    const autoSidebar = mountSidebar('<div>Thông tin về kênh</div><div>Quyền riêng tư và hỗ trợ</div>');
+    const autoSidebar = mountSidebar(
+      '<div>Thông tin về kênh</div><div>Quyền riêng tư và hỗ trợ</div>',
+    );
 
     ctrl.onRouteChange();
     ctrl.sync();
@@ -350,13 +397,33 @@ describe('polish/sidebarController (slow open & close slide+width animations)', 
     // Build a realistic 7-level nested Broadcast Channel right sidebar with inset rounded card
     const outer = document.createElement('div');
     outer.getBoundingClientRect = () =>
-      ({ width: 356, height: 740, top: 56, left: 924, right: 1280, bottom: 796, x: 924, y: 56, toJSON: () => ({}) }) as DOMRect;
+      ({
+        width: 356,
+        height: 740,
+        top: 56,
+        left: 924,
+        right: 1280,
+        bottom: 796,
+        x: 924,
+        y: 56,
+        toJSON: () => ({}),
+      }) as DOMRect;
 
     let parent: HTMLElement = outer;
     for (let i = 0; i < 6; i++) {
       const wrap = document.createElement('div');
       wrap.getBoundingClientRect = () =>
-        ({ width: 356, height: 740, top: 56, left: 924, right: 1280, bottom: 796, x: 924, y: 56, toJSON: () => ({}) }) as DOMRect;
+        ({
+          width: 356,
+          height: 740,
+          top: 56,
+          left: 924,
+          right: 1280,
+          bottom: 796,
+          x: 924,
+          y: 56,
+          toJSON: () => ({}),
+        }) as DOMRect;
       parent.appendChild(wrap);
       parent = wrap;
     }
@@ -366,14 +433,34 @@ describe('polish/sidebarController (slow open & close slide+width animations)', 
     innerCard.style.borderRadius = '16px';
     innerCard.style.backgroundColor = 'rgb(36, 37, 39)';
     innerCard.getBoundingClientRect = () =>
-      ({ width: 332, height: 708, top: 72, left: 936, right: 1268, bottom: 780, x: 936, y: 72, toJSON: () => ({}) }) as DOMRect;
+      ({
+        width: 332,
+        height: 708,
+        top: 72,
+        left: 936,
+        right: 1268,
+        bottom: 780,
+        x: 936,
+        y: 72,
+        toJSON: () => ({}),
+      }) as DOMRect;
     parent.appendChild(innerCard);
 
     const deepScrollSurface = document.createElement('div');
     deepScrollSurface.className = 'channel-scroll-surface';
     deepScrollSurface.style.backgroundColor = 'rgb(36, 37, 39)';
     deepScrollSurface.getBoundingClientRect = () =>
-      ({ width: 332, height: 680, top: 72, left: 936, right: 1268, bottom: 752, x: 936, y: 72, toJSON: () => ({}) }) as DOMRect;
+      ({
+        width: 332,
+        height: 680,
+        top: 72,
+        left: 936,
+        right: 1268,
+        bottom: 752,
+        x: 936,
+        y: 72,
+        toJSON: () => ({}),
+      }) as DOMRect;
     deepScrollSurface.innerHTML = `
       <div><span>Thông tin về kênh</span></div>
       <div><span>File phương tiện, file và liên kết</span></div>
@@ -381,7 +468,17 @@ describe('polish/sidebarController (slow open & close slide+width animations)', 
     `;
     const circleBtn = deepScrollSurface.querySelector<HTMLElement>('.circle-action')!;
     circleBtn.getBoundingClientRect = () =>
-      ({ width: 36, height: 36, top: 150, left: 1000, right: 1036, bottom: 186, x: 1000, y: 150, toJSON: () => ({}) }) as DOMRect;
+      ({
+        width: 36,
+        height: 36,
+        top: 150,
+        left: 1000,
+        right: 1036,
+        bottom: 186,
+        x: 1000,
+        y: 150,
+        toJSON: () => ({}),
+      }) as DOMRect;
     innerCard.appendChild(deepScrollSurface);
 
     main.appendChild(outer);
@@ -417,7 +514,17 @@ describe('polish/sidebarController (slow open & close slide+width animations)', 
     `);
     const rsCard = sidebar.querySelector<HTMLElement>('.rs-card')!;
     rsCard.getBoundingClientRect = () =>
-      ({ width: 344, height: 700, top: 56, left: 900, right: 1244, bottom: 756, x: 900, y: 56, toJSON: () => ({}) }) as DOMRect;
+      ({
+        width: 344,
+        height: 700,
+        top: 56,
+        left: 900,
+        right: 1244,
+        bottom: 756,
+        x: 900,
+        y: 56,
+        toJSON: () => ({}),
+      }) as DOMRect;
 
     const ctrl = createSidebarController(document, () => ({ ...DEFAULT_SETTINGS }));
     ctrl.start();
@@ -467,13 +574,43 @@ describe('polish/sidebarController (slow open & close slide+width animations)', 
     `;
     const subtabCard = sidebar.querySelector<HTMLElement>('.subtab-card')!;
     subtabCard.getBoundingClientRect = () =>
-      ({ width: 344, height: 700, top: 56, left: 900, right: 1244, bottom: 756, x: 900, y: 56, toJSON: () => ({}) }) as DOMRect;
+      ({
+        width: 344,
+        height: 700,
+        top: 56,
+        left: 900,
+        right: 1244,
+        bottom: 756,
+        x: 900,
+        y: 56,
+        toJSON: () => ({}),
+      }) as DOMRect;
     const subtabHeader = sidebar.querySelector<HTMLElement>('.subtab-header')!;
     subtabHeader.getBoundingClientRect = () =>
-      ({ width: 344, height: 56, top: 56, left: 900, right: 1244, bottom: 112, x: 900, y: 56, toJSON: () => ({}) }) as DOMRect;
+      ({
+        width: 344,
+        height: 56,
+        top: 56,
+        left: 900,
+        right: 1244,
+        bottom: 112,
+        x: 900,
+        y: 56,
+        toJSON: () => ({}),
+      }) as DOMRect;
     const subtabBody = sidebar.querySelector<HTMLElement>('.subtab-body')!;
     subtabBody.getBoundingClientRect = () =>
-      ({ width: 344, height: 644, top: 112, left: 900, right: 1244, bottom: 756, x: 900, y: 112, toJSON: () => ({}) }) as DOMRect;
+      ({
+        width: 344,
+        height: 644,
+        top: 112,
+        left: 900,
+        right: 1244,
+        bottom: 756,
+        x: 900,
+        y: 112,
+        toJSON: () => ({}),
+      }) as DOMRect;
 
     const status1 = ctrl.sync();
     expect(status1.rightSidebarOpen).toBe(true);
@@ -481,7 +618,9 @@ describe('polish/sidebarController (slow open & close slide+width animations)', 
     expect(subtabCard.getAttribute('data-mui-rs-card')).toBe('true');
     expect(subtabHeader.getAttribute('data-mui-rs-surface')).toBe('true');
     expect(subtabBody.getAttribute('data-mui-rs-surface')).toBe('true');
-    expect(sidebar.querySelector('[role="switch"]')?.getAttribute('data-mui-rs-surface')).toBeNull();
+    expect(
+      sidebar.querySelector('[role="switch"]')?.getAttribute('data-mui-rs-surface'),
+    ).toBeNull();
 
     // 2. Fresh sub-tab column replacement (no prior data-mui-right-sidebar attr, Back button only)
     const parent = sidebar.parentElement!;
@@ -516,8 +655,12 @@ describe('polish/sidebarController (slow open & close slide+width animations)', 
       <div><span>Tùy chỉnh đoạn chat</span></div>
     `);
 
-    const accordionVi = sidebar.querySelector<HTMLElement>('[data-testid="rs-chat-info-accordion"]')!;
-    const accordionEn = sidebar.querySelector<HTMLElement>('[data-testid="rs-chat-info-accordion-en"]')!;
+    const accordionVi = sidebar.querySelector<HTMLElement>(
+      '[data-testid="rs-chat-info-accordion"]',
+    )!;
+    const accordionEn = sidebar.querySelector<HTMLElement>(
+      '[data-testid="rs-chat-info-accordion-en"]',
+    )!;
     const viClickSpy = vi.fn();
     const enClickSpy = vi.fn();
     const infoBtnClickSpy = vi.fn();

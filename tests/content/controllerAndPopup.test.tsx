@@ -85,7 +85,9 @@ describe('content/controller & popup/PopupApp', () => {
   });
 
   it('never writes the name of the open conversation to storage', async () => {
-    document.querySelector('[role="main"]')!.insertAdjacentHTML('afterbegin', '<header><h2>Phạm Hiếu</h2></header>');
+    document
+      .querySelector('[role="main"]')!
+      .insertAdjacentHTML('afterbegin', '<header><h2>Phạm Hiếu</h2></header>');
     const ctrl = createPolishController(document);
     await ctrl.start();
     await saveSettings({ hoverIntensity: 'snappy' });

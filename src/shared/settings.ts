@@ -79,12 +79,9 @@ function mergeSettings(raw: unknown): PolishSettings {
   const obj = raw as Partial<PolishSettings>;
   return {
     enabled: typeof obj.enabled === 'boolean' ? obj.enabled : DEFAULT_SETTINGS.enabled,
-    skin:
-      obj.skin === 'native-plus' || obj.skin === 'oled' ? obj.skin : DEFAULT_SETTINGS.skin,
+    skin: obj.skin === 'native-plus' || obj.skin === 'oled' ? obj.skin : DEFAULT_SETTINGS.skin,
     topBarMode:
-      obj.topBarMode === 'visible' ||
-      obj.topBarMode === 'auto-hide' ||
-      obj.topBarMode === 'hidden'
+      obj.topBarMode === 'visible' || obj.topBarMode === 'auto-hide' || obj.topBarMode === 'hidden'
         ? obj.topBarMode
         : DEFAULT_SETTINGS.topBarMode,
     privacyMode:
@@ -216,10 +213,11 @@ function normalizeSidebarBg(raw: unknown): SidebarBackground | null {
   const rawDim =
     typeof obj.dimOpacity === 'number' && Number.isFinite(obj.dimOpacity) ? obj.dimOpacity : 0.4;
   const dimOpacity = Math.min(0.85, Math.max(0, Math.round(rawDim * 100) / 100));
-  const rawBlur =
-    typeof obj.blurPx === 'number' && Number.isFinite(obj.blurPx) ? obj.blurPx : 0;
+  const rawBlur = typeof obj.blurPx === 'number' && Number.isFinite(obj.blurPx) ? obj.blurPx : 0;
   const blurPx = Math.min(16, Math.max(0, Math.round(rawBlur)));
-  return blurPx > 0 ? { dataUrl: obj.dataUrl, dimOpacity, blurPx } : { dataUrl: obj.dataUrl, dimOpacity };
+  return blurPx > 0
+    ? { dataUrl: obj.dataUrl, dimOpacity, blurPx }
+    : { dataUrl: obj.dataUrl, dimOpacity };
 }
 
 async function getSidebarBgByKey(key: string): Promise<SidebarBackground | null> {

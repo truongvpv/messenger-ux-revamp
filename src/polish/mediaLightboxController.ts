@@ -106,10 +106,7 @@ function isMediaPagePreviewLink(img: HTMLImageElement, main: HTMLElement): boole
   if (/\/messenger_media\b|\/photo\b/i.test(rawHref)) return true;
   try {
     const parsed = new URL(rawHref, window.location.origin);
-    return (
-      parsed.pathname.startsWith('/messenger_media') ||
-      parsed.pathname.startsWith('/photo')
-    );
+    return parsed.pathname.startsWith('/messenger_media') || parsed.pathname.startsWith('/photo');
   } catch {
     return false;
   }
@@ -282,9 +279,16 @@ function findClickedChatPhoto(
     if (
       r.width === 0 ||
       r.height === 0 ||
-      (clientX >= r.left - 4 && clientX <= r.right + 4 && clientY >= r.top - 4 && clientY <= r.bottom + 4)
+      (clientX >= r.left - 4 &&
+        clientX <= r.right + 4 &&
+        clientY >= r.top - 4 &&
+        clientY <= r.bottom + 4)
     ) {
-      return { img: only, src: only.currentSrc || only.src, triggerEl: getClickableTrigger(only, main) };
+      return {
+        img: only,
+        src: only.currentSrc || only.src,
+        triggerEl: getClickableTrigger(only, main),
+      };
     }
     return null;
   }
@@ -414,7 +418,11 @@ export function findNativeMediaViewerImage(doc: Document): HTMLImageElement | nu
 }
 
 async function copyImageToClipboard(imgEl: HTMLImageElement, src: string): Promise<boolean> {
-  if (typeof navigator === 'undefined' || !navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
+  if (
+    typeof navigator === 'undefined' ||
+    !navigator.clipboard?.write ||
+    typeof ClipboardItem === 'undefined'
+  ) {
     return false;
   }
   try {
@@ -956,11 +964,23 @@ export function createMediaLightboxController(
     const actions = doc.createElement('div');
     actions.className = 'mui-lb-actions';
 
-    const copyBtn = createBtn('Copy image', 'Copy', 'Copy image (C)', 'mui-lb-pill-btn', handleCopy);
-    const dlBtn = createBtn('Download image', 'Download', 'Download image', 'mui-lb-pill-btn', () => {
-      const curr = photos[currentIndex];
-      if (curr) void downloadImage(doc, curr.src);
-    });
+    const copyBtn = createBtn(
+      'Copy image',
+      'Copy',
+      'Copy image (C)',
+      'mui-lb-pill-btn',
+      handleCopy,
+    );
+    const dlBtn = createBtn(
+      'Download image',
+      'Download',
+      'Download image',
+      'mui-lb-pill-btn',
+      () => {
+        const curr = photos[currentIndex];
+        if (curr) void downloadImage(doc, curr.src);
+      },
+    );
     const fbBtn = createBtn(
       'Open in Facebook viewer',
       'Facebook',
@@ -1085,7 +1105,10 @@ export function createMediaLightboxController(
     if (!options.isEnabled() || bypassNextNativeClick || modalOpen) return;
     if (event.button !== 0) return;
     if (event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return;
-    if (!isMessagesRoute(window.location.pathname) || isMessengerMediaRoute(window.location.pathname)) {
+    if (
+      !isMessagesRoute(window.location.pathname) ||
+      isMessengerMediaRoute(window.location.pathname)
+    ) {
       return;
     }
 
@@ -1149,7 +1172,9 @@ export function createMediaLightboxController(
       lastPointerY = event.clientY;
       const target = event.target instanceof Element ? event.target : null;
       lastPointerOverMedia = modalOpen
-        ? Boolean(target && !target.closest(`#${MEDIA_CONTROLS_ID}, .mui-lb-topbar, .mui-lb-nav-btn`))
+        ? Boolean(
+            target && !target.closest(`#${MEDIA_CONTROLS_ID}, .mui-lb-topbar, .mui-lb-nav-btn`),
+          )
         : isOverNativeImg(target, event.clientX, event.clientY);
     }
     if (!dragging || (!modalOpen && !nativeImg)) return;
@@ -1326,14 +1351,20 @@ export function createMediaLightboxController(
 
   const onImageLoadCapture = (event: Event): void => {
     if (!options.isEnabled() || modalOpen) return;
-    if (event.target instanceof HTMLImageElement && isMessengerMediaRoute(window.location.pathname)) {
+    if (
+      event.target instanceof HTMLImageElement &&
+      isMessengerMediaRoute(window.location.pathname)
+    ) {
       sync();
     }
   };
 
   const onTransitionEndCapture = (event: Event): void => {
     if (!options.isEnabled() || modalOpen || nativeImg) return;
-    if (event.target instanceof HTMLImageElement && isMessengerMediaRoute(window.location.pathname)) {
+    if (
+      event.target instanceof HTMLImageElement &&
+      isMessengerMediaRoute(window.location.pathname)
+    ) {
       sync();
     }
   };

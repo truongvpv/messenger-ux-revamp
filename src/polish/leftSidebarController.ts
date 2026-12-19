@@ -160,8 +160,7 @@ function findAvatarBox(anchor: HTMLAnchorElement): HTMLElement | null {
 
   // Walk up from mediaEl to include the green online dot & group dual-avatar wrapper,
   // stopping right before any ancestor that also contains conversation name/snippet text!
-  let box: HTMLElement | null =
-    mediaEl instanceof HTMLElement ? mediaEl : mediaEl.parentElement;
+  let box: HTMLElement | null = mediaEl instanceof HTMLElement ? mediaEl : mediaEl.parentElement;
 
   while (box && box.parentElement && box.parentElement !== anchor) {
     const parent = box.parentElement;
@@ -521,8 +520,7 @@ export function createLeftSidebarController(
     const hasValidBox = rect.width >= 60 && rect.height >= 200;
     const toPx = (v: number): number => Number(v.toFixed(2));
     const leftPx = hasValidBox ? Math.max(0, toPx(rect.left)) : refGeom.leftGap;
-    const topPx =
-      hasValidBox && rect.top >= 0 ? toPx(rect.top) : bannerBottom + refGeom.topGap;
+    const topPx = hasValidBox && rect.top >= 0 ? toPx(rect.top) : bannerBottom + refGeom.topGap;
     const widthPx = hasValidBox ? toPx(rect.width) : 348;
     const heightPx = hasValidBox
       ? toPx(rect.height)
@@ -825,7 +823,12 @@ export function createLeftSidebarController(
         search.input.addEventListener('blur', onSearchInputActivity);
       }
       let sRow: HTMLElement | null = search.wrap.parentElement;
-      while (sRow && sRow !== nav && (!grid || !sRow.contains(grid)) && (!heading || !sRow.contains(heading))) {
+      while (
+        sRow &&
+        sRow !== nav &&
+        (!grid || !sRow.contains(grid)) &&
+        (!heading || !sRow.contains(heading))
+      ) {
         nextSearchRows.add(sRow);
         sRow = sRow.parentElement;
       }
@@ -834,8 +837,8 @@ export function createLeftSidebarController(
     // 4. STRICT WHITELIST scoped strictly inside `nav` (NEVER above `nav`, so [role="main"] can NEVER be hidden!):
     // Vertical siblings sharing the column with `grid` fade in-place (locking avatar Y positions),
     // while horizontal siblings (header action buttons) hide completely.
-    const navKeepTargets = [heading, search?.wrap ?? null, grid].filter(
-      (el): el is HTMLElement => Boolean(el),
+    const navKeepTargets = [heading, search?.wrap ?? null, grid].filter((el): el is HTMLElement =>
+      Boolean(el),
     );
     if (navKeepTargets.length > 0 && grid) {
       hideEverythingOutsideSpine(
@@ -899,13 +902,20 @@ export function createLeftSidebarController(
       }
     }
 
-    for (const old of taggedCols) if (!nextCols.has(old)) old.removeAttribute('data-mui-left-column');
-    for (const old of taggedHidden) if (!nextHidden.has(old)) old.removeAttribute('data-mui-left-hide-collapsed');
-    for (const old of taggedFaded) if (!nextFaded.has(old)) old.removeAttribute('data-mui-left-fade-collapsed');
-    for (const old of taggedHeaderRows) if (!nextHeaderRows.has(old)) old.removeAttribute('data-mui-left-header-row');
-    for (const old of taggedSearchRows) if (!nextSearchRows.has(old)) old.removeAttribute('data-mui-left-search-row');
-    for (const old of taggedChatFlex) if (!nextChatFlex.has(old)) old.removeAttribute('data-mui-chat-flex');
-    for (const old of taggedAvatarBoxes) if (!nextAvatarBoxes.has(old)) old.removeAttribute('data-mui-avatar-box');
+    for (const old of taggedCols)
+      if (!nextCols.has(old)) old.removeAttribute('data-mui-left-column');
+    for (const old of taggedHidden)
+      if (!nextHidden.has(old)) old.removeAttribute('data-mui-left-hide-collapsed');
+    for (const old of taggedFaded)
+      if (!nextFaded.has(old)) old.removeAttribute('data-mui-left-fade-collapsed');
+    for (const old of taggedHeaderRows)
+      if (!nextHeaderRows.has(old)) old.removeAttribute('data-mui-left-header-row');
+    for (const old of taggedSearchRows)
+      if (!nextSearchRows.has(old)) old.removeAttribute('data-mui-left-search-row');
+    for (const old of taggedChatFlex)
+      if (!nextChatFlex.has(old)) old.removeAttribute('data-mui-chat-flex');
+    for (const old of taggedAvatarBoxes)
+      if (!nextAvatarBoxes.has(old)) old.removeAttribute('data-mui-avatar-box');
 
     taggedCols.clear();
     nextCols.forEach((e) => taggedCols.add(e));

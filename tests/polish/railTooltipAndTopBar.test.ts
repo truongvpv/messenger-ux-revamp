@@ -220,7 +220,12 @@ describe('polish/topBarController (Focus / Zen Mode — Hide & Auto-Hide Faceboo
     });
     setRect(document.querySelector('.banner-shell')!, { left: 0, top: 0, width: 1440, height: 56 });
     setRect(document.getElementById('fb-banner')!, { left: 0, top: 0, width: 1440, height: 56 });
-    setRect(document.querySelector('.banner-spacer')!, { left: 0, top: 0, width: 1440, height: 56 });
+    setRect(document.querySelector('.banner-spacer')!, {
+      left: 0,
+      top: 0,
+      width: 1440,
+      height: 56,
+    });
     setRect(document.querySelector('.workspace-outer')!, {
       left: 0,
       top: 56,
@@ -252,9 +257,9 @@ describe('polish/topBarController (Focus / Zen Mode — Hide & Auto-Hide Faceboo
     expect(document.querySelector('.banner-shell')?.getAttribute('data-mui-fb-banner-shell')).toBe(
       'true',
     );
-    expect(document.querySelector('.banner-spacer')?.getAttribute('data-mui-fb-banner-spacer')).toBe(
-      'true',
-    );
+    expect(
+      document.querySelector('.banner-spacer')?.getAttribute('data-mui-fb-banner-spacer'),
+    ).toBe('true');
     expect(
       document.querySelector('.workspace-outer')?.getAttribute('data-mui-fb-workspace-top'),
     ).toBe('true');
@@ -277,8 +282,12 @@ describe('polish/topBarController (Focus / Zen Mode — Hide & Auto-Hide Faceboo
     mode = 'visible';
     ctrl.sync();
     expect(document.documentElement.getAttribute('data-mui-topbar')).toBe('visible');
-    expect(document.querySelector('.banner-shell')?.getAttribute('data-mui-fb-banner-shell')).toBeNull();
-    expect(document.querySelector('.banner-spacer')?.getAttribute('data-mui-fb-banner-spacer')).toBeNull();
+    expect(
+      document.querySelector('.banner-shell')?.getAttribute('data-mui-fb-banner-shell'),
+    ).toBeNull();
+    expect(
+      document.querySelector('.banner-spacer')?.getAttribute('data-mui-fb-banner-spacer'),
+    ).toBeNull();
     expect(
       document.querySelector('.workspace-outer')?.getAttribute('data-mui-fb-workspace-top'),
     ).toBeNull();

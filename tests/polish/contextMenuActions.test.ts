@@ -217,10 +217,14 @@ describe('polish/contextMenuController & three-dots fix', () => {
     `;
 
     const longReactSpy = vi.fn();
-    document.querySelector('[data-testid="vi-long-react"]')!.addEventListener('click', longReactSpy);
+    document
+      .querySelector('[data-testid="vi-long-react"]')!
+      .addEventListener('click', longReactSpy);
 
     const siblingReactSpy = vi.fn();
-    document.querySelector('[data-testid="sibling-react"]')!.addEventListener('click', siblingReactSpy);
+    document
+      .querySelector('[data-testid="sibling-react"]')!
+      .addEventListener('click', siblingReactSpy);
 
     const ctrl = createContextMenuController(document, () => ({ ...DEFAULT_SETTINGS }));
     ctrl.start();
@@ -277,16 +281,26 @@ describe('polish/contextMenuController & three-dots fix', () => {
     msgMenu.setAttribute('role', 'menu');
     msgMenu.innerHTML = '<div>Gỡ</div><div>Chuyển tiếp</div><div>Ghim</div>';
     msgMenu.getBoundingClientRect = () =>
-      ({ width: 180, height: 140, top: 200, left: 400, right: 580, bottom: 340, x: 400, y: 200, toJSON: () => ({}) }) as DOMRect;
+      ({
+        width: 180,
+        height: 140,
+        top: 200,
+        left: 400,
+        right: 580,
+        bottom: 340,
+        x: 400,
+        y: 200,
+        toJSON: () => ({}),
+      }) as DOMRect;
     msgMenu.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') msgMenu.remove();
     });
     document.body.appendChild(msgMenu);
 
     // 1. Clicking outside on empty main area immediately dismisses the message 3-dots menu + spawns animated exit ghost
-    document.querySelector('[role="main"]')!.dispatchEvent(
-      new MouseEvent('pointerdown', { bubbles: true, button: 0 }),
-    );
+    document
+      .querySelector('[role="main"]')!
+      .dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
     expect(msgMenu.isConnected).toBe(false);
     const ghost = document.querySelector<HTMLElement>('[data-mui-popover-ghost="true"]');
     expect(ghost).not.toBeNull();
@@ -354,23 +368,54 @@ describe('polish/contextMenuController & three-dots fix', () => {
     // Simulate real browser layout engine (body has width > 0)
     const origBodyRect = document.body.getBoundingClientRect;
     document.body.getBoundingClientRect = () =>
-      ({ width: 1440, height: 900, top: 0, left: 0, right: 1440, bottom: 900, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+      ({
+        width: 1440,
+        height: 900,
+        top: 0,
+        left: 0,
+        right: 1440,
+        bottom: 900,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
 
     try {
       // 1. Inline hover toolbar inside [role="main"] containing a "Bày tỏ cảm xúc" button
       const inlineToolbar = document.createElement('div');
       inlineToolbar.setAttribute('role', 'toolbar');
       inlineToolbar.setAttribute('aria-label', 'Bày tỏ cảm xúc');
-      inlineToolbar.innerHTML = '<button aria-label="Bày tỏ cảm xúc">☺</button><button aria-label="Trả lời">↩</button>';
+      inlineToolbar.innerHTML =
+        '<button aria-label="Bày tỏ cảm xúc">☺</button><button aria-label="Trả lời">↩</button>';
       inlineToolbar.getBoundingClientRect = () =>
-        ({ width: 120, height: 36, top: 200, left: 500, right: 620, bottom: 236, x: 500, y: 200, toJSON: () => ({}) }) as DOMRect;
+        ({
+          width: 120,
+          height: 36,
+          top: 200,
+          left: 500,
+          right: 620,
+          bottom: 236,
+          x: 500,
+          y: 200,
+          toJSON: () => ({}),
+        }) as DOMRect;
       document.querySelector('[role="main"]')!.appendChild(inlineToolbar);
 
       // 2. Hidden 0x0 [role="menu"] stub left in DOM by Facebook
       const zeroMenu = document.createElement('div');
       zeroMenu.setAttribute('role', 'menu');
       zeroMenu.getBoundingClientRect = () =>
-        ({ width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+        ({
+          width: 0,
+          height: 0,
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          x: 0,
+          y: 0,
+          toJSON: () => ({}),
+        }) as DOMRect;
       document.body.appendChild(zeroMenu);
 
       const globalEscapeSpy = vi.fn();
@@ -382,9 +427,9 @@ describe('polish/contextMenuController & three-dots fix', () => {
       });
 
       // Clicking inside the chat pane MUST NOT fire any synthetic Escape!
-      document.querySelector('[role="main"]')!.dispatchEvent(
-        new MouseEvent('pointerdown', { bubbles: true, button: 0 }),
-      );
+      document
+        .querySelector('[role="main"]')!
+        .dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
       expect(globalEscapeSpy).not.toHaveBeenCalled();
     } finally {
       document.body.getBoundingClientRect = origBodyRect;
@@ -413,10 +458,30 @@ describe('polish/contextMenuController & three-dots fix', () => {
       </div>
     `;
     emoteDialog.getBoundingClientRect = () =>
-      ({ width: 240, height: 48, top: 300, left: 420, right: 660, bottom: 348, x: 420, y: 300, toJSON: () => ({}) }) as DOMRect;
+      ({
+        width: 240,
+        height: 48,
+        top: 300,
+        left: 420,
+        right: 660,
+        bottom: 348,
+        x: 420,
+        y: 300,
+        toJSON: () => ({}),
+      }) as DOMRect;
     const innerToolbar = emoteDialog.querySelector<HTMLElement>('[role="toolbar"]')!;
     innerToolbar.getBoundingClientRect = () =>
-      ({ width: 236, height: 44, top: 302, left: 422, right: 658, bottom: 346, x: 422, y: 302, toJSON: () => ({}) }) as DOMRect;
+      ({
+        width: 236,
+        height: 44,
+        top: 302,
+        left: 422,
+        right: 658,
+        bottom: 346,
+        x: 422,
+        y: 302,
+        toJSON: () => ({}),
+      }) as DOMRect;
 
     emoteDialog.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') emoteDialog.remove();
@@ -425,9 +490,9 @@ describe('polish/contextMenuController & three-dots fix', () => {
     document.body.appendChild(darkThemeHost);
 
     // Dismiss by clicking outside
-    document.querySelector('[role="main"]')!.dispatchEvent(
-      new MouseEvent('pointerdown', { bubbles: true, button: 0 }),
-    );
+    document
+      .querySelector('[role="main"]')!
+      .dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
 
     expect(emoteDialog.isConnected).toBe(false);
     // Must spawn STRICTLY ONE ghost (not two overlapping ghosts for dialog + inner toolbar!)
@@ -465,7 +530,17 @@ describe('polish/contextMenuController & three-dots fix', () => {
       dlg.setAttribute('aria-label', 'Bày tỏ cảm xúc');
       dlg.innerHTML = '<button aria-label="Thích">👍</button>';
       dlg.getBoundingClientRect = () =>
-        ({ width: 220, height: 46, top: 200, left: 380, right: 600, bottom: 246, x: 380, y: 200, toJSON: () => ({}) }) as DOMRect;
+        ({
+          width: 220,
+          height: 46,
+          top: 200,
+          left: 380,
+          right: 600,
+          bottom: 246,
+          x: 380,
+          y: 200,
+          toJSON: () => ({}),
+        }) as DOMRect;
       dlg.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
           dlg.remove();
@@ -545,9 +620,20 @@ describe('polish/contextMenuController & three-dots fix', () => {
     emoteMenu.setAttribute('role', 'menu');
     emoteMenu.setAttribute('aria-label', 'Messages reactions');
     emoteMenu.setAttribute('aria-orientation', 'horizontal');
-    emoteMenu.innerHTML = '<div role="menuitemradio">❤️</div><div role="button" aria-label="Show more emojis">+</div>';
+    emoteMenu.innerHTML =
+      '<div role="menuitemradio">❤️</div><div role="button" aria-label="Show more emojis">+</div>';
     emoteMenu.getBoundingClientRect = () =>
-      ({ width: 288, height: 52, top: 657, left: 338, right: 626, bottom: 709, x: 338, y: 657, toJSON: () => ({}) }) as DOMRect;
+      ({
+        width: 288,
+        height: 52,
+        top: 657,
+        left: 338,
+        right: 626,
+        bottom: 709,
+        x: 338,
+        y: 657,
+        toJSON: () => ({}),
+      }) as DOMRect;
     portalWrapper.appendChild(emoteMenu);
     themeRoot.appendChild(portalWrapper);
     document.body.appendChild(themeRoot);
@@ -593,9 +679,9 @@ describe('polish/contextMenuController & three-dots fix', () => {
     expect(hasOpenFacebookDialogOrMenu(document, null)).toBe(true);
 
     // 2. Left-click outside -> sends Escape, NEVER calls reactA.click() fallback even though Escape is async!
-    document.querySelector('[role="main"]')!.dispatchEvent(
-      new MouseEvent('pointerdown', { bubbles: true, button: 0 }),
-    );
+    document
+      .querySelector('[role="main"]')!
+      .dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
     await Promise.resolve();
     await Promise.resolve();
 
@@ -642,7 +728,17 @@ describe('polish/contextMenuController & three-dots fix', () => {
     menu.setAttribute('aria-label', 'Messages reactions');
     menu.setAttribute('aria-orientation', 'horizontal');
     menu.getBoundingClientRect = () =>
-      ({ width: 288, height: 52, top: 400, left: 300, right: 588, bottom: 452, x: 300, y: 400, toJSON: () => ({}) }) as DOMRect;
+      ({
+        width: 288,
+        height: 52,
+        top: 400,
+        left: 300,
+        right: 588,
+        bottom: 452,
+        x: 300,
+        y: 400,
+        toJSON: () => ({}),
+      }) as DOMRect;
     wrapper.appendChild(menu);
     document.body.appendChild(wrapper);
 
@@ -745,9 +841,21 @@ describe('polish/contextMenuController & three-dots fix', () => {
       owner.setAttribute('aria-expanded', 'true');
       const m = document.createElement('div');
       m.setAttribute('role', 'menu');
-      m.innerHTML = nested ? '<div role="menu" aria-label="More actions"><div>Remove</div></div>' : '<div>❤️</div>';
+      m.innerHTML = nested
+        ? '<div role="menu" aria-label="More actions"><div>Remove</div></div>'
+        : '<div>❤️</div>';
       m.getBoundingClientRect = () =>
-        ({ width: 200, height: 50, top: 300, left: 300, right: 500, bottom: 350, x: 300, y: 300, toJSON: () => ({}) }) as DOMRect;
+        ({
+          width: 200,
+          height: 50,
+          top: 300,
+          left: 300,
+          right: 500,
+          bottom: 350,
+          x: 300,
+          y: 300,
+          toJSON: () => ({}),
+        }) as DOMRect;
       m.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') closeActive();
       });

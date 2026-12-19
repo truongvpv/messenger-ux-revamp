@@ -225,8 +225,7 @@ function resolveSearchPanelShell(
       continue;
     }
 
-    const isPositionedPortalLayer =
-      style.position === 'absolute' || style.position === 'fixed';
+    const isPositionedPortalLayer = style.position === 'absolute' || style.position === 'fixed';
     const hasOwnCardSurface =
       (style.backgroundColor &&
         style.backgroundColor !== 'rgba(0, 0, 0, 0)' &&

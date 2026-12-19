@@ -75,9 +75,15 @@ describe('polish/leftSidebarController', () => {
     ctrl.start();
 
     // Left outer column and navigation tagged, but [role="main"] is NOT tagged
-    expect(document.querySelector('.left-outer-col')?.getAttribute('data-mui-left-column')).toBe('true');
-    expect(document.querySelector('[role="navigation"]')?.getAttribute('data-mui-left-column')).toBe('true');
-    expect(document.querySelector('[role="main"]')?.getAttribute('data-mui-left-column')).toBeNull();
+    expect(document.querySelector('.left-outer-col')?.getAttribute('data-mui-left-column')).toBe(
+      'true',
+    );
+    expect(
+      document.querySelector('[role="navigation"]')?.getAttribute('data-mui-left-column'),
+    ).toBe('true');
+    expect(
+      document.querySelector('[role="main"]')?.getAttribute('data-mui-left-column'),
+    ).toBeNull();
 
     // Heading tagged
     const heading = document.querySelector<HTMLElement>('h1')!;
@@ -85,10 +91,18 @@ describe('polish/leftSidebarController', () => {
 
     // Filter tabs above grid fade in-place (preserving vertical Y position of chat list!),
     // while horizontal text/trailing blocks hide completely so they don't overflow the rail
-    expect(document.querySelector('.filter-tabs')?.getAttribute('data-mui-left-fade-collapsed')).toBe('true');
-    expect(document.querySelector('.text-col')?.getAttribute('data-mui-left-hide-collapsed')).toBe('true');
-    expect(document.querySelector('.avatar-col')?.getAttribute('data-mui-left-hide-collapsed')).toBeNull();
-    expect(document.querySelector('.search-pill')?.getAttribute('data-mui-left-search-wrap')).toBe('true');
+    expect(
+      document.querySelector('.filter-tabs')?.getAttribute('data-mui-left-fade-collapsed'),
+    ).toBe('true');
+    expect(document.querySelector('.text-col')?.getAttribute('data-mui-left-hide-collapsed')).toBe(
+      'true',
+    );
+    expect(
+      document.querySelector('.avatar-col')?.getAttribute('data-mui-left-hide-collapsed'),
+    ).toBeNull();
+    expect(document.querySelector('.search-pill')?.getAttribute('data-mui-left-search-wrap')).toBe(
+      'true',
+    );
 
     // Clicking "Đoạn chat" collapses
     heading.click();
@@ -203,18 +217,38 @@ describe('polish/leftSidebarController', () => {
     ctrl.start();
 
     // Non-whitelisted horizontal header buttons hide; vertical sections above grid fade in-place (keeping Y positions locked!)
-    expect(document.querySelector('.header-btns')?.getAttribute('data-mui-left-hide-collapsed')).toBe('true');
-    expect(document.querySelector('.random-fb-filter-bar')?.getAttribute('data-mui-left-fade-collapsed')).toBe('true');
-    expect(document.querySelector('.random-fb-promo-banner')?.getAttribute('data-mui-left-fade-collapsed')).toBe('true');
+    expect(
+      document.querySelector('.header-btns')?.getAttribute('data-mui-left-hide-collapsed'),
+    ).toBe('true');
+    expect(
+      document.querySelector('.random-fb-filter-bar')?.getAttribute('data-mui-left-fade-collapsed'),
+    ).toBe('true');
+    expect(
+      document
+        .querySelector('.random-fb-promo-banner')
+        ?.getAttribute('data-mui-left-fade-collapsed'),
+    ).toBe('true');
 
     // Inside SVG-avatar row: avatar stays visible, text + mute + hover dots MUST be hidden!
-    expect(document.querySelector('.svg-avatar-box')?.getAttribute('data-mui-left-hide-collapsed')).toBeNull();
-    expect(document.querySelector('.nested-text-wrapper')?.getAttribute('data-mui-left-hide-collapsed')).toBe('true');
-    expect(document.querySelector('.mute-icon-box')?.getAttribute('data-mui-left-hide-collapsed')).toBe('true');
-    expect(document.querySelector('.hover-dots-wrap')?.getAttribute('data-mui-left-hide-collapsed')).toBe('true');
+    expect(
+      document.querySelector('.svg-avatar-box')?.getAttribute('data-mui-left-hide-collapsed'),
+    ).toBeNull();
+    expect(
+      document.querySelector('.nested-text-wrapper')?.getAttribute('data-mui-left-hide-collapsed'),
+    ).toBe('true');
+    expect(
+      document.querySelector('.mute-icon-box')?.getAttribute('data-mui-left-hide-collapsed'),
+    ).toBe('true');
+    expect(
+      document.querySelector('.hover-dots-wrap')?.getAttribute('data-mui-left-hide-collapsed'),
+    ).toBe('true');
 
     // Search wrap & heading MUST stay visible (NOT hidden)
-    expect(document.querySelector('[data-mui-left-search-wrap="true"]')?.getAttribute('data-mui-left-hide-collapsed')).toBeNull();
+    expect(
+      document
+        .querySelector('[data-mui-left-search-wrap="true"]')
+        ?.getAttribute('data-mui-left-hide-collapsed'),
+    ).toBeNull();
     expect(document.querySelector('h1')?.getAttribute('data-mui-left-hide-collapsed')).toBeNull();
 
     ctrl.destroy();
@@ -258,10 +292,18 @@ describe('polish/leftSidebarController', () => {
     });
     ctrl.start();
 
-    expect(document.querySelector('.main-avatar-box')?.getAttribute('data-mui-avatar-box')).toBe('true');
-    expect(document.querySelector('.main-avatar-box')?.getAttribute('data-mui-left-hide-collapsed')).toBeNull();
-    expect(document.querySelector('.seen-mini-box')?.getAttribute('data-mui-left-hide-collapsed')).toBe('true');
-    expect(document.querySelector('.text-col')?.getAttribute('data-mui-left-hide-collapsed')).toBe('true');
+    expect(document.querySelector('.main-avatar-box')?.getAttribute('data-mui-avatar-box')).toBe(
+      'true',
+    );
+    expect(
+      document.querySelector('.main-avatar-box')?.getAttribute('data-mui-left-hide-collapsed'),
+    ).toBeNull();
+    expect(
+      document.querySelector('.seen-mini-box')?.getAttribute('data-mui-left-hide-collapsed'),
+    ).toBe('true');
+    expect(document.querySelector('.text-col')?.getAttribute('data-mui-left-hide-collapsed')).toBe(
+      'true',
+    );
 
     ctrl.destroy();
   });
@@ -292,12 +334,22 @@ describe('polish/leftSidebarController', () => {
     ctrl.start();
 
     // CRITICAL: Must NEVER tag #mount_0_0_fb or .messages-shell as left column!
-    expect(document.getElementById('mount_0_0_fb')?.getAttribute('data-mui-left-column')).toBeNull();
-    expect(document.querySelector('.messages-shell')?.getAttribute('data-mui-left-column')).toBeNull();
+    expect(
+      document.getElementById('mount_0_0_fb')?.getAttribute('data-mui-left-column'),
+    ).toBeNull();
+    expect(
+      document.querySelector('.messages-shell')?.getAttribute('data-mui-left-column'),
+    ).toBeNull();
     // Must NEVER hide the main chat placeholder or the grid placeholder!
-    expect(document.querySelector('.main-placeholder')?.getAttribute('data-mui-left-hide-collapsed')).toBeNull();
-    expect(document.querySelector('.main-placeholder')?.getAttribute('data-mui-left-fade-collapsed')).toBeNull();
-    expect(document.querySelector('.grid-placeholder')?.getAttribute('data-mui-left-hide-collapsed')).toBeNull();
+    expect(
+      document.querySelector('.main-placeholder')?.getAttribute('data-mui-left-hide-collapsed'),
+    ).toBeNull();
+    expect(
+      document.querySelector('.main-placeholder')?.getAttribute('data-mui-left-fade-collapsed'),
+    ).toBeNull();
+    expect(
+      document.querySelector('.grid-placeholder')?.getAttribute('data-mui-left-hide-collapsed'),
+    ).toBeNull();
     // Defers collapsed root attribute until layout is ready
     expect(document.documentElement.getAttribute('data-mui-left-collapsed')).toBe('false');
 
@@ -309,9 +361,15 @@ describe('polish/leftSidebarController', () => {
     ctrl.sync();
 
     expect(document.documentElement.getAttribute('data-mui-left-collapsed')).toBe('true');
-    expect(document.getElementById('mount_0_0_fb')?.getAttribute('data-mui-left-column')).toBeNull();
-    expect(document.querySelector('.left-outer-col')?.getAttribute('data-mui-left-column')).toBe('true');
-    expect(document.querySelector('[role="main"]')?.getAttribute('data-mui-left-hide-collapsed')).toBeNull();
+    expect(
+      document.getElementById('mount_0_0_fb')?.getAttribute('data-mui-left-column'),
+    ).toBeNull();
+    expect(document.querySelector('.left-outer-col')?.getAttribute('data-mui-left-column')).toBe(
+      'true',
+    );
+    expect(
+      document.querySelector('[role="main"]')?.getAttribute('data-mui-left-hide-collapsed'),
+    ).toBeNull();
 
     ctrl.destroy();
   });
@@ -349,7 +407,10 @@ describe('polish/leftSidebarController', () => {
         }) as DOMRect;
     };
 
-    Object.defineProperty(document.documentElement, 'clientHeight', { value: 900, configurable: true });
+    Object.defineProperty(document.documentElement, 'clientHeight', {
+      value: 900,
+      configurable: true,
+    });
     setRect(document.getElementById('banner')!, { left: 0, top: 0, width: 1440, height: 56 });
     setRect(document.getElementById('main')!, { left: 372, top: 56, width: 700, height: 844 });
     setRect(document.getElementById('main-card')!, { left: 372, top: 72, width: 700, height: 812 });
@@ -465,7 +526,9 @@ describe('polish/leftSidebarController', () => {
     });
     ctrl.start();
 
-    expect(document.documentElement.style.getPropertyValue('--mui-ls-expanded-width')).toBe('348px');
+    expect(document.documentElement.style.getPropertyValue('--mui-ls-expanded-width')).toBe(
+      '348px',
+    );
     expect(nav.style.getPropertyValue('--mui-ls-header-h')).toBe('38px');
     expect(nav.style.getPropertyValue('--mui-ls-search-h')).toBe('36px');
     expect(nav.style.getPropertyValue('--mui-ls-search-w')).toBe('316px');
@@ -504,7 +567,9 @@ describe('polish/leftSidebarController', () => {
     expect(POLISH_STYLES).toContain("rect x='3.5' y='3.5'");
     expect(POLISH_STYLES).toContain("line x1='8.75' y1='7.75'");
     // Hidden collapsed components MUST use opacity: 0 (never display: none) to preserve exact original layout
-    expect(POLISH_STYLES).not.toContain('[data-mui-left-hide-collapsed="true"]:not([data-mui-temp-reveal="true"]) {\n  display: none');
+    expect(POLISH_STYLES).not.toContain(
+      '[data-mui-left-hide-collapsed="true"]:not([data-mui-temp-reveal="true"]) {\n  display: none',
+    );
     expect(POLISH_STYLES).not.toContain('[data-mui-left-header-row="true"] {\n  padding-left: 0');
     expect(POLISH_STYLES).not.toContain('[data-mui-left-search-row="true"] {\n  padding-left: 0');
 
@@ -562,7 +627,10 @@ describe('polish/leftSidebarController', () => {
       </div>
     `;
 
-    Object.defineProperty(document.documentElement, 'clientHeight', { value: 900, configurable: true });
+    Object.defineProperty(document.documentElement, 'clientHeight', {
+      value: 900,
+      configurable: true,
+    });
     const mount = document.getElementById('mount_0_0_fb')!;
     const banner = document.getElementById('banner')!;
     const workspace = document.getElementById('workspace-below-banner')!;
@@ -697,7 +765,9 @@ describe('polish/leftSidebarController', () => {
     expect(document.documentElement.getAttribute('data-mui-left-collapsed')).toBe('true');
     expect(document.getElementById('nav')?.getAttribute('data-mui-left-search-open')).toBeNull();
     // Outer workspace scroll lock stays active while collapsed
-    expect(document.getElementById('mount_0_0_fb')?.getAttribute('data-mui-workspace-lock')).toBe('full');
+    expect(document.getElementById('mount_0_0_fb')?.getAttribute('data-mui-workspace-lock')).toBe(
+      'full',
+    );
 
     ctrl.destroy();
   });

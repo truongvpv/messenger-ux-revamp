@@ -74,7 +74,9 @@ function isAtomicEmojiTextRun(el: HTMLElement): boolean {
   return hasDirectNonWhitespaceText(el);
 }
 
-function collectRowTextEntries(anchor: HTMLAnchorElement): Array<{ el: HTMLElement; text: string }> {
+function collectRowTextEntries(
+  anchor: HTMLAnchorElement,
+): Array<{ el: HTMLElement; text: string }> {
   const nodes = Array.from(anchor.querySelectorAll<HTMLElement>('span, div'));
   const consumed: HTMLElement[] = [];
   const entries: Array<{ el: HTMLElement; text: string }> = [];
@@ -224,11 +226,7 @@ export function createRailTooltipController(
     tooltipEl.setAttribute('aria-hidden', 'true');
   };
 
-  const showForTarget = (
-    target: HTMLElement,
-    nav: HTMLElement,
-    preview: RailRowPreview,
-  ): void => {
+  const showForTarget = (target: HTMLElement, nav: HTMLElement, preview: RailRowPreview): void => {
     if (!preview.name) {
       hide();
       return;
@@ -268,7 +266,9 @@ export function createRailTooltipController(
     rawTarget: EventTarget | null,
   ): { target: HTMLElement; nav: HTMLElement; preview: RailRowPreview } | null => {
     if (!(rawTarget instanceof Element)) return null;
-    const nav = rawTarget.closest<HTMLElement>('[data-mui-left-surface="true"], [role="navigation"]');
+    const nav = rawTarget.closest<HTMLElement>(
+      '[data-mui-left-surface="true"], [role="navigation"]',
+    );
     if (!nav) return null;
 
     // 1. Conversation row avatar

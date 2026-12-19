@@ -132,14 +132,18 @@ describe('polish/settingsModalController (Shadow DOM floating rounded menu)', ()
     const fakeLightbox = document.createElement('div');
     fakeLightbox.id = LIGHTBOX_MODAL_ID;
     document.body.appendChild(fakeLightbox);
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
     expect(modal.isOpen()).toBe(true);
     fakeLightbox.remove();
 
     // Now Escape closes settings modal cleanly
     vi.useFakeTimers();
     try {
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
       expect(modal.isOpen()).toBe(false);
       vi.advanceTimersByTime(200);
       expect(document.getElementById(SETTINGS_MODAL_HOST_ID)).toBeNull();

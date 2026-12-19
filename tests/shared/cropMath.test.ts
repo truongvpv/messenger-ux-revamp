@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { clampPanOffset, computeCropSourceRect, computeCoverScale } from '../../src/shared/cropMath';
+import {
+  clampPanOffset,
+  computeCropSourceRect,
+  computeCoverScale,
+} from '../../src/shared/cropMath';
 
 describe('shared/cropMath', () => {
   it('computes cover scale so image completely fills the crop frame with no gaps', () => {

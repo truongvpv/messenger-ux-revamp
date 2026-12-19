@@ -124,10 +124,14 @@ function isReactionPopoverDialog(el: HTMLElement): boolean {
   if (STRICT_PICKER_CONTAINER_LABEL_RX.test(label)) return true;
 
   const buttons = Array.from(
-    el.querySelectorAll<HTMLElement>('button, [role="button"], [role="menuitem"], [role="menuitemradio"]'),
+    el.querySelectorAll<HTMLElement>(
+      'button, [role="button"], [role="menuitem"], [role="menuitemradio"]',
+    ),
   );
   if (buttons.length >= 4 && buttons.length <= 12) {
-    const emojiMatches = buttons.filter((b) => EMOTE_PICKER_LABEL_RX.test(getButtonLabel(b))).length;
+    const emojiMatches = buttons.filter((b) =>
+      EMOTE_PICKER_LABEL_RX.test(getButtonLabel(b)),
+    ).length;
     if (emojiMatches >= 4) return true;
   }
 
@@ -148,7 +152,9 @@ export function findOpenContextPopovers(doc: Document): HTMLElement[] {
   }
 
   // 2. Compact floating reaction pickers rendered as [role="dialog"] / [role="toolbar"] outside [role="main"] & [role="navigation"]
-  for (const dlg of Array.from(doc.querySelectorAll<HTMLElement>('[role="dialog"], [role="toolbar"]'))) {
+  for (const dlg of Array.from(
+    doc.querySelectorAll<HTMLElement>('[role="dialog"], [role="toolbar"]'),
+  )) {
     if (dlg.closest('[data-mui-popover-ghost="true"]')) continue;
     if (!isPopoverVisible(dlg, doc)) continue;
     if (!isReactionPopoverDialog(dlg)) continue;
@@ -181,7 +187,8 @@ function findThreadRowContainer(el: Element | null): HTMLElement | null {
   const nav = el.closest<HTMLElement>('[role="navigation"]');
   if (!nav) return null;
   const row =
-    el.closest<HTMLElement>('[role="row"]') ?? el.closest<HTMLElement>('[data-mui-chat-card="true"]');
+    el.closest<HTMLElement>('[role="row"]') ??
+    el.closest<HTMLElement>('[data-mui-chat-card="true"]');
   if (!row || !nav.contains(row)) return null;
   if (!row.querySelector('a[href*="/messages/"]')) return null;
   return row;
@@ -210,7 +217,10 @@ function findReactButtonInContainer(container: ParentNode): HTMLElement | null {
 
   for (const btn of buttons) {
     if (!matchesAny(btn, REPLY_BUTTON_PATTERNS)) continue;
-    const toolbar = btn.closest<HTMLElement>('[role="toolbar"]') ?? btn.parentElement?.parentElement ?? btn.parentElement;
+    const toolbar =
+      btn.closest<HTMLElement>('[role="toolbar"]') ??
+      btn.parentElement?.parentElement ??
+      btn.parentElement;
     if (!toolbar) continue;
     const siblings = Array.from(toolbar.querySelectorAll<HTMLElement>('button, [role="button"]'));
     for (const sib of siblings) {
@@ -248,9 +258,9 @@ function findMessageContainer(main: HTMLElement, target: Element): HTMLElement |
   let depth = 0;
   while (curr && curr !== main && depth < MAX_MESSAGE_ANCESTOR_DEPTH) {
     if (curr.querySelector('[role="textbox"]')) break;
-    const replyBtns = Array.from(curr.querySelectorAll<HTMLElement>('button, [role="button"]')).filter((b) =>
-      matchesAny(b, REPLY_BUTTON_PATTERNS),
-    );
+    const replyBtns = Array.from(
+      curr.querySelectorAll<HTMLElement>('button, [role="button"]'),
+    ).filter((b) => matchesAny(b, REPLY_BUTTON_PATTERNS));
     if (replyBtns.length > 1) break;
     if (findReactButtonInContainer(curr)) {
       return curr;
@@ -279,9 +289,9 @@ function findMessageReactButtonForTarget(
     let depth = 0;
     while (curr && curr !== main && depth < MAX_MESSAGE_ANCESTOR_DEPTH) {
       if (curr.querySelector('[role="textbox"]')) break;
-      const replyBtns = Array.from(curr.querySelectorAll<HTMLElement>('button, [role="button"]')).filter((b) =>
-        matchesAny(b, REPLY_BUTTON_PATTERNS),
-      );
+      const replyBtns = Array.from(
+        curr.querySelectorAll<HTMLElement>('button, [role="button"]'),
+      ).filter((b) => matchesAny(b, REPLY_BUTTON_PATTERNS));
       if (replyBtns.length > 1) break;
       const found = findReactButtonInContainer(curr);
       if (found) return found;
@@ -398,7 +408,11 @@ function collectMessageHoverTargets(
   return targets;
 }
 
-function isSameMenuTarget(prev: MenuTargetRef, next: MenuTargetRef, isMessageContext: boolean): boolean {
+function isSameMenuTarget(
+  prev: MenuTargetRef,
+  next: MenuTargetRef,
+  isMessageContext: boolean,
+): boolean {
   // If both triggers are live in DOM, compare triggers directly so switching between
   // message 3-dots ("More") and emote picker ("React") on the same message is treated as DIFFERENT.
   if (prev.trigger && next.trigger) {
@@ -607,7 +621,10 @@ export function createContextMenuController(
     }
   };
 
-  const queueExitGhost = (popover: HTMLElement, ownerContainer: HTMLElement | null = null): void => {
+  const queueExitGhost = (
+    popover: HTMLElement,
+    ownerContainer: HTMLElement | null = null,
+  ): void => {
     if (pendingExitGhosts.has(popover)) return;
     const clone = createGhostClone(popover);
     if (!clone) return;
@@ -843,7 +860,10 @@ export function createContextMenuController(
     // 1. Right-click down: snapshot open menu owner BEFORE Facebook's native mousedown closes/detaches it
     if (event.button === 2) {
       pendingSameTriggerCloseBtn = null;
-      if (openPopovers.length > 0 && (!target || !openPopovers.some((pop) => pop.contains(target)))) {
+      if (
+        openPopovers.length > 0 &&
+        (!target || !openPopovers.some((pop) => pop.contains(target)))
+      ) {
         const ownerTrigger = findExpandedMenuTriggers(doc)[0] ?? lastOpenedTriggerBtn;
         const ownerContainer = resolveTriggerContainer(ownerTrigger) ?? lastOpenedTargetContainer;
         rightDownSnapshot = {
@@ -892,8 +912,8 @@ export function createContextMenuController(
     // for click-capture in case the user holds the mouse button >80ms before releasing.
     const isSameExpandedTrigger = Boolean(
       clickedTrigger &&
-        (clickedTrigger.getAttribute('aria-expanded') === 'true' ||
-          clickedTrigger === lastOpenedTriggerBtn),
+      (clickedTrigger.getAttribute('aria-expanded') === 'true' ||
+        clickedTrigger === lastOpenedTriggerBtn),
     );
     if (isSameExpandedTrigger && clickedTrigger) {
       pendingSameTriggerCloseBtn = clickedTrigger;
@@ -989,13 +1009,18 @@ export function createContextMenuController(
       if (isInsideChatHeaderOrComposer(main, target)) return;
 
       const msgContainer = findMessageContainer(main, target);
-      const nextReactBtn = findMessageReactButtonForTarget(main, target, event.clientY, msgContainer);
+      const nextReactBtn = findMessageReactButtonForTarget(
+        main,
+        target,
+        event.clientY,
+        msgContainer,
+      );
       const isMessageSurface = Boolean(
         msgContainer ||
-          nextReactBtn ||
-          target.closest(
-            '[role="row"], [role="listitem"], [data-scope="messages_table"], [role="article"], article, [dir="auto"], [role="presentation"], img, video, svg',
-          ),
+        nextReactBtn ||
+        target.closest(
+          '[role="row"], [role="listitem"], [data-scope="messages_table"], [role="article"], article, [dir="auto"], [role="presentation"], img, video, svg',
+        ),
       );
       if (!isMessageSurface) return;
 

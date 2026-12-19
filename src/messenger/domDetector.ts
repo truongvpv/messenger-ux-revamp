@@ -372,14 +372,12 @@ function isValidRightSidebarColumn(
   return true;
 }
 
-function getChatColumnReferenceRect(
-  boundaries: {
-    messageGrid: HTMLElement | null;
-    messageLog: HTMLElement | null;
-    composer: HTMLElement | null;
-    infoBtn: HTMLElement | null;
-  },
-): DOMRect | null {
+function getChatColumnReferenceRect(boundaries: {
+  messageGrid: HTMLElement | null;
+  messageLog: HTMLElement | null;
+  composer: HTMLElement | null;
+  infoBtn: HTMLElement | null;
+}): DOMRect | null {
   for (const el of [
     boundaries.messageLog,
     boundaries.messageGrid,
@@ -432,11 +430,7 @@ export function findRightSidebarContainer(doc: Document): HTMLElement | null {
   // (e.g. "← Thông báo đã đọc", "← File phương tiện, file và liên kết", "← Tìm kiếm...")
   // where Facebook swaps the inner content in-place inside the same outer right-sidebar column.
   const existing = doc.querySelector<HTMLElement>('[data-mui-right-sidebar="true"]');
-  if (
-    existing &&
-    infoState !== false &&
-    isValidRightSidebarColumn(existing, doc, boundaries)
-  ) {
+  if (existing && infoState !== false && isValidRightSidebarColumn(existing, doc, boundaries)) {
     return existing;
   }
 
@@ -477,7 +471,8 @@ export function findRightSidebarContainer(doc: Document): HTMLElement | null {
     let curr: HTMLElement | null = chatAnchor?.parentElement ?? null;
     while (curr && curr !== doc.body && curr !== doc.documentElement) {
       const siblings = Array.from(curr.children).filter(
-        (c): c is HTMLElement => c instanceof HTMLElement && (!chatAnchor || !c.contains(chatAnchor)),
+        (c): c is HTMLElement =>
+          c instanceof HTMLElement && (!chatAnchor || !c.contains(chatAnchor)),
       );
       for (const sib of siblings) {
         if (!isValidRightSidebarColumn(sib, doc, boundaries)) continue;
@@ -494,10 +489,7 @@ export function findRightSidebarContainer(doc: Document): HTMLElement | null {
   return null;
 }
 
-export function hasOpenFacebookDialogOrMenu(
-  doc: Document,
-  sidebarEl: HTMLElement | null,
-): boolean {
+export function hasOpenFacebookDialogOrMenu(doc: Document, sidebarEl: HTMLElement | null): boolean {
   const overlays = Array.from(
     doc.querySelectorAll<HTMLElement>('[role="dialog"], [role="menu"], [aria-modal="true"]'),
   );

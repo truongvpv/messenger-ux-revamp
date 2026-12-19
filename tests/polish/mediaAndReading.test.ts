@@ -66,8 +66,14 @@ async function downloadedName(readPhoto: () => Promise<unknown>): Promise<string
 describe('polish/mediaLightboxController (hybrid: standalone for inbox, native rail for group /messenger_media)', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
-    Object.defineProperty(document.documentElement, 'clientWidth', { value: 1280, configurable: true });
-    Object.defineProperty(document.documentElement, 'clientHeight', { value: 800, configurable: true });
+    Object.defineProperty(document.documentElement, 'clientWidth', {
+      value: 1280,
+      configurable: true,
+    });
+    Object.defineProperty(document.documentElement, 'clientHeight', {
+      value: 800,
+      configurable: true,
+    });
     window.history.replaceState({}, '', '/messages/e2ee/t/26094117383520209/');
   });
 
@@ -112,28 +118,91 @@ describe('polish/mediaLightboxController (hybrid: standalone for inbox, native r
 
     const main = document.getElementById('main')!;
     mockRect(main, { left: 100, top: 56, width: 900, height: 744 });
-    mockRect(document.getElementById('chat-theme-bg')!, { left: 100, top: 56, width: 900, height: 744 });
-    mockRect(document.getElementById('small-avatar')!, { left: 120, top: 200, width: 28, height: 28 });
-    mockRect(document.getElementById('emoji-img')!, { left: 200, top: 200, width: 120, height: 120 });
-    mockRect(document.getElementById('ext-thumb')!, { left: 200, top: 240, width: 260, height: 150 });
-    mockRect(document.getElementById('vid-poster')!, { left: 200, top: 280, width: 260, height: 180 });
-    mockRect(document.getElementById('group-preview-img')!, { left: 200, top: 300, width: 280, height: 210 });
-    mockRect(document.getElementById('inbox-photo-1')!, { left: 200, top: 520, width: 300, height: 220 });
-    mockRect(document.getElementById('inbox-photo-2')!, { left: 200, top: 760, width: 300, height: 220 });
-    mockRect(document.getElementById('rs-photo')!, { left: 1020, top: 100, width: 140, height: 140 });
+    mockRect(document.getElementById('chat-theme-bg')!, {
+      left: 100,
+      top: 56,
+      width: 900,
+      height: 744,
+    });
+    mockRect(document.getElementById('small-avatar')!, {
+      left: 120,
+      top: 200,
+      width: 28,
+      height: 28,
+    });
+    mockRect(document.getElementById('emoji-img')!, {
+      left: 200,
+      top: 200,
+      width: 120,
+      height: 120,
+    });
+    mockRect(document.getElementById('ext-thumb')!, {
+      left: 200,
+      top: 240,
+      width: 260,
+      height: 150,
+    });
+    mockRect(document.getElementById('vid-poster')!, {
+      left: 200,
+      top: 280,
+      width: 260,
+      height: 180,
+    });
+    mockRect(document.getElementById('group-preview-img')!, {
+      left: 200,
+      top: 300,
+      width: 280,
+      height: 210,
+    });
+    mockRect(document.getElementById('inbox-photo-1')!, {
+      left: 200,
+      top: 520,
+      width: 300,
+      height: 220,
+    });
+    mockRect(document.getElementById('inbox-photo-2')!, {
+      left: 200,
+      top: 760,
+      width: 300,
+      height: 220,
+    });
+    mockRect(document.getElementById('rs-photo')!, {
+      left: 1020,
+      top: 100,
+      width: 140,
+      height: 140,
+    });
 
-    expect(isChatPhotoImage(document.getElementById('chat-theme-bg') as HTMLImageElement, main)).toBe(false);
-    expect(isChatPhotoImage(document.getElementById('small-avatar') as HTMLImageElement, main)).toBe(false);
-    expect(isChatPhotoImage(document.getElementById('emoji-img') as HTMLImageElement, main)).toBe(false);
-    expect(isChatPhotoImage(document.getElementById('ext-thumb') as HTMLImageElement, main)).toBe(false);
-    expect(isChatPhotoImage(document.getElementById('vid-poster') as HTMLImageElement, main)).toBe(false);
-    expect(isChatPhotoImage(document.getElementById('rs-photo') as HTMLImageElement, main)).toBe(false);
+    expect(
+      isChatPhotoImage(document.getElementById('chat-theme-bg') as HTMLImageElement, main),
+    ).toBe(false);
+    expect(
+      isChatPhotoImage(document.getElementById('small-avatar') as HTMLImageElement, main),
+    ).toBe(false);
+    expect(isChatPhotoImage(document.getElementById('emoji-img') as HTMLImageElement, main)).toBe(
+      false,
+    );
+    expect(isChatPhotoImage(document.getElementById('ext-thumb') as HTMLImageElement, main)).toBe(
+      false,
+    );
+    expect(isChatPhotoImage(document.getElementById('vid-poster') as HTMLImageElement, main)).toBe(
+      false,
+    );
+    expect(isChatPhotoImage(document.getElementById('rs-photo') as HTMLImageElement, main)).toBe(
+      false,
+    );
     // Group chat preview linking to /messenger_media MUST NOT be intercepted by standalone lightbox!
-    expect(isChatPhotoImage(document.getElementById('group-preview-img') as HTMLImageElement, main)).toBe(false);
+    expect(
+      isChatPhotoImage(document.getElementById('group-preview-img') as HTMLImageElement, main),
+    ).toBe(false);
 
     // Inbox / E2EE full photos ARE handled by standalone custom lightbox
-    expect(isChatPhotoImage(document.getElementById('inbox-photo-1') as HTMLImageElement, main)).toBe(true);
-    expect(isChatPhotoImage(document.getElementById('inbox-photo-2') as HTMLImageElement, main)).toBe(true);
+    expect(
+      isChatPhotoImage(document.getElementById('inbox-photo-1') as HTMLImageElement, main),
+    ).toBe(true);
+    expect(
+      isChatPhotoImage(document.getElementById('inbox-photo-2') as HTMLImageElement, main),
+    ).toBe(true);
 
     const entries = collectThreadChatPhotos(document);
     expect(entries.map((e) => e.src)).toEqual([
@@ -182,12 +251,16 @@ describe('polish/mediaLightboxController (hybrid: standalone for inbox, native r
     ctrl.start();
 
     // Group chat preview link -> passes straight through to Facebook's /messenger_media full-res page!
-    groupThumb.dispatchEvent(new MouseEvent('click', { button: 0, bubbles: true, cancelable: true }));
+    groupThumb.dispatchEvent(
+      new MouseEvent('click', { button: 0, bubbles: true, cancelable: true }),
+    );
     expect(groupNavSpy).toHaveBeenCalledTimes(1);
     expect(document.getElementById(LIGHTBOX_MODAL_ID)).toBeNull();
 
     // Shift+Click on inbox photo -> bypasses standalone lightbox
-    photo1.dispatchEvent(new MouseEvent('click', { button: 0, shiftKey: true, bubbles: true, cancelable: true }));
+    photo1.dispatchEvent(
+      new MouseEvent('click', { button: 0, shiftKey: true, bubbles: true, cancelable: true }),
+    );
     expect(nativeInboxSpy).toHaveBeenCalledTimes(1);
     expect(document.getElementById(LIGHTBOX_MODAL_ID)).toBeNull();
 
@@ -211,27 +284,45 @@ describe('polish/mediaLightboxController (hybrid: standalone for inbox, native r
     // Wheel zoom + drag pan + R rotate + 0 reset
     const stage = modal.querySelector<HTMLElement>('.mui-lb-stage')!;
     stage.dispatchEvent(
-      new WheelEvent('wheel', { deltaY: -300, clientX: 640, clientY: 400, bubbles: true, cancelable: true }),
+      new WheelEvent('wheel', {
+        deltaY: -300,
+        clientX: 640,
+        clientY: 400,
+        bubbles: true,
+        cancelable: true,
+      }),
     );
     expect(img.getAttribute('data-zoomed')).toBe('true');
 
     const PointerCtor = typeof PointerEvent !== 'undefined' ? PointerEvent : MouseEvent;
-    img.dispatchEvent(new PointerCtor('pointerdown', { button: 0, clientX: 500, clientY: 400, bubbles: true }));
-    window.dispatchEvent(new PointerCtor('pointermove', { clientX: 560, clientY: 440, bubbles: true }));
+    img.dispatchEvent(
+      new PointerCtor('pointerdown', { button: 0, clientX: 500, clientY: 400, bubbles: true }),
+    );
+    window.dispatchEvent(
+      new PointerCtor('pointermove', { clientX: 560, clientY: 440, bubbles: true }),
+    );
     expect(img.style.transform).toContain('translate3d(60px, 40px, 0)');
     window.dispatchEvent(new PointerCtor('pointerup', { bubbles: true }));
 
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', bubbles: true, cancelable: true }));
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'r', bubbles: true, cancelable: true }),
+    );
     expect(img.style.transform).toContain('rotate(90deg)');
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: '0', bubbles: true, cancelable: true }));
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { key: '0', bubbles: true, cancelable: true }),
+    );
     expect(rail.querySelector('.mui-ml-zoom')?.textContent).toBe('100%');
 
     // ArrowRight -> second inbox photo
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }),
+    );
     expect(img.src).toBe('blob:https://www.facebook.com/photo2');
 
     // ArrowLeft + Open in Facebook viewer button
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }));
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }),
+    );
     modal.querySelector<HTMLButtonElement>('[aria-label="Open in Facebook viewer"]')!.click();
     expect(document.getElementById(LIGHTBOX_MODAL_ID)).toBeNull();
     expect(nativeInboxSpy).toHaveBeenCalledTimes(2);
@@ -239,7 +330,9 @@ describe('polish/mediaLightboxController (hybrid: standalone for inbox, native r
     // Reopen and close via Escape
     photo1.dispatchEvent(new MouseEvent('click', { button: 0, bubbles: true, cancelable: true }));
     expect(document.getElementById(LIGHTBOX_MODAL_ID)).not.toBeNull();
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
     expect(document.getElementById(LIGHTBOX_MODAL_ID)).toBeNull();
 
     ctrl.destroy();
@@ -335,7 +428,9 @@ describe('polish/mediaLightboxController (hybrid: standalone for inbox, native r
     topCtrl.start();
 
     expect(document.documentElement.getAttribute('data-mui-topbar')).toBe('visible');
-    expect(document.getElementById('media-main')?.getAttribute('data-mui-fb-workspace-top')).toBeNull();
+    expect(
+      document.getElementById('media-main')?.getAttribute('data-mui-fb-workspace-top'),
+    ).toBeNull();
 
     window.history.replaceState({}, '', '/messages/t/1/');
     topCtrl.sync();
@@ -390,7 +485,13 @@ describe('polish/mediaLightboxController (hybrid: standalone for inbox, native r
 
     // Clicking the absolute overlay div on the very first click must immediately open #mui-lightbox-modal
     clickOverlay.dispatchEvent(
-      new MouseEvent('click', { button: 0, clientX: 500, clientY: 560, bubbles: true, cancelable: true }),
+      new MouseEvent('click', {
+        button: 0,
+        clientX: 500,
+        clientY: 560,
+        bubbles: true,
+        cancelable: true,
+      }),
     );
     expect(nativeClickSpy).not.toHaveBeenCalled();
 
@@ -417,7 +518,12 @@ describe('polish/mediaLightboxController (hybrid: standalone for inbox, native r
     `;
 
     mockRect(document.body, { left: 0, top: 0, width: 1280, height: 800 });
-    mockRect(document.getElementById('bleed-backdrop')!, { left: -40, top: -42, width: 1360, height: 884 });
+    mockRect(document.getElementById('bleed-backdrop')!, {
+      left: -40,
+      top: -42,
+      width: 1360,
+      height: 884,
+    });
     const dialogPhoto = document.getElementById('dialog-photo') as HTMLImageElement;
     mockRect(dialogPhoto, { left: 320, top: 70, width: 642, height: 642 });
 
@@ -485,7 +591,13 @@ describe('polish/mediaLightboxController (hybrid: standalone for inbox, native r
 
     // Wheel zoom at top-left quadrant (440, 200) -> dx = -200, dy = -140 -> shifts pan (+x, +y) toward cursor
     photo.dispatchEvent(
-      new WheelEvent('wheel', { deltaY: -500, clientX: 440, clientY: 200, bubbles: true, cancelable: true }),
+      new WheelEvent('wheel', {
+        deltaY: -500,
+        clientX: 440,
+        clientY: 200,
+        bubbles: true,
+        cancelable: true,
+      }),
     );
     // scale = 1 * (1 - (-500)*0.0018) = 1.9 => panX = -200 - (-200)*1.9 = +180, panY = -140 - (-140)*1.9 = +126
     expect(photo.style.transform).toContain('translate3d(180px, 126px, 0) scale(1.9)');
@@ -567,7 +679,11 @@ describe('polish/enterSwapController', () => {
     const ctrl = createEnterSwapController(document, { isEnabled: () => true });
     ctrl.start();
 
-    const enterEvt = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    const enterEvt = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      bubbles: true,
+      cancelable: true,
+    });
     composer.dispatchEvent(enterEvt);
     expect(enterEvt.defaultPrevented).toBe(true);
     expect(receivedKeys).toEqual([{ key: 'Enter', shiftKey: true }]);
@@ -596,7 +712,12 @@ describe('polish/enterSwapController', () => {
     sendBtn.remove();
     receivedKeys.length = 0;
     composer.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true }),
+      new KeyboardEvent('keydown', {
+        key: 'Enter',
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
     );
     expect(receivedKeys).toEqual([{ key: 'Enter', shiftKey: false }]);
 
@@ -664,7 +785,9 @@ describe('settings & CSS for reading width and hybrid media lightbox', () => {
 
   it('includes centered reading widths, standalone lightbox modal, vertical right-side rail, and excludes removed font scaling', () => {
     expect(POLISH_STYLES).not.toContain('data-mui-font-scaled');
-    expect(POLISH_STYLES).toContain('html[data-mui-plus="on"][data-mui-reading-width="comfortable"]');
+    expect(POLISH_STYLES).toContain(
+      'html[data-mui-plus="on"][data-mui-reading-width="comfortable"]',
+    );
     expect(POLISH_STYLES).toContain('--mui-reading-max-w: 720px;');
     expect(POLISH_STYLES).toContain('--mui-reading-max-w: 580px;');
     expect(POLISH_STYLES).toContain('[data-mui-msg-stream="true"] > div');

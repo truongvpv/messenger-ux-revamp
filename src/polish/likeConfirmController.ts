@@ -34,7 +34,10 @@ export function isQuickLikeButton(el: Element | null): boolean {
   return QUICK_LIKE_LABEL_PATTERNS.some((rx) => rx.test(label));
 }
 
-function findQuickLikeButtonFromTarget(doc: Document, target: EventTarget | null): HTMLElement | null {
+function findQuickLikeButtonFromTarget(
+  doc: Document,
+  target: EventTarget | null,
+): HTMLElement | null {
   let curr = target instanceof Element ? target : null;
   while (curr && curr !== doc.body && curr !== doc.documentElement) {
     if (isQuickLikeButton(curr)) {

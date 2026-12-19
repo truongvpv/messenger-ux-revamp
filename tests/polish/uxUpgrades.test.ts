@@ -122,7 +122,9 @@ describe('polish/instantTypeController', () => {
 
       // Clicking a text bubble inside Facebook's roving tabindex="0" div[data-scope="messages_table"] focuses composer!
       const bubble = document.getElementById('msg-bubble')!;
-      bubble.dispatchEvent(new MouseEvent('click', { button: 0, detail: 1, bubbles: true, cancelable: true }));
+      bubble.dispatchEvent(
+        new MouseEvent('click', { button: 0, detail: 1, bubbles: true, cancelable: true }),
+      );
       expect(focusSpy).toHaveBeenCalledTimes(1);
       expect(focusSpy).toHaveBeenLastCalledWith({ preventScroll: true });
 
@@ -137,10 +139,21 @@ describe('polish/instantTypeController', () => {
       // Clicking buttons, links, images, pointer chips, header, left/right sidebars must NOT steal focus
       composer.blur();
       focusSpy.mockClear();
-      for (const id of ['msg-btn', 'info-btn', 'msg-link', 'msg-img', 'pointer-chip', 'chat-header', 'nav-empty', 'rs']) {
+      for (const id of [
+        'msg-btn',
+        'info-btn',
+        'msg-link',
+        'msg-img',
+        'pointer-chip',
+        'chat-header',
+        'nav-empty',
+        'rs',
+      ]) {
         const el = document.getElementById(id)!;
         el.addEventListener('click', (e) => e.preventDefault(), { once: true });
-        el.dispatchEvent(new MouseEvent('click', { button: 0, detail: 1, bubbles: true, cancelable: true }));
+        el.dispatchEvent(
+          new MouseEvent('click', { button: 0, detail: 1, bubbles: true, cancelable: true }),
+        );
       }
       expect(focusSpy).not.toHaveBeenCalled();
 
@@ -153,14 +166,27 @@ describe('polish/instantTypeController', () => {
       search.blur();
 
       // Double-click (selecting a word) -> ignored
-      bubble.dispatchEvent(new MouseEvent('click', { button: 0, detail: 2, bubbles: true, cancelable: true }));
+      bubble.dispatchEvent(
+        new MouseEvent('click', { button: 0, detail: 2, bubbles: true, cancelable: true }),
+      );
       expect(focusSpy).not.toHaveBeenCalled();
 
       // Drag-selection (> 6px movement) -> ignored
-      bubble.dispatchEvent(new MouseEvent('pointerdown', { button: 0, clientX: 100, clientY: 200, bubbles: true }));
-      window.dispatchEvent(new MouseEvent('pointerup', { button: 0, clientX: 160, clientY: 200, bubbles: true }));
       bubble.dispatchEvent(
-        new MouseEvent('click', { button: 0, detail: 1, clientX: 160, clientY: 200, bubbles: true, cancelable: true }),
+        new MouseEvent('pointerdown', { button: 0, clientX: 100, clientY: 200, bubbles: true }),
+      );
+      window.dispatchEvent(
+        new MouseEvent('pointerup', { button: 0, clientX: 160, clientY: 200, bubbles: true }),
+      );
+      bubble.dispatchEvent(
+        new MouseEvent('click', {
+          button: 0,
+          detail: 1,
+          clientX: 160,
+          clientY: 200,
+          bubbles: true,
+          cancelable: true,
+        }),
       );
       expect(focusSpy).not.toHaveBeenCalled();
 
@@ -174,7 +200,9 @@ describe('polish/instantTypeController', () => {
 
       // Turning off Type everywhere disables it cleanly
       typeEverywhereEnabled = false;
-      bubble.dispatchEvent(new MouseEvent('click', { button: 0, detail: 1, bubbles: true, cancelable: true }));
+      bubble.dispatchEvent(
+        new MouseEvent('click', { button: 0, detail: 1, bubbles: true, cancelable: true }),
+      );
       ctrl.onRouteChange();
       vi.advanceTimersByTime(300);
       expect(focusSpy).not.toHaveBeenCalled();
@@ -301,9 +329,9 @@ describe('polish/likeConfirmController', () => {
     it('still cancels the confirmation when another key is pressed', () => {
       const { likeBtn, ctrl } = setup();
       pressEnter(likeBtn);
-      document.getElementById('composer')!.dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'a', bubbles: true }),
-      );
+      document
+        .getElementById('composer')!
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
       expect(likeBtn.getAttribute('data-mui-like-armed')).toBeNull();
       ctrl.destroy();
     });
@@ -360,7 +388,9 @@ describe('polish/privacyShieldController', () => {
       'true',
     );
     // Must NEVER tag a shared parent wrapping both center chat and right sidebar!
-    expect(document.querySelector('[role="main"]')?.getAttribute('data-mui-chat-header')).toBeNull();
+    expect(
+      document.querySelector('[role="main"]')?.getAttribute('data-mui-chat-header'),
+    ).toBeNull();
     expect(POLISH_STYLES).toContain('filter: none !important;');
     const toast = document.getElementById(PRIVACY_TOAST_ID);
     expect(toast?.getAttribute('data-visible')).toBe('true');
@@ -379,7 +409,9 @@ describe('polish/privacyShieldController', () => {
     expect(POLISH_STYLES).toContain('backdrop-filter: blur(var(--mui-ls-bg-blur, 0px));');
     expect(POLISH_STYLES).toContain('html[data-mui-plus="on"][data-mui-privacy="on"]');
     expect(POLISH_STYLES).toContain('background: rgba(36, 37, 38, 0.96);');
-    expect(POLISH_STYLES).toContain('html[data-mui-plus="on"][data-mui-skin="oled"] #mui-rail-tooltip');
+    expect(POLISH_STYLES).toContain(
+      'html[data-mui-plus="on"][data-mui-skin="oled"] #mui-rail-tooltip',
+    );
     expect(POLISH_STYLES).toContain('overflow: hidden !important;');
     expect(POLISH_STYLES).toContain('--header-height: var(--mui-topbar-h, 56px) !important;');
 
@@ -424,12 +456,12 @@ describe('polish/privacyShieldController', () => {
     expect(
       document.querySelector('.center-chat-col')?.getAttribute('data-mui-chat-header'),
     ).toBeNull();
-    expect(
-      document.querySelector('.real-chat-header')?.getAttribute('data-mui-chat-header'),
-    ).toBe('true');
-    expect(
-      document.querySelector('.messages-scroll')?.getAttribute('data-mui-privacy-msgs'),
-    ).toBe('true');
+    expect(document.querySelector('.real-chat-header')?.getAttribute('data-mui-chat-header')).toBe(
+      'true',
+    );
+    expect(document.querySelector('.messages-scroll')?.getAttribute('data-mui-privacy-msgs')).toBe(
+      'true',
+    );
 
     ctrl.destroy();
   });

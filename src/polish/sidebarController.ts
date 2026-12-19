@@ -285,7 +285,10 @@ export function createSidebarController(
       for (let depth = 0; depth < 8; depth++) {
         const style = window.getComputedStyle(curr);
         const radius = Number.parseFloat(style.borderRadius || '0');
-        if ((Number.isFinite(radius) && radius >= 4) || curr.getAttribute('data-mui-rs-card') === 'true') {
+        if (
+          (Number.isFinite(radius) && radius >= 4) ||
+          curr.getAttribute('data-mui-rs-card') === 'true'
+        ) {
           return curr;
         }
         const children = Array.from(curr.children).filter(
@@ -411,10 +414,7 @@ export function createSidebarController(
   const syncSidebarMetrics = (sidebar: HTMLElement): void => {
     const state = sidebar.getAttribute('data-mui-sidebar-state');
     const isAnimating =
-      state === 'pre-enter' ||
-      state === 'entering' ||
-      state === 'pre-close' ||
-      state === 'closing';
+      state === 'pre-enter' || state === 'entering' || state === 'pre-close' || state === 'closing';
 
     if (isAnimating) return;
 
@@ -431,9 +431,7 @@ export function createSidebarController(
     const toPx = (v: number): number => Number(v.toFixed(2));
     const colWidthPx = measureSidebarWidth(sidebar);
     const widthPx =
-      activeRect.width >= 200 && activeRect.width <= 600
-        ? toPx(activeRect.width)
-        : colWidthPx;
+      activeRect.width >= 200 && activeRect.width <= 600 ? toPx(activeRect.width) : colWidthPx;
     const topPx =
       hasValidBox && activeRect.top >= 0 && activeRect.top < 200
         ? toPx(activeRect.top)

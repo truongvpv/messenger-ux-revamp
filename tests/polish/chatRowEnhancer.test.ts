@@ -57,7 +57,17 @@ describe('polish/chatRowEnhancer', () => {
 
     const otherCard = document.querySelectorAll<HTMLElement>('[data-mui-chat-card="true"]')[1];
     otherCard.getBoundingClientRect = () =>
-      ({ left: 10, top: 20, width: 300, height: 64, right: 310, bottom: 84, x: 10, y: 20, toJSON: () => ({}) }) as DOMRect;
+      ({
+        left: 10,
+        top: 20,
+        width: 300,
+        height: 64,
+        right: 310,
+        bottom: 84,
+        x: 10,
+        y: 20,
+        toJSON: () => ({}),
+      }) as DOMRect;
 
     const downEvt = new MouseEvent('pointerdown', {
       bubbles: true,

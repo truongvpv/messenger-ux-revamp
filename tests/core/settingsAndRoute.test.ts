@@ -8,11 +8,7 @@ import {
   saveSettings,
   subscribeSettings,
 } from '../../src/shared/settings';
-import {
-  createRouteGuard,
-  isMessagesRoute,
-  ROUTE_BRIDGE_EVENT,
-} from '../../src/core/routeGuard';
+import { createRouteGuard, isMessagesRoute, ROUTE_BRIDGE_EVENT } from '../../src/core/routeGuard';
 
 type ChangeListener = (
   changes: Record<string, { oldValue?: unknown; newValue?: unknown }>,

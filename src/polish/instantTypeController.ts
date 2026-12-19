@@ -69,7 +69,11 @@ export function isEditableElement(node: EventTarget | Element | null): boolean {
   if (node.isContentEditable || node.getAttribute('contenteditable') === 'true') return true;
   const role = node.getAttribute('role');
   if (role && EDITABLE_ROLES.has(role)) return true;
-  if (node.closest('[contenteditable="true"], [role="textbox"], [role="combobox"], [role="searchbox"]')) {
+  if (
+    node.closest(
+      '[contenteditable="true"], [role="textbox"], [role="combobox"], [role="searchbox"]',
+    )
+  ) {
     return true;
   }
   return false;
@@ -211,7 +215,10 @@ export function createInstantTypeController(
     if (!canSafelyFocusComposer()) return;
     const composer = findChatComposer(doc);
     if (!composer || !composer.isConnected) return;
-    if (doc.activeElement === composer || (doc.activeElement && composer.contains(doc.activeElement))) {
+    if (
+      doc.activeElement === composer ||
+      (doc.activeElement && composer.contains(doc.activeElement))
+    ) {
       return;
     }
     focusComposerSafely(doc, composer);
@@ -304,7 +311,10 @@ export function createInstantTypeController(
 
     const composer = findChatComposer(doc);
     if (!composer || !composer.isConnected) return;
-    if (doc.activeElement !== composer && !(doc.activeElement && composer.contains(doc.activeElement))) {
+    if (
+      doc.activeElement !== composer &&
+      !(doc.activeElement && composer.contains(doc.activeElement))
+    ) {
       focusComposerSafely(doc, composer);
     }
 

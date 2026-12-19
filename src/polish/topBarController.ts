@@ -39,7 +39,9 @@ function isEmptyBannerSpacer(el: HTMLElement, banner: HTMLElement): boolean {
   if (isBannerHeightRange(rectH)) return true;
 
   const style = window.getComputedStyle(el);
-  return isBannerHeightRange(parsePx(style.height)) || isBannerHeightRange(parsePx(style.minHeight));
+  return (
+    isBannerHeightRange(parsePx(style.height)) || isBannerHeightRange(parsePx(style.minHeight))
+  );
 }
 
 function hasTopOffsetLikeBanner(el: HTMLElement): boolean {
@@ -291,10 +293,7 @@ export function createTopBarController(
             curr.getAttribute('role') !== 'menu';
 
           if (isSafeContainer) {
-            if (
-              taggedTopOffsets.has(curr) ||
-              hasTopOffsetLikeBanner(curr)
-            ) {
+            if (taggedTopOffsets.has(curr) || hasTopOffsetLikeBanner(curr)) {
               nextTopOffsets.add(curr);
             }
             // Only force full-viewport height on shell/column wrappers (never on inner floating cards!)

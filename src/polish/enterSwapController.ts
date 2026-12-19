@@ -9,12 +9,7 @@ export interface EnterSwapController {
   destroy: () => void;
 }
 
-const SEND_BUTTON_PATTERNS = [
-  /nhấn enter để gửi/i,
-  /press enter to send/i,
-  /^gửi$/i,
-  /^send$/i,
-];
+const SEND_BUTTON_PATTERNS = [/nhấn enter để gửi/i, /press enter to send/i, /^gửi$/i, /^send$/i];
 
 function findComposerForTarget(doc: Document, target: EventTarget | null): HTMLElement | null {
   const el = target instanceof HTMLElement ? target : doc.activeElement;
@@ -83,7 +78,7 @@ export function createEnterSwapController(
       });
 
       isSyntheticEnter = true;
-      let notHandled = false;
+      let notHandled: boolean;
       try {
         notHandled = dispatchTarget.dispatchEvent(shiftEnterEvt);
       } finally {

@@ -200,7 +200,9 @@ input:focus-visible {
   bottom: 3px;
   border-radius: 50%;
   background: #a1a1aa;
-  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms ease;
+  transition:
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 150ms ease;
 }
 .switch input:checked + .slider {
   background: #fafafa;
@@ -283,7 +285,9 @@ input:focus-visible {
   padding: 4px 8px;
   border-radius: max(var(--seg-radius) / 2, var(--seg-radius) - var(--seg-border) - var(--seg-pad));
   white-space: nowrap;
-  transition: background-color 140ms ease, color 140ms ease;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
 }
 .seg-btn:hover:not(:disabled):not(.active) {
   color: #f4f4f5;
@@ -378,7 +382,9 @@ input:focus-visible {
   font-weight: 500;
   padding: 2px 7px;
   border-radius: 5px;
-  transition: background-color 120ms ease, border-color 120ms ease;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
 }
 
 .tiny-btn:hover:not(:disabled) {
@@ -473,7 +479,9 @@ input:focus-visible {
   bottom: 2px;
   border-radius: 50%;
   background: #a1a1aa;
-  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), background-color 140ms ease;
+  transition:
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 140ms ease;
 }
 
 .mini-switch input:checked + .mini-slider {
@@ -529,7 +537,10 @@ input:focus-visible {
   font-weight: 500;
   padding: 5px 10px;
   border-radius: 7px;
-  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease;
 }
 
 .ghost-btn:hover {
@@ -579,8 +590,24 @@ input:focus-visible {
   inset: 0;
   pointer-events: none;
   background-image:
-    linear-gradient(to right, transparent 33.1%, rgba(255, 255, 255, 0.16) 33.3%, transparent 33.5%, transparent 66.4%, rgba(255, 255, 255, 0.16) 66.6%, transparent 66.8%),
-    linear-gradient(to bottom, transparent 33.1%, rgba(255, 255, 255, 0.16) 33.3%, transparent 33.5%, transparent 66.4%, rgba(255, 255, 255, 0.16) 66.6%, transparent 66.8%);
+    linear-gradient(
+      to right,
+      transparent 33.1%,
+      rgba(255, 255, 255, 0.16) 33.3%,
+      transparent 33.5%,
+      transparent 66.4%,
+      rgba(255, 255, 255, 0.16) 66.6%,
+      transparent 66.8%
+    ),
+    linear-gradient(
+      to bottom,
+      transparent 33.1%,
+      rgba(255, 255, 255, 0.16) 33.3%,
+      transparent 33.5%,
+      transparent 66.4%,
+      rgba(255, 255, 255, 0.16) 66.6%,
+      transparent 66.8%
+    );
 }
 
 .crop-controls {

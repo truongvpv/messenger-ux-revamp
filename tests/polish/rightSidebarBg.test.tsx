@@ -105,8 +105,14 @@ describe('sidebar custom backgrounds (left & right), OLED mode, and minimalist P
     const unsubRight = subscribeRightSidebarBg((bg) => seenRight.push(bg));
     const unsubLeft = subscribeLeftSidebarBg((bg) => seenLeft.push(bg));
 
-    const sampleR: SidebarBackground = { dataUrl: 'data:image/jpeg;base64,/9j/right', dimOpacity: 0.45 };
-    const sampleL: SidebarBackground = { dataUrl: 'data:image/jpeg;base64,/9j/left', dimOpacity: 0.5 };
+    const sampleR: SidebarBackground = {
+      dataUrl: 'data:image/jpeg;base64,/9j/right',
+      dimOpacity: 0.45,
+    };
+    const sampleL: SidebarBackground = {
+      dataUrl: 'data:image/jpeg;base64,/9j/left',
+      dimOpacity: 0.5,
+    };
 
     await saveRightSidebarBg(sampleR);
     await saveLeftSidebarBg(sampleL);
@@ -132,8 +138,16 @@ describe('sidebar custom backgrounds (left & right), OLED mode, and minimalist P
     expect(document.documentElement.getAttribute('data-mui-ls-bg')).toBeNull();
     expect(document.documentElement.getAttribute('data-mui-skin')).toBe('native-plus');
 
-    await saveRightSidebarBg({ dataUrl: 'data:image/jpeg;base64,/9j/live-r', dimOpacity: 0.35, blurPx: 8 });
-    await saveLeftSidebarBg({ dataUrl: 'data:image/jpeg;base64,/9j/live-l', dimOpacity: 0.5, blurPx: 6 });
+    await saveRightSidebarBg({
+      dataUrl: 'data:image/jpeg;base64,/9j/live-r',
+      dimOpacity: 0.35,
+      blurPx: 8,
+    });
+    await saveLeftSidebarBg({
+      dataUrl: 'data:image/jpeg;base64,/9j/live-l',
+      dimOpacity: 0.5,
+      blurPx: 6,
+    });
     await saveSettings({ skin: 'oled' });
 
     expect(document.documentElement.getAttribute('data-mui-rs-bg')).toBe('on');
@@ -154,11 +168,15 @@ describe('sidebar custom backgrounds (left & right), OLED mode, and minimalist P
 
     expect(document.documentElement.getAttribute('data-mui-skin')).toBe('oled');
     expect(POLISH_STYLES).toContain('html[data-mui-plus="on"][data-mui-skin="oled"]');
-    expect(POLISH_STYLES).toContain('html[data-mui-plus="on"][data-mui-skin="oled"] .__fb-dark-mode');
+    expect(POLISH_STYLES).toContain(
+      'html[data-mui-plus="on"][data-mui-skin="oled"] .__fb-dark-mode',
+    );
     expect(POLISH_STYLES).toContain(
       'html[data-mui-plus="on"][data-mui-skin="oled"]:not([data-mui-ls-bg="on"]) [role="navigation"] > div',
     );
-    expect(POLISH_STYLES).not.toContain('html[data-mui-plus="on"][data-mui-skin="oled"] [role="menu"]');
+    expect(POLISH_STYLES).not.toContain(
+      'html[data-mui-plus="on"][data-mui-skin="oled"] [role="menu"]',
+    );
     expect(POLISH_STYLES).toContain('::-webkit-scrollbar-track');
 
     // Leaving /messages cleans up everything

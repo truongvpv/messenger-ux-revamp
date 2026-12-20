@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Messenger (test page)</title>
+    <style>
+      body {
+        margin: 0;
+        background: #ffffff;
+        font: 14px sans-serif;
+      }
+      .app {
+        display: flex;
+        height: 100vh;
+      }
+      [role='navigation'] {
+        width: 320px;
+        overflow: auto;
+      }
+      [role='main'] {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+      }
+      [role='main'] [role='grid'] {
+        flex: 1;
+        overflow: auto;
+      }
+      [role='textbox'] {
+        min-height: 40px;
+        border: 1px solid #ccc;
+        margin: 8px;
+        padding: 6px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="mount_0_0_test">
+      <div class="app">
+        <div role="navigation" aria-label="Chats">
+          <h2>Chats</h2>
+          <div role="grid">
+            <div role="row">
+              <div>
+                <a href="/messages/t/1/"><span>Alice</span></a>
+              </div>
+            </div>
+            <div role="row">
+              <div>
+                <a href="/messages/t/2/"><span>Bob</span></a>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div role="main">
+          <header>
+            <h2>Alice</h2>
+            <div role="button" tabindex="0" aria-label="Conversation information">i</div>
+          </header>
+          <div role="grid">
+            <div role="row"><span>Hello there</span></div>
+            <div role="row"><span>Anyone home?</span></div>
+          </div>
+          <div role="textbox" contenteditable="true" aria-label="Message"></div>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

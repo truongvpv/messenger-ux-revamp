@@ -2,11 +2,11 @@
 
 Chromium Manifest V3 extension that upgrades `https://www.facebook.com/messages/*` (and `/messenger_media/*`) in-place while preserving Facebook Messenger's native layout and 100% of its chat features.
 
-## Features (v1.2.0)
+## Features (v1.2.2)
 
-- **OLED Pure Black Theme:** Switch the entire Messenger workspace (`Native+` ↔ `OLED Black`) to true `#000000` OLED black with crisp hairline dividers, dark popovers, and zero unused root page scrollbar.
+- **Themes (`Native+`, `OLED Black`, `Midnight`, `Graphite`, `Mocha`):** Keep Facebook's own colors, or switch the entire Messenger workspace to a dark palette: true `#000000` OLED black, deep navy, graphite or warm mocha, with crisp hairline dividers, dark popovers, and zero unused root page scrollbar.
 - **Focus / Zen Mode (`Show` | `Auto` | `Hide` Top Bar):** Reclaim full 100% viewport height by hiding Facebook's top navigation bar or using `Auto` mode — hover the top edge of the window to smoothly slide the top bar down as a floating overlay without shifting layout.
-- **Privacy Shield (`Off` | `On`, `Option+B` / `Alt+B`):** Instantly blur the conversation list, chat header, messages, composer, and right sidebar; hover any individual row, message, or panel to peek clearly.
+- **Privacy Shield (`Off` | `Auto` | `On`, `Option+B` / `Alt+B`):** Instantly blur the conversation list, chat header, messages, composer, and right sidebar; hover any individual row, message, or panel to peek clearly. `Auto` blurs by itself when the window loses focus and after a set number of idle seconds, then clears when you come back.
 - **Custom Fixed Wallpapers + Frosted Glass Blur:** Upload independent custom backgrounds for both Left and Right sidebars with an interactive **5:8 Crop Studio** (drag-to-pan, zoom slider + scroll zoom, live darken overlay, and `0–16px` frosted glass blur). Backgrounds stay `position: fixed` and work cleanly across regular chats and Community / Broadcast Channels.
 - **Collapsible Left Sidebar Rail + Floating Hover Tooltips:** Hover `"Đoạn chat"` / `"Chats"` to morph into the collapse button (or toggle in popup) and fold the chat list into a sleek `92px` avatar rail with a morphing search pill and theme-matched floating hover tooltips (name, online dot, unread indicator, and latest message preview).
 - **Persistent Right Sidebar State & Smooth Transitions:** Smooth width + slide animations only when clicking `"i"`; keeps your open/closed preference consistently across conversation switches without re-animating.
@@ -18,6 +18,10 @@ Chromium Manifest V3 extension that upgrades `https://www.facebook.com/messages/
 - **Quick-Like Confirmation (Anti-Misclick):** Prevents accidental single clicks on the quick-like 👍 / custom chat emoji button with a brief confirmation pill — click twice to send, or press & hold to grow and send the giant Like natively.
 - **Single-Menu Right-Click Shortcuts & Animations:** Right-click any conversation for its native `"..."` menu or any message for its reaction picker (`Shift + Right-Click` preserves the browser menu), with smooth enter/exit animations and reliable click-outside dismissal for all popovers (including message 3-dots menus).
 - **Floating Settings Panel with 0.5s Feature Tooltips:** Click the extension icon for a clean monochrome control panel with delayed hover descriptions and strict Messenger-only route scoping (`/messages*`, `/messenger_media*`, `/messenger_video*`).
+
+## Languages
+
+Features that find parts of Messenger by their text label (the right sidebar, the collapsible left rail, the photo viewer) are checked in Vietnamese and English. Spanish, French, German, Portuguese, Italian and Indonesian labels are included but not yet confirmed on Facebook in those languages, and other languages are not covered; a label that is not recognised only leaves that feature inactive. See [docs/LOCALES.md](docs/LOCALES.md) to confirm or add a language.
 
 ## Load in Chrome / Edge / Brave / Arc
 
@@ -34,7 +38,10 @@ npm run build
 
 ```bash
 npm test          # Run Vitest unit & UI test suite
+npm run test:e2e  # Run the built extension in real Chromium against a Messenger look-alike page
 npm run typecheck # Run TypeScript strict typecheck
+npm run lint      # Run ESLint
+npm run format    # Format with Prettier (format:check to verify only)
 npm run build     # Build MV3 extension bundle into dist/
 npm run pack      # Build + validate manifest limits + zip for Chrome Web Store
 ```

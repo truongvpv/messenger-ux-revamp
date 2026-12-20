@@ -1,0 +1,283 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  chromium,
+  expect,
+  test,
+  type BrowserContext,
+  type Page,
+  type Worker,
+} from '@playwright/test';
+import { MSG_TOGGLE_SETTINGS_MODAL } from '../src/shared/messages';
+
+/**
+ * Runs the built extension (dist/) in real Chromium. Messenger itself is replaced by a small page
+ * with the same landmarks (see fixtures/messenger.html), served for every www.facebook.com URL, so
+ * the real content scripts run on it without a Facebook account or any network access.
+ *
+ * Playwright makes every tab report that it has focus and is visible, so "the window lost focus" is
+ * simulated by dispatching the blur event. Idle time, mouse input, storage and CSS are all real.
+ */
+
+const EXTENSION_DIR = path.resolve('dist');
+const PAGE_HTML = fs.readFileSync(path.resolve('e2e/fixtures/messenger.html'), 'utf8');
+const SETTINGS_KEY = 'mui_plus_settings';
+const MODAL_HOST = '#mui-settings-modal-host';
+
+let context: BrowserContext;
+let worker: Worker;
+let profileDir: string;
+
+test.beforeAll(async () => {
+  expect(fs.existsSync(path.join(EXTENSION_DIR, 'manifest.json')), 'run npm run build first').toBe(
+    true,
+  );
+  profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mui-e2e-'));
+  context = await chromium.launchPersistentContext(profileDir, {
+    channel: 'chromium',
+    headless: true,
+    args: [`--disable-extensions-except=${EXTENSION_DIR}`, `--load-extension=${EXTENSION_DIR}`],
+  });
+  worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+  await context.route('https://www.facebook.com/**', (route) =>
+    route.fulfill({ contentType: 'text/html', body: PAGE_HTML }),
+  );
+});
+
+test.afterAll(async () => {
+  await context.close();
+  fs.rmSync(profileDir, { recursive: true, force: true });
+});
+
+test.beforeEach(async () => {
+  await worker.evaluate(() => chrome.storage.local.clear());
+});
+
+test.afterEach(async () => {
+  for (const page of context.pages()) {
+    if (page.url().startsWith('https://www.facebook.com')) await page.close();
+  }
+});
+
+async function saveSettings(patch: Record<string, unknown>): Promise<void> {
+  await worker.evaluate(
+    async ({ key, values }) => {
+      const stored = (await chrome.storage.local.get(key))[key] ?? {};
+      await chrome.storage.local.set({ [key]: { ...stored, ...values } });
+    },
+    { key: SETTINGS_KEY, values: patch },
+  );
+}
+
+async function readSettings(): Promise<Record<string, unknown>> {
+  return worker.evaluate(
+    async (key) => (await chrome.storage.local.get(key))[key] ?? {},
+    SETTINGS_KEY,
+  );
+}
+
+async function openMessenger(route = '/messages/t/1/'): Promise<Page> {
+  const page = await context.newPage();
+  await page.goto(`https://www.facebook.com${route}`);
+  return page;
+}
+
+/** What the extension icon does: ask the Messenger tab to open or close the settings dialog. */
+async function toggleSettingsModal(): Promise<void> {
+  const answered = await worker.evaluate(async (type) => {
+    for (const tab of await chrome.tabs.query({})) {
+      if (tab.id === undefined) continue;
+      try {
+        const res = (await chrome.tabs.sendMessage(tab.id, { type })) as
+          { ok?: boolean } | undefined;
+        if (res?.ok) return true;
+      } catch {
+        // Not a Messenger tab
+      }
+    }
+    return false;
+  }, MSG_TOGGLE_SETTINGS_MODAL);
+  expect(answered).toBe(true);
+}
+
+const root = (page: Page) => page.locator('html');
+const mainBackground = (page: Page) =>
+  page.evaluate(() => getComputedStyle(document.querySelector('[role="main"]')!).backgroundColor);
+
+test.describe('page scope', () => {
+  test('adds its styles on Messenger and removes them when the route leaves it', async () => {
+    const page = await openMessenger();
+    await expect(root(page)).toHaveAttribute('data-mui-plus', 'on');
+    // The test page lists two chats
+    await expect(page.locator('[data-mui-chat-card="true"]')).toHaveCount(2);
+
+    await page.evaluate(() => history.pushState({}, '', '/'));
+    await expect(root(page)).not.toHaveAttribute('data-mui-plus', 'on');
+
+    await page.evaluate(() => history.pushState({}, '', '/messages/t/2/'));
+    await expect(root(page)).toHaveAttribute('data-mui-plus', 'on');
+  });
+
+  test('does nothing on a Facebook page that is not Messenger', async () => {
+    const page = await openMessenger('/');
+    await page.waitForTimeout(600);
+    await expect(root(page)).not.toHaveAttribute('data-mui-plus', 'on');
+  });
+});
+
+test.describe('themes', () => {
+  const themes = [
+    ['oled', 'rgb(0, 0, 0)'],
+    ['midnight', 'rgb(11, 16, 32)'],
+    ['graphite', 'rgb(18, 19, 21)'],
+    ['mocha', 'rgb(20, 16, 14)'],
+  ] as const;
+
+  test('paints each dark theme with its own colours, live, and Native+ leaves the page alone', async () => {
+    const page = await openMessenger();
+    await expect(root(page)).toHaveAttribute('data-mui-skin', 'native-plus');
+    expect(await mainBackground(page)).not.toBe('rgb(11, 16, 32)');
+
+    for (const [skin, background] of themes) {
+      await saveSettings({ skin });
+      await expect(root(page)).toHaveAttribute('data-mui-skin', skin);
+      await expect.poll(() => mainBackground(page), { message: skin }).toBe(background);
+    }
+
+    await saveSettings({ skin: 'native-plus' });
+    await expect(root(page)).toHaveAttribute('data-mui-skin', 'native-plus');
+    await expect.poll(() => mainBackground(page)).not.toBe('rgb(20, 16, 14)');
+  });
+});
+
+test.describe('privacy auto mode', () => {
+  test('blurs after the idle time and clears when the mouse moves', async () => {
+    const page = await openMessenger();
+    await saveSettings({
+      privacyMode: 'auto',
+      privacyIdleSeconds: 1,
+      privacyBlurOnFocusLoss: false,
+    });
+
+    await expect(root(page)).toHaveAttribute('data-mui-privacy', 'on', { timeout: 5_000 });
+    await page.mouse.move(240, 180);
+    await expect(root(page)).not.toHaveAttribute('data-mui-privacy', 'on');
+  });
+
+  test('blurs when the window loses focus and clears when it comes back', async () => {
+    const page = await openMessenger();
+    await saveSettings({
+      privacyMode: 'auto',
+      privacyIdleSeconds: 0,
+      privacyBlurOnFocusLoss: true,
+    });
+    await expect(root(page)).not.toHaveAttribute('data-mui-privacy', 'on');
+
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await expect(root(page)).toHaveAttribute('data-mui-privacy', 'on');
+
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(root(page)).not.toHaveAttribute('data-mui-privacy', 'on');
+  });
+
+  test('does not blur when the user clicks into an iframe of the page', async () => {
+    const page = await openMessenger();
+    await saveSettings({
+      privacyMode: 'auto',
+      privacyIdleSeconds: 0,
+      privacyBlurOnFocusLoss: true,
+    });
+    await page.evaluate(() => {
+      const frame = document.createElement('iframe');
+      frame.id = 'embedded';
+      frame.srcdoc = '<button id="inside">x</button>';
+      frame.style.cssText = 'position:fixed;right:10px;bottom:10px;width:200px;height:80px;';
+      document.body.appendChild(frame);
+    });
+
+    await page.frameLocator('#embedded').locator('#inside').click();
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe('embedded');
+    await page.waitForTimeout(300);
+    await expect(root(page)).not.toHaveAttribute('data-mui-privacy', 'on');
+
+    // A blur with no iframe involved still blurs
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await expect(root(page)).toHaveAttribute('data-mui-privacy', 'on');
+  });
+
+  test('stays clear in Off mode when the window loses focus', async () => {
+    const page = await openMessenger();
+    await saveSettings({ privacyMode: 'off', privacyBlurOnFocusLoss: true });
+    await expect(root(page)).toHaveAttribute('data-mui-plus', 'on');
+
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await page.waitForTimeout(300);
+    await expect(root(page)).not.toHaveAttribute('data-mui-privacy', 'on');
+  });
+});
+
+test.describe('settings dialog', () => {
+  const activeElementId = (page: Page) => page.evaluate(() => document.activeElement?.id ?? '');
+
+  test('takes focus, keeps Tab inside, and gives focus back on Escape', async () => {
+    const page = await openMessenger();
+    await expect(root(page)).toHaveAttribute('data-mui-plus', 'on');
+    await page.locator('[role="textbox"]').focus();
+
+    await toggleSettingsModal();
+    await expect(page.locator(`${MODAL_HOST} .mui-settings-card`)).toBeVisible();
+    await expect.poll(() => activeElementId(page)).toBe('mui-settings-modal-host');
+
+    const visited = new Set<string>();
+    for (let i = 0; i < 45; i++) {
+      await page.keyboard.press('Tab');
+      expect(await activeElementId(page), `after ${i + 1} Tab presses`).toBe(
+        'mui-settings-modal-host',
+      );
+      visited.add(
+        await page.evaluate(() => {
+          const inside = document.querySelector('#mui-settings-modal-host')?.shadowRoot
+            ?.activeElement;
+          return `${inside?.tagName}:${inside?.getAttribute('aria-label') ?? inside?.textContent ?? ''}`;
+        }),
+      );
+    }
+    expect(visited.size, 'Tab should move through the controls, not stay on one').toBeGreaterThan(
+      5,
+    );
+
+    await page.keyboard.press('Escape');
+    await expect(page.locator(MODAL_HOST)).toHaveCount(0);
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.getAttribute('role')))
+      .toBe('textbox');
+  });
+
+  test('changes the theme and the privacy mode from the dialog and saves them', async () => {
+    const page = await openMessenger();
+    await expect(root(page)).toHaveAttribute('data-mui-plus', 'on');
+    await toggleSettingsModal();
+    const modal = page.locator(MODAL_HOST);
+
+    await modal.getByRole('button', { name: 'Midnight' }).click();
+    await expect(root(page)).toHaveAttribute('data-mui-skin', 'midnight');
+    await expect.poll(() => mainBackground(page)).toBe('rgb(11, 16, 32)');
+
+    await modal
+      .getByRole('group', { name: 'Privacy shield' })
+      .getByRole('button', { name: 'Auto' })
+      .click();
+    const idle = modal.getByLabel('Idle seconds');
+    await idle.fill('1');
+    await idle.press('Tab');
+    await expect.poll(async () => (await readSettings()).privacyIdleSeconds).toBe(1);
+    expect((await readSettings()).privacyMode).toBe('auto');
+    expect((await readSettings()).skin).toBe('midnight');
+
+    await page.keyboard.press('Escape');
+    await expect(page.locator(MODAL_HOST)).toHaveCount(0);
+    await expect(root(page)).toHaveAttribute('data-mui-privacy', 'on', { timeout: 6_000 });
+  });
+});

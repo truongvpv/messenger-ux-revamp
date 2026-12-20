@@ -25,8 +25,9 @@ const MAX_SCALE = 5;
 const NATIVE_MAX_SCALE = 4;
 const ZOOM_STEP = 0.4;
 
-const VIDEO_OR_STICKER_LABEL_RX =
-  /(phát video|play video|\bvideo\b|\bgif\b|nhãn dán|sticker|biểu tượng cảm xúc|emoji|ảnh đại diện|profile picture)/i;
+// Vietnamese and English are verified; the rest are best-effort (see docs/LOCALES.md).
+export const VIDEO_OR_STICKER_LABEL_RX =
+  /(phát video|play video|\bvideo\b|\bgif\b|nhãn dán|sticker|biểu tượng cảm xúc|emoji|ảnh đại diện|profile picture|reproducir v[ií]deo|lire la vid[ée]o|video abspielen|reproduzir v[ií]deo|riproduci video|putar video|pegatina|autocollant|aufkleber|figurinha|adesivo|stiker|foto de perfil|photo de profil|profilbild|foto do perfil|foto del profilo|foto profil)/i;
 
 function isElementVisible(el: HTMLElement): boolean {
   if (isElementCssOrAttrHidden(el)) return false;

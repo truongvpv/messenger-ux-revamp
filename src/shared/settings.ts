@@ -228,10 +228,17 @@ export function subscribeSettings(cb: (next: PolishSettings) => void): () => voi
   }
 }
 
+/**
+ * The wallpaper is placed inside `url("...")` in a stylesheet, so only a plain base64 raster image
+ * is accepted: no quotes, parentheses, spaces, backslashes or line breaks that could end the string.
+ */
+const WALLPAPER_DATA_URL_RX =
+  /^data:image\/(?:png|jpe?g|webp|gif|avif);base64,[A-Za-z0-9+/_-]+={0,2}$/;
+
 function normalizeSidebarBg(raw: unknown): SidebarBackground | null {
   if (!raw || typeof raw !== 'object') return null;
   const obj = raw as Partial<SidebarBackground>;
-  if (typeof obj.dataUrl !== 'string' || !obj.dataUrl.startsWith('data:image/')) {
+  if (typeof obj.dataUrl !== 'string' || !WALLPAPER_DATA_URL_RX.test(obj.dataUrl)) {
     return null;
   }
   const rawDim =

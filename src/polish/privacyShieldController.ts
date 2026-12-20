@@ -228,7 +228,13 @@ export function createPrivacyShieldController(
 
     const mode = options.getMode();
     const autoNow = isAutoActive();
-    if (autoNow && !wasAuto) lastActivity = Date.now();
+    if (autoNow && !wasAuto) {
+      lastActivity = Date.now();
+      // No blur event fires for a window that never had focus (a tab opened in the background),
+      // so ask for the current state when Auto starts.
+      const withoutFocus = doc.hidden || (typeof doc.hasFocus === 'function' && !doc.hasFocus());
+      if (withoutFocus && options.getBlurOnFocusLoss()) autoReason = 'focus';
+    }
     if (!autoNow) autoReason = null;
     wasAuto = autoNow;
     scheduleIdleTimer();
@@ -243,9 +249,14 @@ export function createPrivacyShieldController(
     syncPrivacyRegions(active);
   };
 
+  /** Clicking into an iframe fires blur on the window, but the window still has focus. */
+  const focusMovedIntoFrame = (): boolean =>
+    doc.activeElement?.tagName === 'IFRAME' && typeof doc.hasFocus === 'function' && doc.hasFocus();
+
   const onFocusLost = (): void => {
     if (!isAutoActive() || !options.getBlurOnFocusLoss()) return;
     if (autoReason === 'manual') return;
+    if (focusMovedIntoFrame()) return;
     autoReason = 'focus';
     applyPrivacyAttr();
   };

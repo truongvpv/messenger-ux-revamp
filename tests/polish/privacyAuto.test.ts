@@ -50,6 +50,8 @@ describe('polish/privacyShieldController: auto mode', () => {
     document.body.innerHTML =
       '<div role="main"><div role="grid"><div role="row">hi</div></div></div>';
     document.documentElement.removeAttribute('data-mui-privacy');
+    // A normal, focused window unless a test says otherwise
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
   });
 
   afterEach(() => {
@@ -114,6 +116,73 @@ describe('polish/privacyShieldController: auto mode', () => {
       expect(document.getElementById(PRIVACY_TOAST_ID)?.getAttribute('data-visible')).not.toBe(
         'true',
       );
+    });
+  });
+
+  describe('focus moving into an embedded frame', () => {
+    const focusFrame = (): HTMLIFrameElement => {
+      const frame = document.createElement('iframe');
+      document.body.appendChild(frame);
+      frame.focus();
+      return frame;
+    };
+
+    it('does not blur when focus only moves into an iframe of the page', () => {
+      setup();
+      const frame = focusFrame();
+      expect(document.activeElement).toBe(frame);
+
+      // The window still has focus: the browser fires blur because the frame took it over
+      window.dispatchEvent(new Event('blur'));
+      expect(shield()).toBeNull();
+    });
+
+    it('still blurs when the window really loses focus while an iframe is active', () => {
+      setup();
+      focusFrame();
+      vi.mocked(document.hasFocus).mockReturnValue(false);
+
+      window.dispatchEvent(new Event('blur'));
+      expect(shield()).toBe('on');
+    });
+  });
+
+  describe('starting without focus', () => {
+    it('blurs at once when Messenger opens in a window that does not have focus', () => {
+      vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+      setup();
+      expect(shield()).toBe('on');
+
+      window.dispatchEvent(new Event('focus'));
+      expect(shield()).toBeNull();
+    });
+
+    it('blurs at once when Messenger opens in a hidden tab', () => {
+      setDocumentHidden(true);
+      document.documentElement.removeAttribute('data-mui-privacy');
+      setup();
+      expect(shield()).toBe('on');
+    });
+
+    it('does not blur at start when the window has focus', () => {
+      setup();
+      expect(shield()).toBeNull();
+    });
+
+    it('does not blur at start when blurring on focus loss is switched off', () => {
+      vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+      setup({ blurOnFocusLoss: false });
+      expect(shield()).toBeNull();
+    });
+
+    it('blurs when the user switches to Auto while the window has no focus', () => {
+      vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+      const { config } = setup({ mode: 'off' });
+      expect(shield()).toBeNull();
+
+      config.mode = 'auto';
+      ctrl!.sync();
+      expect(shield()).toBe('on');
     });
   });
 

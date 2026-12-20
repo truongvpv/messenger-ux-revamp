@@ -438,16 +438,12 @@ export function createPolishController(doc: Document = document): PolishControll
 
   return {
     async start() {
-      const [loadedSettings, loadedRightBg, loadedLeftBg] = await Promise.all([
-        getSettings(),
-        getRightSidebarBg(),
-        getLeftSidebarBg(),
-      ]);
-      settings = loadedSettings;
-      rightSidebarBg = loadedRightBg;
-      leftSidebarBg = loadedLeftBg;
+      // Listen before reading: a value saved while the first read is under way is newer than what
+      // that read returns, so it must not be overwritten by it.
+      const changedWhileLoading = new Set<'settings' | 'rightBg' | 'leftBg'>();
 
       unsubSettings = subscribeSettings((next) => {
+        changedWhileLoading.add('settings');
         settings = next;
         if (!routeGuard?.isActive()) return;
         if (!settings.enabled) {
@@ -458,16 +454,27 @@ export function createPolishController(doc: Document = document): PolishControll
       });
 
       unsubRightBg = subscribeRightSidebarBg((bg) => {
+        changedWhileLoading.add('rightBg');
         rightSidebarBg = bg;
         if (!routeGuard?.isActive()) return;
         applyBackgroundStyles();
       });
 
       unsubLeftBg = subscribeLeftSidebarBg((bg) => {
+        changedWhileLoading.add('leftBg');
         leftSidebarBg = bg;
         if (!routeGuard?.isActive()) return;
         applyBackgroundStyles();
       });
+
+      const [loadedSettings, loadedRightBg, loadedLeftBg] = await Promise.all([
+        getSettings(),
+        getRightSidebarBg(),
+        getLeftSidebarBg(),
+      ]);
+      if (!changedWhileLoading.has('settings')) settings = loadedSettings;
+      if (!changedWhileLoading.has('rightBg')) rightSidebarBg = loadedRightBg;
+      if (!changedWhileLoading.has('leftBg')) leftSidebarBg = loadedLeftBg;
 
       settingsModalController = createSettingsModalController(doc);
       settingsModalController.start();

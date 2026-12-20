@@ -17,7 +17,9 @@ export interface LeftSidebarController {
   destroy: () => void;
 }
 
-const CHATS_HEADING_RX = /^(đoạn chat|chats)$/i;
+// Vietnamese and English are verified; the rest are best-effort (see docs/LOCALES.md).
+export const CHATS_HEADING_RX =
+  /^(đoạn chat|chats?|discussions|conversas|conversaciones|unterhaltungen)$/i;
 const SEARCH_LABEL_RX = /(tìm kiếm|search)/i;
 const STATUS_NOISE_RX = /^(đang hoạt động|active now|hoạt động .+|active .+)$/i;
 const LEFT_TRANSITION_MS = 460;

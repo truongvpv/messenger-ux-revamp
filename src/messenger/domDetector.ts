@@ -5,7 +5,19 @@ export interface ChatRowCardRef {
   isActive: boolean;
 }
 
-const INFO_BUTTON_PATTERNS = [
+// Facebook words these labels differently in every language. Vietnamese and English come from the
+// real site; Spanish, French, German, Portuguese, Italian and Indonesian are best-effort and still
+// need confirming on Facebook in that language (see docs/LOCALES.md). A label that does not match
+// only leaves the feature that depends on it inactive.
+export const INFO_BUTTON_PATTERNS = [
+  /informaci[oó]n de la conversaci[oó]n/i,
+  /informaci[oó]n del chat/i,
+  /informations? sur la (?:conversation|discussion)/i,
+  /chat-?informationen/i,
+  /unterhaltungsinformationen/i,
+  /informa[cç][õo]es d[ao] (?:conversa|chat)/i,
+  /informazioni sulla (?:conversazione|chat)/i,
+  /\binfo(?:rmasi)? (?:percakapan|obrolan|chat)\b/i,
   /thông tin về cuộc trò chuyện/i,
   /thông tin về đoạn chat/i,
   /thông tin đoạn chat/i,
@@ -26,7 +38,13 @@ const INFO_BUTTON_PATTERNS = [
   /chat info/i,
 ];
 
-const INFO_BUTTON_OPEN_LABEL_PATTERNS = [
+export const INFO_BUTTON_OPEN_LABEL_PATTERNS = [
+  /cerrar informaci[oó]n/i,
+  /fermer les informations/i,
+  /informationen schlie[ßs]en/i,
+  /fechar informa[cç][õo]es/i,
+  /chiudi informazioni/i,
+  /tutup info/i,
   /đóng thông tin/i,
   /close conversation/i,
   /close chat/i,
@@ -34,7 +52,31 @@ const INFO_BUTTON_OPEN_LABEL_PATTERNS = [
   /close community/i,
 ];
 
-const RIGHT_SIDEBAR_SECTION_PATTERNS = [
+export const RIGHT_SIDEBAR_SECTION_PATTERNS = [
+  /personalizar (?:el )?chat/i,
+  /contenido multimedia y archivos/i,
+  /privacidad y soporte/i,
+  /miembros del chat/i,
+  /personnaliser la (?:conversation|discussion)/i,
+  /m[ée]dias? et fichiers/i,
+  /confidentialit[ée] et assistance/i,
+  /membres de la (?:conversation|discussion)/i,
+  /chat anpassen/i,
+  /medien, dateien und links/i,
+  /datenschutz und support/i,
+  /chatmitglieder/i,
+  /personalizar conversa/i,
+  /m[ií]dia e arquivos/i,
+  /privacidade e suporte/i,
+  /membros d[ao] (?:conversa|chat)/i,
+  /personalizza chat/i,
+  /file multimediali e file/i,
+  /privacy e supporto/i,
+  /membri della chat/i,
+  /sesuaikan chat/i,
+  /media dan file/i,
+  /privasi (?:&|dan) dukungan/i,
+  /anggota chat/i,
   /thông tin về đoạn chat/i,
   /thông tin về kênh/i,
   /thông tin về cộng đồng/i,
@@ -62,7 +104,8 @@ function normalizePath(href: string): string {
   return m ? m[0].replace(/\/+$/, '') : '';
 }
 
-const CHAT_NAV_LABEL_RX = /^(đoạn chat|chats|thread list|danh sách đoạn chat)$/i;
+export const CHAT_NAV_LABEL_RX =
+  /^(đoạn chat|chats?|thread list|danh sách đoạn chat|discussions|conversas|conversaciones|unterhaltungen)$/i;
 
 export function isElementCssOrAttrHidden(el: Element): boolean {
   if (!el.isConnected) return true;
@@ -234,7 +277,8 @@ export function findChatRowCards(doc: Document): ChatRowCardRef[] {
   return results;
 }
 
-const RIGHT_SIDEBAR_BACK_LABEL_RX = /^(quay lại|back)\b/i;
+export const RIGHT_SIDEBAR_BACK_LABEL_RX =
+  /^(quay lại|back|atrás|volver|retour|zurück|voltar|indietro|kembali)(?![\p{L}])/iu;
 
 function isElementRenderedForSidebar(el: HTMLElement, doc: Document): boolean {
   if (isElementCssOrAttrHidden(el)) return false;

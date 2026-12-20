@@ -22,7 +22,9 @@ export interface LeftSearchOverlayManager {
   clear: (doc: Document) => void;
 }
 
-const SEARCH_BACK_BTN_RX = /(quay lại|đóng tìm kiếm|back|close search|exit search)/i;
+// Vietnamese and English are verified; the rest are best-effort (see docs/LOCALES.md).
+export const SEARCH_BACK_BTN_RX =
+  /(quay lại|đóng tìm kiếm|back|close search|exit search|atrás|volver|cerrar búsqueda|retour|fermer la recherche|zurück|suche schlie|voltar|fechar pesquisa|indietro|chiudi ricerca|kembali|tutup pencarian)/i;
 const SEARCH_SECTION_HEADING_RX =
   /^(nội dung tìm kiếm mới đây|tìm kiếm gần đây|danh bạ của bạn|kết quả tìm kiếm|tìm kiếm tin nhắn|tin nhắn|nhóm chat|khác|recent searches|more people|contacts|people|group chats|messages|search messages)/i;
 

@@ -148,6 +148,18 @@ export function createSettingsModalController(doc: Document = document): Setting
   let closeTimer: ReturnType<typeof setTimeout> | null = null;
   let openRaf: number | null = null;
   let pointerDownOnBackdrop = false;
+  let returnFocusEl: HTMLElement | null = null;
+
+  /** Gives focus back to what had it before the dialog opened, unless the user moved it elsewhere. */
+  const restoreFocus = (): void => {
+    const target = returnFocusEl;
+    returnFocusEl = null;
+    if (!target || !target.isConnected) return;
+    const active = doc.activeElement;
+    if (active && active !== doc.body && active !== doc.documentElement && active !== hostEl)
+      return;
+    target.focus({ preventScroll: true });
+  };
 
   const clearTimers = (): void => {
     if (closeTimer !== null) {
@@ -162,6 +174,7 @@ export function createSettingsModalController(doc: Document = document): Setting
 
   const unmountDom = (): void => {
     clearTimers();
+    restoreFocus();
     if (mountEl) {
       render(null, mountEl);
       mountEl = null;
@@ -178,6 +191,7 @@ export function createSettingsModalController(doc: Document = document): Setting
     if (!openState && !hostEl) return;
     clearTimers();
     openState = false;
+    restoreFocus();
 
     if (immediate || !backdropEl) {
       unmountDom();
@@ -203,6 +217,9 @@ export function createSettingsModalController(doc: Document = document): Setting
 
     unmountDom();
 
+    const active = doc.activeElement;
+    returnFocusEl = active instanceof HTMLElement && active !== doc.body ? active : null;
+
     const host = doc.createElement('div');
     host.id = SETTINGS_MODAL_HOST_ID;
     host.setAttribute('role', 'dialog');
@@ -219,6 +236,8 @@ export function createSettingsModalController(doc: Document = document): Setting
 
     const card = doc.createElement('div');
     card.className = 'mui-settings-card';
+    // Focusable by script only: gives the dialog somewhere to take focus without a visible ring.
+    card.tabIndex = -1;
 
     const scrollWrap = doc.createElement('div');
     scrollWrap.className = 'mui-settings-scroll';
@@ -242,9 +261,36 @@ export function createSettingsModalController(doc: Document = document): Setting
       pointerDownOnBackdrop = false;
     });
 
+    // Tab stays inside the dialog: it wraps from the last control to the first and back
+    const keepTabInside = (keyEvt: KeyboardEvent): void => {
+      const stops = Array.from(
+        shadow.querySelectorAll<HTMLElement>(
+          'a[href], button, input, select, textarea, [tabindex]',
+        ),
+      ).filter((el) => !(el as HTMLButtonElement).disabled && el.tabIndex >= 0);
+      if (stops.length === 0) {
+        keyEvt.preventDefault();
+        card.focus({ preventScroll: true });
+        return;
+      }
+      const first = stops[0];
+      const last = stops[stops.length - 1];
+      const current = shadow.activeElement;
+      if (keyEvt.shiftKey) {
+        if (!current || current === first || current === card) {
+          keyEvt.preventDefault();
+          last.focus();
+        }
+      } else if (current === last) {
+        keyEvt.preventDefault();
+        first.focus();
+      }
+    };
+
     // Prevent keystrokes inside the settings modal from bubbling into Facebook shortcuts
     shadow.addEventListener('keydown', (e) => {
       const keyEvt = e as KeyboardEvent;
+      if (keyEvt.key === 'Tab') keepTabInside(keyEvt);
       if (keyEvt.key !== 'Escape') {
         keyEvt.stopPropagation();
       }
@@ -265,6 +311,8 @@ export function createSettingsModalController(doc: Document = document): Setting
       }),
       mount,
     );
+
+    card.focus({ preventScroll: true });
 
     if (typeof requestAnimationFrame === 'function') {
       openRaf = requestAnimationFrame(() => {

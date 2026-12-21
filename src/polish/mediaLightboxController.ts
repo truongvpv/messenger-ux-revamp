@@ -108,7 +108,7 @@ export function findNativeMediaViewerImage(doc: Document): HTMLImageElement | nu
   const vw = doc.documentElement?.clientWidth || window.innerWidth || 1280;
   const vh = doc.documentElement?.clientHeight || window.innerHeight || 800;
 
-  // Skip when a video is playing in the media viewer
+  // Nothing to zoom while the viewer is showing a video
   const videos = Array.from(doc.querySelectorAll<HTMLVideoElement>('video'));
   for (const video of videos) {
     if (
@@ -118,9 +118,14 @@ export function findNativeMediaViewerImage(doc: Document): HTMLImageElement | nu
     ) {
       continue;
     }
+    // In a conversation the videos of the chat are on screen behind the viewer: only one inside
+    // the viewer's own layer means the viewer is showing a video
+    if (!onMediaRoute && video.closest('[role="main"]')) continue;
     if (!isElementVisible(video)) continue;
     const vr = video.getBoundingClientRect();
-    if (vr.width >= 160 && vr.height >= 120) return null;
+    if (vr.width < 160 || vr.height < 120) continue;
+    if (!onMediaRoute && !isInsideViewportOverlay(video, vw, vh)) continue;
+    return null;
   }
 
   const rawImgs = Array.from(doc.querySelectorAll<HTMLImageElement>('img'));

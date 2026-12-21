@@ -302,6 +302,36 @@ describe("polish/mediaLightboxController (zoom and rotate on Facebook's own phot
       expect(findNativeMediaViewerImage(document)).toBe(document.getElementById('photo'));
     });
 
+    it('still finds the photo when the chat has a video on screen behind the viewer', () => {
+      document.body.innerHTML = VIEWER.replace(
+        '<img id="chat-photo"',
+        '<video id="chat-video"></video><img id="chat-photo"',
+      );
+      layOut();
+      mockRect(document.getElementById('chat-video')!, {
+        left: 400,
+        top: 200,
+        width: 300,
+        height: 170,
+      });
+      expect(findNativeMediaViewerImage(document)).toBe(document.getElementById('photo'));
+    });
+
+    it('puts no rail on the viewer while it is playing a video', () => {
+      document.body.innerHTML = VIEWER.replace(
+        '<div id="stage">',
+        '<div id="stage"><video id="viewer-video"></video>',
+      );
+      layOut();
+      mockRect(document.getElementById('viewer-video')!, {
+        left: 380,
+        top: 11,
+        width: 519,
+        height: 692,
+      });
+      expect(findNativeMediaViewerImage(document)).toBeNull();
+    });
+
     it('finds nothing while only the chat is on screen (no overlay)', () => {
       document.body.innerHTML = VIEWER;
       layOut();

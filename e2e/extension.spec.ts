@@ -397,6 +397,20 @@ test.describe('settings dialog', () => {
 });
 
 test.describe('custom stickers', () => {
+  // The library lives in the page's IndexedDB, which outlives the page: start every test empty.
+  test.afterEach(async () => {
+    for (const page of context.pages()) {
+      if (!page.url().startsWith('https://www.facebook.com')) continue;
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) => {
+            const request = indexedDB.deleteDatabase('mui_stickers');
+            request.onsuccess = request.onerror = request.onblocked = () => resolve();
+          }),
+      );
+    }
+  });
+
   /** A white photo with a red square, as a PNG: the plain background should be cut away. */
   const photo = async (page: Page): Promise<Buffer> => {
     const base64 = await page.evaluate(() => {
@@ -444,7 +458,7 @@ test.describe('custom stickers', () => {
           'beforeend',
           `<div id="popup" role="dialog" style="position:fixed;left:20px;bottom:80px;width:360px;background:#242526;color:#fff">
             <div class="head"><div role="tablist"><div role="tab" aria-selected="true">A</div><div role="tab">B</div></div></div>
-            <div id="native-grid"><img alt="" src="data:," /><img alt="" src="data:," /><img alt="" src="data:," /></div>
+            <div id="native-grid" style="height:480px"><img alt="" src="data:," /><img alt="" src="data:," /><img alt="" src="data:," /></div>
           </div>`,
         );
       });
@@ -469,6 +483,11 @@ test.describe('custom stickers', () => {
       mimeType: 'image/png',
       buffer: await photo(page),
     });
+    // The picture opens in the editor first; nothing is saved until Add.
+    await expect(page.locator('.mui-se')).toBeVisible();
+    await expect(page.locator('.mui-st-item')).toHaveCount(0);
+    await expect(page.locator('[data-mode="outlined"]')).toHaveAttribute('aria-checked', 'true');
+    await page.locator('.mui-se [data-act="done"]').click();
     const item = page.locator('.mui-st-item img');
     await expect(item).toHaveCount(1);
     await expect
@@ -510,6 +529,81 @@ test.describe('custom stickers', () => {
     expect(pasted).toHaveLength(1);
     expect(pasted[0].type).toBe('image/png');
     expect(pasted[0].size).toBeGreaterThan(100);
+  });
+
+  test('the editor offers Original, No outline and Outlined, rotate and a crop box', async () => {
+    const page = await openMessenger();
+    await expect(root(page)).toHaveAttribute('data-mui-plus', 'on');
+    await addStickerPicker(page);
+    await page.click('#sticker-btn');
+    await page.locator('[data-mui-sticker-tab]').click();
+    await page.setInputFiles('[data-mui-sticker-input]', {
+      name: 'photo.png',
+      mimeType: 'image/png',
+      buffer: await photo(page),
+    });
+
+    const modes = page.locator('.mui-se [data-mode]');
+    await expect(modes).toHaveCount(3);
+    await expect(modes.locator('span')).toHaveText(['Original', 'No outline', 'Outlined']);
+    // square buttons, icon above the name
+    for (const box of await modes.evaluateAll((els) =>
+      els.map((e) => {
+        const r = e.getBoundingClientRect();
+        const icon = e.querySelector('svg')!.getBoundingClientRect();
+        const label = e.querySelector('span')!.getBoundingClientRect();
+        return { w: r.width, h: r.height, iconAboveLabel: icon.bottom <= label.top + 1 };
+      }),
+    )) {
+      expect(Math.abs(box.w - box.h)).toBeLessThan(2);
+      expect(box.iconAboveLabel).toBe(true);
+    }
+
+    await page.locator('[data-mode="original"]').click();
+    await page.locator('[data-act="rotate-right"]').click();
+
+    // Drag the real crop handle with the mouse: the picture is 160x200 after the turn.
+    const handle = page.locator('.mui-se-handle[data-handle="se"]');
+    const at = (await handle.boundingBox())!;
+    const x = at.x + at.width / 2;
+    const y = at.y + at.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - 60, y - 40, { steps: 6 });
+    await page.mouse.up();
+
+    await page.locator('.mui-se [data-act="done"]').click();
+    const item = page.locator('.mui-st-item img');
+    await expect(item).toHaveCount(1);
+    const size = await item.evaluate((img: HTMLImageElement) => {
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth;
+      c.height = img.naturalHeight;
+      const ctx = c.getContext('2d')!;
+      ctx.drawImage(img, 0, 0);
+      return { w: c.width, h: c.height, corner: Array.from(ctx.getImageData(0, 0, 1, 1).data) };
+    });
+    expect(size.w).toBeLessThan(160);
+    expect(size.h).toBeLessThan(200);
+    expect(size.w).toBeGreaterThan(60);
+    expect(size.corner).toEqual([255, 255, 255, 255]); // Original keeps the white background
+  });
+
+  test('Cancel leaves the library empty', async () => {
+    const page = await openMessenger();
+    await expect(root(page)).toHaveAttribute('data-mui-plus', 'on');
+    await addStickerPicker(page);
+    await page.click('#sticker-btn');
+    await page.locator('[data-mui-sticker-tab]').click();
+    await page.setInputFiles('[data-mui-sticker-input]', {
+      name: 'photo.png',
+      mimeType: 'image/png',
+      buffer: await photo(page),
+    });
+    await page.locator('.mui-se [data-act="cancel"]').click();
+    await expect(page.locator('.mui-se')).toHaveCount(0);
+    await expect(page.locator('.mui-st-item')).toHaveCount(0);
+    await expect(page.locator('.mui-st-add')).toBeVisible();
   });
 
   test('does not add the tab when the setting is off', async () => {

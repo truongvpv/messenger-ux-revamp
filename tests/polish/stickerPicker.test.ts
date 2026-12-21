@@ -8,7 +8,9 @@ import {
   STICKER_TAB_ATTR,
   type StickerPickerController,
 } from '../../src/polish/stickerPickerController';
+import type { StickerEditorDeps } from '../../src/polish/stickerEditor';
 import { stickerLibraryIconSvg } from '../../src/polish/stickerIcon';
+import { createPixelImage, type PixelImage } from '../../src/shared/stickerImage';
 import { createMemoryStickerStore, type StickerStore } from '../../src/shared/stickerStore';
 
 class FakeDataTransfer {
@@ -72,11 +74,35 @@ describe('polish/stickerPickerController', () => {
   let ctrl: StickerPickerController | null = null;
   let enabled = true;
   let store: StickerStore;
-  const processFile = vi.fn(async () => ({
-    blob: new Blob(['x'], { type: 'image/png' }),
-    width: 64,
-    height: 64,
-  }));
+  /** A 40x40 white picture with a red square: enough for the editor, no canvas needed. */
+  const decode = vi.fn(async (): Promise<PixelImage> => {
+    const img = createPixelImage(40, 40);
+    for (let p = 0; p < 1600; p++) img.data.set([255, 255, 255, 255], p * 4);
+    for (let y = 10; y < 30; y++)
+      for (let x = 10; x < 30; x++) img.data.set([220, 30, 30, 255], (y * 40 + x) * 4);
+    return img;
+  });
+  const editorDeps: StickerEditorDeps = {
+    decode,
+    encode: async (image) => ({
+      blob: new Blob(['x'], { type: 'image/png' }),
+      width: image.width,
+      height: image.height,
+    }),
+    paint: () => undefined,
+  };
+
+  /** Picks pictures through the add tile's file input, as the file dialog would. */
+  const pick = async (...files: File[]): Promise<void> => {
+    const input = q<HTMLInputElement>('[data-mui-sticker-input]');
+    Object.defineProperty(input, 'files', { value: files, configurable: true });
+    input.dispatchEvent(new Event('change'));
+    await flush();
+  };
+  const pressAdd = async (): Promise<void> => {
+    q('.mui-se [data-act="done"]').click();
+    await flush();
+  };
 
   const q = <T extends HTMLElement = HTMLElement>(sel: string): T => {
     const el = document.querySelector<T>(sel);
@@ -94,7 +120,7 @@ describe('polish/stickerPickerController', () => {
     ctrl = createStickerPickerController(document, {
       isEnabled: () => enabled,
       store,
-      processFile,
+      editor: editorDeps,
     });
     ctrl.start();
   };
@@ -205,51 +231,120 @@ describe('polish/stickerPickerController', () => {
     expect(q('#native-grid').hasAttribute(STICKER_HIDDEN_ATTR)).toBe(false);
   });
 
-  it('adds a picked picture to the grid, newest right after the add tile', async () => {
-    boot();
-    await openPopup();
-    q(`[${STICKER_TAB_ATTR}]`).click();
-    await flush();
+  describe('adding a sticker', () => {
+    const openTab = async (): Promise<void> => {
+      boot();
+      await openPopup();
+      q(`[${STICKER_TAB_ATTR}]`).click();
+      await flush();
+    };
 
-    const input = q<HTMLInputElement>('[data-mui-sticker-input]');
-    Object.defineProperty(input, 'files', { value: [png('one.png')], configurable: true });
-    input.dispatchEvent(new Event('change'));
-    await flush();
+    it('opens the editor instead of saving the picture straight away', async () => {
+      await openTab();
+      await pick(png('one.png'));
 
-    expect(processFile).toHaveBeenCalledTimes(1);
-    expect(await store.list()).toHaveLength(1);
-    const grid = q('.mui-st-grid');
-    expect(grid.children).toHaveLength(2);
-    expect(grid.children[1].querySelector('img')?.getAttribute('src')).toBe('blob:sticker');
-    expect(document.querySelector('.mui-st-empty')).toBeNull();
-  });
+      expect(decode).toHaveBeenCalledTimes(1);
+      expect(q('.mui-se')).not.toBeNull();
+      expect(document.querySelector('.mui-st-grid')).toBeNull();
+      expect(await store.list()).toHaveLength(0);
+      expect(q('#native-grid').hasAttribute(STICKER_HIDDEN_ATTR)).toBe(true);
+    });
 
-  it('skips files that are not pictures', async () => {
-    boot();
-    await openPopup();
-    q(`[${STICKER_TAB_ATTR}]`).click();
-    await flush();
-    const input = q<HTMLInputElement>('[data-mui-sticker-input]');
-    const text = new File(['hi'], 'a.txt', { type: 'text/plain' });
-    Object.defineProperty(input, 'files', { value: [text], configurable: true });
-    input.dispatchEvent(new Event('change'));
-    await flush();
-    expect(processFile).not.toHaveBeenCalled();
-  });
+    it('saves the sticker when Add is pressed and shows it right after the add tile', async () => {
+      await openTab();
+      await pick(png('one.png'));
+      await pressAdd();
 
-  it('tells the user when a picture cannot be made into a sticker', async () => {
-    processFile.mockRejectedValueOnce(new Error('bad'));
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    boot();
-    await openPopup();
-    q(`[${STICKER_TAB_ATTR}]`).click();
-    await flush();
-    const input = q<HTMLInputElement>('[data-mui-sticker-input]');
-    Object.defineProperty(input, 'files', { value: [png()], configurable: true });
-    input.dispatchEvent(new Event('change'));
-    await flush();
-    expect(q('.mui-st-status').textContent).toContain('Không tạo được sticker');
-    expect(await store.list()).toHaveLength(0);
+      expect(await store.list()).toHaveLength(1);
+      expect(document.querySelector('.mui-se')).toBeNull();
+      const grid = q('.mui-st-grid');
+      expect(grid.children).toHaveLength(2);
+      expect(grid.children[1].querySelector('img')?.getAttribute('src')).toBe('blob:sticker');
+      expect(document.querySelector('.mui-st-empty')).toBeNull();
+    });
+
+    it('saves nothing when the editor is cancelled', async () => {
+      await openTab();
+      await pick(png());
+      q('.mui-se [data-act="cancel"]').click();
+      await flush();
+
+      expect(await store.list()).toHaveLength(0);
+      expect(document.querySelector('.mui-se')).toBeNull();
+      expect(q('.mui-st-grid').children).toHaveLength(1);
+    });
+
+    it('goes through several pictures one editor at a time', async () => {
+      await openTab();
+      await pick(png('a.png'), png('b.png'));
+      expect(q('.mui-se-title').textContent).toBe('Edit sticker (1 of 2)');
+      await pressAdd();
+      expect(q('.mui-se-title').textContent).toBe('Edit sticker (2 of 2)');
+      expect(await store.list()).toHaveLength(1);
+      await pressAdd();
+
+      expect(await store.list()).toHaveLength(2);
+      expect(q('.mui-st-grid').children).toHaveLength(3);
+    });
+
+    it('Cancel drops the pictures that are still waiting', async () => {
+      await openTab();
+      await pick(png('a.png'), png('b.png'), png('c.png'));
+      await pressAdd();
+      q('.mui-se [data-act="cancel"]').click();
+      await flush();
+
+      expect(await store.list()).toHaveLength(1);
+      expect(document.querySelector('.mui-se')).toBeNull();
+    });
+
+    it('adds pictures dropped on the panel to the queue of an open editor', async () => {
+      await openTab();
+      await pick(png('a.png'));
+      const panel = q(`[${STICKER_PANEL_ATTR}]`);
+      const drop = new Event('drop', { bubbles: true, cancelable: true });
+      Object.defineProperty(drop, 'dataTransfer', { value: { files: [png('b.png')] } });
+      panel.dispatchEvent(drop);
+      await flush();
+      expect(q('.mui-se-title').textContent).toBe('Edit sticker (1 of 2)');
+    });
+
+    it('skips files that are not pictures', async () => {
+      await openTab();
+      await pick(new File(['hi'], 'a.txt', { type: 'text/plain' }));
+      expect(decode).not.toHaveBeenCalled();
+      expect(document.querySelector('.mui-se')).toBeNull();
+    });
+
+    it('tells the user when a picture cannot be opened, and carries on with the next', async () => {
+      decode.mockRejectedValueOnce(new Error('bad'));
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      await openTab();
+      await pick(png('bad.png'), png('good.png'));
+      expect(q('.mui-se-title').textContent).toBe('Edit sticker (2 of 2)');
+      await pressAdd();
+
+      expect(await store.list()).toHaveLength(1);
+      expect(q('.mui-st-status').textContent).toContain('Không mở được ảnh này');
+    });
+
+    it('closes the editor, and forgets the queue, when another pack is picked', async () => {
+      await openTab();
+      await pick(png('a.png'), png('b.png'));
+      q('#pack-b').click();
+      await flush();
+
+      expect(document.querySelector('.mui-se')).toBeNull();
+      expect(q('#native-grid').hasAttribute(STICKER_HIDDEN_ATTR)).toBe(false);
+      expect(await store.list()).toHaveLength(0);
+    });
+
+    it('keeps the editor in English on a Vietnamese page', async () => {
+      await openTab();
+      await pick(png());
+      expect(q('.mui-se').textContent).toContain('Outlined');
+      expect(q('.mui-se').textContent).not.toMatch(/[ăâđêôơư]/i);
+    });
   });
 
   describe('with a sticker in the library', () => {

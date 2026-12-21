@@ -10,8 +10,6 @@ export interface PixelImage {
   height: number;
 }
 
-/** Longest side of the sticker picture before the outline is added. */
-export const STICKER_CONTENT_MAX = 400;
 /** Longest side of the final sticker, outline included. */
 export const STICKER_OUTPUT_MAX = 512;
 
@@ -258,48 +256,141 @@ export function fitWithin(width: number, height: number, max: number): [number, 
   return [Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale))];
 }
 
-export interface StickerPixels {
-  image: PixelImage;
-  backgroundRemoved: boolean;
+/** The three looks the editor offers. */
+export type StickerMode = 'original' | 'cutout' | 'outlined';
+
+export const STICKER_MODES: readonly StickerMode[] = ['original', 'cutout', 'outlined'];
+
+/** Turns the picture by quarter turns clockwise (negative turns go anticlockwise). */
+export function rotateQuarter(img: PixelImage, turns: number): PixelImage {
+  const t = ((Math.round(turns) % 4) + 4) % 4;
+  if (t === 0)
+    return { data: new Uint8ClampedArray(img.data), width: img.width, height: img.height };
+  const swap = t % 2 === 1;
+  const out = createPixelImage(swap ? img.height : img.width, swap ? img.width : img.height);
+  for (let y = 0; y < img.height; y++) {
+    for (let x = 0; x < img.width; x++) {
+      let nx: number;
+      let ny: number;
+      if (t === 1) {
+        nx = img.height - 1 - y;
+        ny = x;
+      } else if (t === 2) {
+        nx = img.width - 1 - x;
+        ny = img.height - 1 - y;
+      } else {
+        nx = y;
+        ny = img.width - 1 - x;
+      }
+      const from = (y * img.width + x) * 4;
+      const to = (ny * out.width + nx) * 4;
+      out.data[to] = img.data[from];
+      out.data[to + 1] = img.data[from + 1];
+      out.data[to + 2] = img.data[from + 2];
+      out.data[to + 3] = img.data[from + 3];
+    }
+  }
+  return out;
 }
 
-/** The whole sticker recipe on already decoded pixels. Returns null when nothing visible is left. */
-export function makeStickerPixels(img: PixelImage): StickerPixels | null {
-  const backgroundRemoved = removePlainBackground(img);
-  const box = contentBounds(img);
+/** Copies a box out of a picture. The box is clamped to the picture. */
+export function cropPixels(img: PixelImage, box: Bounds): PixelImage {
+  const x = Math.min(img.width - 1, Math.max(0, Math.round(box.x)));
+  const y = Math.min(img.height - 1, Math.max(0, Math.round(box.y)));
+  const width = Math.min(img.width - x, Math.max(1, Math.round(box.width)));
+  const height = Math.min(img.height - y, Math.max(1, Math.round(box.height)));
+  return cropWithPadding(img, { x, y, width, height }, 0);
+}
+
+export interface StickerLayers {
+  /** The picture as it is. */
+  original: PixelImage;
+  /** The same picture with a plain background made see-through (equal to `original` if there is none). */
+  cutout: PixelImage;
+  /** False when no plain background was found, so `cutout` is no different from `original`. */
+  cutoutWorked: boolean;
+}
+
+export function prepareLayers(picture: PixelImage): StickerLayers {
+  const cutout: PixelImage = {
+    data: new Uint8ClampedArray(picture.data),
+    width: picture.width,
+    height: picture.height,
+  };
+  const cutoutWorked = removePlainBackground(cutout);
+  return { original: picture, cutout, cutoutWorked };
+}
+
+/**
+ * Builds the final sticker: crop the chosen box, then keep it as it is (original), trim it to the
+ * subject (cutout) or trim it and draw the white outline (outlined). Null when nothing visible is left.
+ */
+export function renderSticker(
+  layers: StickerLayers,
+  crop: Bounds,
+  mode: StickerMode,
+): PixelImage | null {
+  if (mode === 'original') return cropPixels(layers.original, crop);
+  const cropped = cropPixels(layers.cutout, crop);
+  const box = contentBounds(cropped);
   if (!box) return null;
+  if (mode === 'cutout') return cropWithPadding(cropped, box, 0);
   const radius = outlineRadiusFor(Math.max(box.width, box.height));
-  const padded = cropWithPadding(img, box, radius + 1);
-  return { image: addOutline(padded, radius), backgroundRemoved };
+  return addOutline(cropWithPadding(cropped, box, radius + 1), radius);
 }
 
-async function decode(
+// ---- browser only ------------------------------------------------------------------------------
+
+/** Decodes a picked file into pixels no larger than `maxSide` on the longest side. */
+export async function decodeToPixels(
   file: Blob,
-): Promise<{ source: CanvasImageSource; width: number; height: number }> {
+  doc: Document = document,
+  maxSide: number = STICKER_OUTPUT_MAX,
+): Promise<PixelImage> {
+  let source: CanvasImageSource;
+  let width: number;
+  let height: number;
   if (typeof createImageBitmap === 'function') {
     const bitmap = await createImageBitmap(file);
-    return { source: bitmap, width: bitmap.width, height: bitmap.height };
+    source = bitmap;
+    width = bitmap.width;
+    height = bitmap.height;
+  } else {
+    const url = URL.createObjectURL(file);
+    try {
+      const el = new Image();
+      el.decoding = 'async';
+      el.src = url;
+      await el.decode();
+      source = el;
+      width = el.naturalWidth;
+      height = el.naturalHeight;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
   }
-  const url = URL.createObjectURL(file);
-  try {
-    const el = new Image();
-    el.decoding = 'async';
-    el.src = url;
-    await el.decode();
-    return { source: el, width: el.naturalWidth, height: el.naturalHeight };
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+  const [w, h] = fitWithin(width, height, maxSide);
+  const canvas = doc.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) throw new Error('Canvas is not available');
+  ctx.drawImage(source, 0, 0, w, h);
+  const raw = ctx.getImageData(0, 0, w, h);
+  return { data: raw.data, width: w, height: h };
 }
 
-export interface StickerBlob {
+export interface EncodedSticker {
   blob: Blob;
   width: number;
   height: number;
-  backgroundRemoved: boolean;
 }
 
-function toCanvas(doc: Document, image: PixelImage): HTMLCanvasElement {
+/** Encodes pixels as a PNG that fits in 512 pixels. */
+export async function encodePng(
+  image: PixelImage,
+  doc: Document = document,
+): Promise<EncodedSticker> {
   const canvas = doc.createElement('canvas');
   canvas.width = image.width;
   canvas.height = image.height;
@@ -310,39 +401,20 @@ function toCanvas(doc: Document, image: PixelImage): HTMLCanvasElement {
     0,
     0,
   );
-  return canvas;
-}
-
-/** Browser-only: decode `file`, run the recipe and encode a PNG that fits in 512 pixels. */
-export async function createStickerBlob(
-  file: Blob,
-  doc: Document = document,
-): Promise<StickerBlob> {
-  const decoded = await decode(file);
-  const [w, h] = fitWithin(decoded.width, decoded.height, STICKER_CONTENT_MAX);
-  const canvas = doc.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx) throw new Error('Canvas is not available');
-  ctx.drawImage(decoded.source, 0, 0, w, h);
-  const raw = ctx.getImageData(0, 0, w, h);
-  const result = makeStickerPixels({ data: raw.data, width: w, height: h });
-  if (!result) throw new Error('The picture is empty');
-
-  let out = toCanvas(doc, result.image);
-  let width = result.image.width;
-  let height = result.image.height;
+  let out = canvas;
+  let [width, height] = [image.width, image.height];
   if (Math.max(width, height) > STICKER_OUTPUT_MAX) {
     [width, height] = fitWithin(width, height, STICKER_OUTPUT_MAX);
     const scaled = doc.createElement('canvas');
     scaled.width = width;
     scaled.height = height;
-    scaled.getContext('2d')?.drawImage(out, 0, 0, width, height);
+    const sctx = scaled.getContext('2d');
+    if (!sctx) throw new Error('Canvas is not available');
+    sctx.imageSmoothingQuality = 'high';
+    sctx.drawImage(canvas, 0, 0, width, height);
     out = scaled;
   }
-
   const blob = await new Promise<Blob | null>((resolve) => out.toBlob(resolve, 'image/png'));
   if (!blob) throw new Error('Could not encode the sticker');
-  return { blob, width, height, backgroundRemoved: result.backgroundRemoved };
+  return { blob, width, height };
 }

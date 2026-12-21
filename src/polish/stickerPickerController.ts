@@ -1,18 +1,25 @@
-import { createStickerBlob } from '../shared/stickerImage';
 import {
   createIndexedDbStickerStore,
   type StickerRecord,
   type StickerStore,
 } from '../shared/stickerStore';
 import { findChatComposer } from './instantTypeController';
+import type { EncodedSticker } from '../shared/stickerImage';
+import {
+  createDefaultEditorDeps,
+  createStickerEditor,
+  STICKER_EDITOR_STYLES,
+  type StickerEditor,
+  type StickerEditorDeps,
+} from './stickerEditor';
 import { plusIconSvg, stickerLibraryIconSvg } from './stickerIcon';
 
 export interface StickerPickerOptions {
   isEnabled: () => boolean;
   /** Defaults to the IndexedDB store. Tests pass the in-memory one. */
   store?: StickerStore;
-  /** Defaults to the canvas recipe. Tests pass a stub because jsdom has no canvas. */
-  processFile?: (file: File) => Promise<{ blob: Blob; width: number; height: number }>;
+  /** Decoding, encoding and drawing for the editor. Tests pass stubs because jsdom has no canvas. */
+  editor?: StickerEditorDeps;
 }
 
 export interface StickerPickerController {
@@ -47,8 +54,7 @@ const TEXT = {
     remove: 'Xóa sticker',
     removeConfirm: 'Xóa?',
     empty: 'Chưa có sticker nào. Bấm dấu + để thêm ảnh.',
-    working: 'Đang tạo sticker…',
-    failed: 'Không tạo được sticker từ ảnh này.',
+    failed: 'Không mở được ảnh này.',
     noComposer: 'Hãy mở một cuộc trò chuyện trước.',
     staged: 'Sticker đã vào ô soạn tin, nhấn Enter để gửi.',
     unsupported: 'Trình duyệt này không cho gửi ảnh vào ô soạn tin.',
@@ -61,8 +67,7 @@ const TEXT = {
     remove: 'Delete sticker',
     removeConfirm: 'Delete?',
     empty: 'No stickers yet. Tap + to add a picture.',
-    working: 'Making sticker…',
-    failed: "Couldn't make a sticker from that picture.",
+    failed: "Couldn't open that picture.",
     noComposer: 'Open a conversation first.',
     staged: 'Sticker is in the message box, press Enter to send.',
     unsupported: "This browser can't put pictures in the message box.",
@@ -207,6 +212,8 @@ html[data-mui-more-anim="off"] [${STICKER_TAB_ATTR}],
 html[data-mui-more-anim="off"] .mui-st-add,
 html[data-mui-more-anim="off"] .mui-st-item { transition: none !important; }
 `;
+
+const ALL_STYLES = STICKER_STYLES + STICKER_EDITOR_STYLES;
 
 function strings(doc: Document): Strings {
   const lang = (doc.documentElement?.lang || '').toLowerCase();
@@ -418,6 +425,13 @@ interface Mount {
   active: boolean;
   urls: string[];
   renderToken: number;
+  editor: StickerEditor | null;
+  /** Pictures waiting for their turn in the editor. */
+  queue: File[];
+  queueIndex: number;
+  queueTotal: number;
+  /** Shown under the grid once the queue is done (for example "couldn't open that picture"). */
+  notice: string;
   removeArmed: { id: string; timer: ReturnType<typeof setTimeout> } | null;
   onListClick: (event: Event) => void;
   size: TabSize | null;
@@ -433,7 +447,7 @@ export function createStickerPickerController(
 ): StickerPickerController {
   const win = doc.defaultView ?? window;
   const store = options.store ?? createIndexedDbStickerStore();
-  const processFile = options.processFile ?? ((file: File) => createStickerBlob(file, doc));
+  const editorDeps = options.editor ?? createDefaultEditorDeps(doc);
 
   let started = false;
   let observer: MutationObserver | null = null;
@@ -451,7 +465,7 @@ export function createStickerPickerController(
       el.id = STICKER_STYLE_ID;
       (doc.head ?? doc.documentElement).appendChild(el);
     }
-    if (el.textContent !== STICKER_STYLES) el.textContent = STICKER_STYLES;
+    if (el.textContent !== ALL_STYLES) el.textContent = ALL_STYLES;
   };
 
   const setStatus = (text: string): void => {
@@ -531,23 +545,80 @@ export function createStickerPickerController(
 
   // ---- adding and removing ------------------------------------------------------------------
 
-  const addFiles = async (files: File[]): Promise<void> => {
-    const t = strings(doc);
+  const closeEditor = (m: Mount): void => {
+    m.editor?.destroy();
+    m.editor = null;
+  };
+
+  const finishQueue = (m: Mount): void => {
+    closeEditor(m);
+    m.queue = [];
+    void renderPanel();
+  };
+
+  const openNextEditor = (m: Mount): void => {
+    const panel = m.panel;
+    if (!panel || mount !== m) return;
+    const file = m.queue.shift();
+    if (!file) {
+      finishQueue(m);
+      return;
+    }
+    closeEditor(m);
+    m.queueIndex += 1;
+    m.renderToken++;
+    revokeUrls(m);
+    clearArmed(m);
+    panel.textContent = '';
+    const editor = createStickerEditor(
+      doc,
+      {
+        file,
+        position: { index: m.queueIndex, total: m.queueTotal },
+        availableWidth: () => (panel.clientWidth > 44 ? panel.clientWidth - 44 : 230),
+        onDone: (sticker) => void saveEdited(m, sticker),
+        onCancel: () => finishQueue(m),
+        onError: (error) => {
+          console.warn('[mui] picture could not be opened', error);
+          m.notice = strings(doc).failed;
+          openNextEditor(m);
+        },
+      },
+      editorDeps,
+    );
+    m.editor = editor;
+    panel.appendChild(editor.element);
+  };
+
+  async function saveEdited(m: Mount, sticker: EncodedSticker): Promise<void> {
+    try {
+      await store.add(sticker);
+    } catch (error) {
+      console.warn('[mui] sticker could not be saved', error);
+      m.notice = strings(doc).storageFailed;
+      finishQueue(m);
+      return;
+    }
+    if (mount !== m) return;
+    openNextEditor(m);
+  }
+
+  /** Opens the editor for each picked picture in turn, inside the sticker panel. */
+  const addFiles = (files: File[]): void => {
+    const m = mount;
+    if (!m?.active || !m.panel) return;
     const images = files.filter((f) => f.type.startsWith('image/'));
     if (images.length === 0) return;
-    setStatus(t.working);
-    let failed = false;
-    for (const file of images) {
-      try {
-        const made = await processFile(file);
-        await store.add(made);
-      } catch (error) {
-        failed = true;
-        console.warn('[mui] sticker could not be added', error);
-      }
+    const busy = m.editor !== null;
+    if (!busy) {
+      m.queueIndex = 0;
+      m.queueTotal = 0;
+      m.notice = '';
     }
-    if (mount?.active) await renderPanel();
-    setStatus(failed ? t.failed : '');
+    m.queue.push(...images);
+    m.queueTotal += images.length;
+    if (busy) m.editor?.setPosition({ index: m.queueIndex, total: m.queueTotal });
+    else openNextEditor(m);
   };
 
   const removeSticker = async (id: string): Promise<void> => {
@@ -571,7 +642,7 @@ export function createStickerPickerController(
 
   async function renderPanel(): Promise<void> {
     const m = mount;
-    if (!m?.panel) return;
+    if (!m?.panel || m.editor) return;
     const token = ++m.renderToken;
     const t = strings(doc);
     let records: StickerRecord[] = [];
@@ -582,7 +653,8 @@ export function createStickerPickerController(
     }
     if (mount !== m || !m.panel || token !== m.renderToken) return;
 
-    const statusText = m.panel.querySelector('.mui-st-status')?.textContent ?? '';
+    const statusText = m.notice || (m.panel.querySelector('.mui-st-status')?.textContent ?? '');
+    m.notice = '';
     revokeUrls(m);
     clearArmed(m);
     m.panel.textContent = '';
@@ -608,7 +680,7 @@ export function createStickerPickerController(
     input.addEventListener('change', () => {
       const picked = Array.from(input.files ?? []);
       input.value = '';
-      void addFiles(picked);
+      addFiles(picked);
     });
 
     for (const record of records) {
@@ -696,7 +768,7 @@ export function createStickerPickerController(
       const files = Array.from(event.dataTransfer?.files ?? []);
       if (files.length === 0) return;
       event.preventDefault();
-      void addFiles(files);
+      addFiles(files);
     });
     m.panel = panel;
     return panel;
@@ -735,6 +807,8 @@ export function createStickerPickerController(
     m.active = false;
     for (const el of m.hidden) el.removeAttribute(STICKER_HIDDEN_ATTR);
     m.hidden = [];
+    closeEditor(m);
+    m.queue = [];
     m.panel?.remove();
     m.panel = null;
     clearArmed(m);
@@ -833,6 +907,11 @@ export function createStickerPickerController(
       active: false,
       urls: [],
       renderToken: 0,
+      editor: null,
+      queue: [],
+      queueIndex: 0,
+      queueTotal: 0,
+      notice: '',
       removeArmed: null,
       onListClick: (event: Event) => {
         const target = event.target instanceof Element ? event.target : null;

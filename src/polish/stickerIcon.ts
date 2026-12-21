@@ -34,3 +34,48 @@ export function plusIconSvg(size = 32): string {
     `</svg>`
   );
 }
+
+function stroked(inner: string, size: number): string {
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="${size}" height="${size}" ` +
+    `fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" ` +
+    `aria-hidden="true" focusable="false">${inner}</svg>`
+  );
+}
+
+export function rotateLeftIconSvg(size = 20): string {
+  return stroked('<path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.7"/><path d="M4 4v4.7h4.7"/>', size);
+}
+
+export function rotateRightIconSvg(size = 20): string {
+  return stroked('<path d="M20 12a8 8 0 1 1-2.4-5.7L20 8.7"/><path d="M20 4v4.7h-4.7"/>', size);
+}
+
+/** "Original": a framed picture. */
+export function originalIconSvg(size = 28): string {
+  return stroked(
+    '<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m4.5 17 4.6-4.4 3.3 3 3-2.6 4.6 4"/>',
+    size,
+  );
+}
+
+const SUBJECT =
+  '<circle cx="12" cy="8.6" r="3.7"/><path d="M5 20c0-3.9 3.1-6.6 7-6.6s7 2.7 7 6.6z"/>';
+
+/** "No outline": the subject on its own. */
+export function cutoutIconSvg(size = 28): string {
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="${size}" height="${size}" ` +
+    `fill="currentColor" aria-hidden="true" focusable="false">${SUBJECT}</svg>`
+  );
+}
+
+/** "Outlined": the same subject with a ring around it. */
+export function outlinedIconSvg(size = 28): string {
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="${size}" height="${size}" ` +
+    `fill="currentColor" aria-hidden="true" focusable="false">${SUBJECT}` +
+    `<g transform="translate(12 12) scale(1.22) translate(-12 -12)" fill="none" stroke="currentColor" ` +
+    `stroke-width="1.2" stroke-linejoin="round">${SUBJECT}</g></svg>`
+  );
+}

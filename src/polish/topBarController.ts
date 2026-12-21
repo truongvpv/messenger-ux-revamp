@@ -15,10 +15,6 @@ export interface TopBarController {
 
 export const TOPBAR_HOTZONE_ID = 'mui-topbar-hotzone';
 const HIDE_GRACE_MS = 380;
-/** How long the pointer must rest on the top edge before the bar slides down, so a quick pass over it does nothing. */
-const REVEAL_DELAY_MS = 250;
-/** The pointer counts as "on the top edge" within this many pixels of the window top. */
-const EDGE_PX = 6;
 const FALLBACK_BANNER_HEIGHT = 56;
 
 function parsePx(raw: string | null | undefined): number {
@@ -89,7 +85,6 @@ export function createTopBarController(
   let hotzoneEl: HTMLDivElement | null = null;
   let boundBanner: HTMLElement | null = null;
   let hideTimer: ReturnType<typeof setTimeout> | null = null;
-  let revealTimer: ReturnType<typeof setTimeout> | null = null;
   let layoutRaf: number | null = null;
   let revealed = false;
   let lastAppliedMode: TopBarMode | null = null;
@@ -104,13 +99,6 @@ export function createTopBarController(
     if (hideTimer !== null) {
       clearTimeout(hideTimer);
       hideTimer = null;
-    }
-  };
-
-  const clearRevealTimer = (): void => {
-    if (revealTimer !== null) {
-      clearTimeout(revealTimer);
-      revealTimer = null;
     }
   };
 
@@ -135,27 +123,9 @@ export function createTopBarController(
   const revealBanner = (): void => {
     if (options.getMode() !== 'auto-hide') return;
     clearHideTimer();
-    clearRevealTimer();
     if (!revealed) {
       setRevealed(true);
     }
-  };
-
-  /**
-   * The pointer reached the top edge: slide the bar down once it has stayed there for
-   * REVEAL_DELAY_MS. A bar that is already showing just stays (its hide timer is cancelled).
-   */
-  const scheduleReveal = (): void => {
-    if (options.getMode() !== 'auto-hide') return;
-    if (revealed) {
-      revealBanner();
-      return;
-    }
-    if (revealTimer !== null) return;
-    revealTimer = setTimeout(() => {
-      revealTimer = null;
-      revealBanner();
-    }, REVEAL_DELAY_MS);
   };
 
   const scheduleHideBanner = (): void => {
@@ -176,22 +146,12 @@ export function createTopBarController(
   const onBannerFocusIn = (): void => revealBanner();
   const onBannerFocusOut = (): void => scheduleHideBanner();
 
-  const onHotzoneEnter = (): void => scheduleReveal();
-  const onHotzoneLeave = (): void => clearRevealTimer();
-
   const onDocumentMouseMove = (event: MouseEvent): void => {
     if (options.getMode() !== 'auto-hide') return;
     if (event.buttons !== 0) return;
-    const target = event.target as Node | null;
-    const onEdge =
-      event.clientY <= EDGE_PX || Boolean(hotzoneEl && target && hotzoneEl.contains(target));
-    if (onEdge) {
-      scheduleReveal();
-      return;
-    }
-    // Left the edge before the delay ran out: the bar stays hidden
-    clearRevealTimer();
-    if (revealed && event.clientY > cachedBannerHeight + 18) {
+    if (event.clientY <= 6) {
+      revealBanner();
+    } else if (revealed && event.clientY > cachedBannerHeight + 18) {
       const target = event.target as Node | null;
       if (!boundBanner || !target || !boundBanner.contains(target)) {
         if (hideTimer === null) {
@@ -202,7 +162,6 @@ export function createTopBarController(
   };
 
   const onWindowBlur = (): void => {
-    clearRevealTimer();
     if (revealed && options.getMode() === 'auto-hide') {
       clearHideTimer();
       setRevealed(false);
@@ -230,8 +189,7 @@ export function createTopBarController(
       hotzoneEl.setAttribute('aria-hidden', 'true');
       (doc.body ?? doc.documentElement)?.appendChild(hotzoneEl);
     }
-    hotzoneEl.addEventListener('mouseenter', onHotzoneEnter);
-    hotzoneEl.addEventListener('mouseleave', onHotzoneLeave);
+    hotzoneEl.addEventListener('mouseenter', onBannerEnter);
   };
 
   const removeHotzone = (): void => {
@@ -239,11 +197,9 @@ export function createTopBarController(
       doc.getElementById(TOPBAR_HOTZONE_ID)?.remove();
       return;
     }
-    hotzoneEl.removeEventListener('mouseenter', onHotzoneEnter);
-    hotzoneEl.removeEventListener('mouseleave', onHotzoneLeave);
+    hotzoneEl.removeEventListener('mouseenter', onBannerEnter);
     hotzoneEl.remove();
     hotzoneEl = null;
-    clearRevealTimer();
   };
 
   const clearWorkspaceTags = (): void => {
@@ -442,7 +398,6 @@ export function createTopBarController(
 
     if (!isCollapsedLayout) {
       clearHideTimer();
-      clearRevealTimer();
       setRevealed(false);
       removeHotzone();
       clearWorkspaceTags();
@@ -452,7 +407,6 @@ export function createTopBarController(
         ensureHotzone();
       } else {
         clearHideTimer();
-        clearRevealTimer();
         setRevealed(false);
         removeHotzone();
       }
@@ -484,7 +438,6 @@ export function createTopBarController(
         started = false;
       }
       clearHideTimer();
-      clearRevealTimer();
       if (layoutRaf !== null) {
         cancelAnimationFrame(layoutRaf);
         layoutRaf = null;

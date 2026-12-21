@@ -1,3 +1,4 @@
+import { createBackgroundRemoval } from '../bgremoval/client';
 import { createRouteGuard, type RouteGuard } from '../core/routeGuard';
 import {
   findActiveMainContainer,
@@ -419,6 +420,10 @@ export function createPolishController(doc: Document = document): PolishControll
     stickerPickerController = createStickerPickerController(doc, {
       isEnabled: () => settings.enabled && settings.customStickers,
       isRealStickerEnabled: () => settings.realStickers,
+      backgroundRemoval:
+        typeof chrome !== 'undefined' && chrome.runtime !== undefined
+          ? createBackgroundRemoval()
+          : undefined,
     });
     stickerPickerController.start();
 

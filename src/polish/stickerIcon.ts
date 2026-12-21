@@ -79,3 +79,14 @@ export function outlinedIconSvg(size = 28): string {
     `stroke-width="1.2" stroke-linejoin="round">${SUBJECT}</g></svg>`
   );
 }
+
+/** A small sparkle, for the "remove the background" row. Paints with `currentColor`. */
+export function sparkleIconSvg(size = 20): string {
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="${size}" height="${size}" ` +
+    `aria-hidden="true" focusable="false">` +
+    `<path d="M10 3.2l1.6 4.7 4.7 1.6-4.7 1.6L10 15.8l-1.6-4.7L3.7 9.5l4.7-1.6z" fill="currentColor"/>` +
+    `<path d="M18 13.5l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z" fill="currentColor"/>` +
+    `</svg>`
+  );
+}

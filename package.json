@@ -17,6 +17,8 @@
     "test:e2e": "npm run build && playwright test"
   },
   "dependencies": {
+    "@imgly/background-removal": "1.7.0",
+    "onnxruntime-web": "1.21.0",
     "preact": "^10.25.4"
   },
   "devDependencies": {

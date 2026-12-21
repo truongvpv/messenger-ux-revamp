@@ -4,7 +4,7 @@
   "version": "1.2.2",
   "minimum_chrome_version": "111",
   "description": "Upgrade facebook.com/messages with OLED Black, wallpapers, chat shortcuts, photo viewer, Focus Mode, Privacy Shield & smooth motion.",
-  "permissions": ["storage"],
+  "permissions": ["storage", "offscreen"],
   "background": {
     "service_worker": "background.js"
   },
@@ -33,5 +33,14 @@
       "js": ["content.js"],
       "run_at": "document_end"
     }
-  ]
+  ],
+  "cross_origin_embedder_policy": {
+    "value": "require-corp"
+  },
+  "cross_origin_opener_policy": {
+    "value": "same-origin"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  }
 }

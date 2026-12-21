@@ -28,6 +28,8 @@ import {
   rotateLeftIconSvg,
   rotateRightIconSvg,
 } from './stickerIcon';
+import { AI_ROW_STYLES, createAiRow, type AiRow } from './stickerAiRow';
+import type { BackgroundRemoval, RemovalProgress } from '../bgremoval/client';
 
 /**
  * The editor that opens after a picture is picked: a fixed frame the picture moves under (drag to
@@ -70,6 +72,8 @@ export interface StickerEditorOptions {
   availableWidth?: () => number;
   /** Height the frame may use. Defaults to what fits in the dialog. */
   availableHeight?: () => number;
+  /** Takes the background off with the AI model. Without it the editor has no such row. */
+  backgroundRemoval?: BackgroundRemoval;
 }
 
 export interface StickerEditor {
@@ -98,6 +102,8 @@ const DIALOG_PADDING = 20;
 const PAGE_MARGIN = 24;
 /** Height of everything in the dialog except the frame: header, controls, hint, styles, gaps. */
 const DIALOG_CHROME_HEIGHT = 330;
+/** What the background-removal row adds: its height and the gap above it. */
+const AI_ROW_HEIGHT = 58;
 const FRAME_MIN = 160;
 const FRAME_MAX = 480;
 /** Screen pixels an arrow key moves the picture, and how much + and - zoom. */
@@ -119,7 +125,7 @@ const CONTAINED_EVENTS = [
   'wheel',
 ] as const;
 
-export const STICKER_EDITOR_STYLES = `
+export const STICKER_EDITOR_STYLES = `${AI_ROW_STYLES}
 .mui-se-overlay {
   --se-bg: #242526;
   --se-text: #e4e6eb;
@@ -274,6 +280,10 @@ export function createStickerEditor(
   let turns = 0;
   let mode: StickerMode = 'outlined';
   const layersCache = new Map<number, StickerLayers>();
+  /** The picture with its background taken off by the AI model, turned like `base` (turn 0). */
+  let aiCutout: PixelImage | null = null;
+  let aiWorking = false;
+  let aiRow: AiRow | null = null;
   /** Size of the picture being shown, and of the square frame it moves under. */
   let pic: Size = { w: 1, h: 1 };
   let frameSize = FRAME_MIN;
@@ -398,7 +408,50 @@ export function createStickerEditor(
     modes.appendChild(b);
   }
 
-  root.append(head, stageWrap, controls, hint, modes);
+  const runAi = async (
+    download: boolean,
+    onProgress: (progress: RemovalProgress) => void,
+  ): Promise<void> => {
+    const removal = options.backgroundRemoval;
+    if (!removal || !base) return;
+    const input = (await deps.encode(base)).blob;
+    const result = await removal.remove(input, { download, onProgress });
+    if (destroyed) return;
+    const picture = await deps.decode(new File([result], 'cutout.png', { type: 'image/png' }));
+    if (destroyed) return;
+    if (picture.width !== base.width || picture.height !== base.height) {
+      throw new Error('The cut-out does not match the picture');
+    }
+    aiCutout = picture;
+    layersCache.clear();
+    if (mode === 'original') mode = 'outlined';
+    syncModeButtons();
+    layout(false);
+    hint.textContent = 'Adjust the crop, or pick a style.';
+  };
+
+  if (options.backgroundRemoval) {
+    aiRow = createAiRow({
+      doc,
+      isReady: () => options.backgroundRemoval!.isReady(),
+      run: runAi,
+      undo: () => {
+        aiCutout = null;
+        layersCache.clear();
+        layout(false);
+      },
+      onWorking: (working) => {
+        aiWorking = working;
+        setBusy(working);
+      },
+      say: (text) => {
+        hint.textContent = text;
+      },
+    });
+    aiRow.setDisabled(true);
+  }
+
+  root.append(head, stageWrap, controls, hint, ...(aiRow ? [aiRow.element] : []), modes);
 
   // ---- state helpers ---------------------------------------------------------------------------
 
@@ -414,6 +467,9 @@ export function createStickerEditor(
     let layers = layersCache.get(turns);
     if (!layers) {
       layers = prepareLayers(rotateQuarter(base, turns));
+      if (aiCutout) {
+        layers = { ...layers, cutout: rotateQuarter(aiCutout, turns), cutoutWorked: true };
+      }
       layersCache.set(turns, layers);
     }
     return layers;
@@ -460,7 +516,10 @@ export function createStickerEditor(
       options.availableHeight?.() ??
       Math.min(
         FRAME_MAX,
-        Math.max(FRAME_MIN, win.innerHeight - PAGE_MARGIN * 2 - DIALOG_CHROME_HEIGHT),
+        Math.max(
+          FRAME_MIN,
+          win.innerHeight - PAGE_MARGIN * 2 - DIALOG_CHROME_HEIGHT - (aiRow ? AI_ROW_HEIGHT : 0),
+        ),
       );
     pic = { w: picture.width, h: picture.height };
     frameSize = Math.max(120, Math.floor(Math.min(availableW, availableH, FRAME_MAX)));
@@ -480,6 +539,7 @@ export function createStickerEditor(
     rotateRight.disabled = off;
     zoomInput.disabled = off;
     for (const b of modeButtons.values()) b.disabled = off;
+    aiRow?.setDisabled(off && !aiWorking);
   };
 
   const setMode = (next: StickerMode): void => {
@@ -612,7 +672,7 @@ export function createStickerEditor(
   overlay.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
       event.preventDefault();
-      if (!busy) options.onCancel();
+      if (!busy || aiWorking) options.onCancel();
       return;
     }
     if (event.key !== 'Tab') return;
@@ -667,6 +727,7 @@ export function createStickerEditor(
     setPosition: setTitle,
     destroy() {
       destroyed = true;
+      aiRow?.destroy();
       endDrag();
       win.removeEventListener('resize', onResize);
       const hadFocus = root.contains(doc.activeElement);

@@ -14,6 +14,7 @@ import {
   type StickerEditorDeps,
 } from './stickerEditor';
 import { plusIconSvg, stickerLibraryIconSvg } from './stickerIcon';
+import type { BackgroundRemoval } from '../bgremoval/client';
 
 export interface StickerPickerOptions {
   isEnabled: () => boolean;
@@ -25,6 +26,8 @@ export interface StickerPickerOptions {
   encodeChatPicture?: (source: Blob) => Promise<Blob | null>;
   /** Decoding, encoding and drawing for the editor. Tests pass stubs because jsdom has no canvas. */
   editor?: StickerEditorDeps;
+  /** Takes a picture's background off with the AI model. Without it the editor has no such row. */
+  backgroundRemoval?: BackgroundRemoval;
 }
 
 export interface StickerPickerController {
@@ -637,6 +640,7 @@ export function createStickerPickerController(
       {
         file,
         position: { index: m.queueIndex, total: m.queueTotal },
+        backgroundRemoval: options.backgroundRemoval,
         onDone: (sticker) => void saveEdited(m, sticker),
         onCancel: () => finishQueue(m),
         onError: (error) => {

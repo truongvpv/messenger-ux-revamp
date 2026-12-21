@@ -1,6 +1,6 @@
 # Privacy Policy — Messenger UX Revamp
 
-**Last updated:** 20 December 2026
+**Last updated:** 21 December 2026
 
 **Messenger UX Revamp** respects your privacy. This extension runs 100% locally in your browser and does **not** collect, transmit, sell, or share any personal data.
 
@@ -13,14 +13,19 @@
 
 When Privacy Shield is set to **Auto**, the extension notes, in memory only, whether the window has focus and when you last moved the mouse or pressed a key, to decide when to blur the chat. It never records which keys you press or what you type, and nothing about this is stored or sent anywhere.
 
+## Removing a sticker's background (optional)
+
+The sticker editor can take the background off a picture with an AI model that runs on your device, and only when you press **Remove background**. The first time, the extension asks before it downloads the model (about 44 MB, from `staticimgly.com`, the host of the open-source library `@imgly/background-removal`). Each piece of the model is checked against its SHA-256 before it is kept, and the model is stored in your browser's cache storage so it is downloaded once. Your picture is processed locally in an extension page and is never uploaded. The only request that is made is the download of the model itself, which carries no data about you or your pictures. Nothing is downloaded if you never use this feature.
+
 ## Permissions Used
 
 - **`storage`:** Required solely to persist your local UI preferences and custom sidebar wallpapers across browser sessions.
+- **`offscreen`:** Required to run the background-removal model (WebAssembly) in a hidden extension page, because Facebook's own page does not allow it. The page closes itself after two minutes without work.
 - **Host access (`https://www.facebook.com/*`):** Required to detect navigation into `https://www.facebook.com/messages/*` and apply scoped visual and UX enhancements strictly on Messenger pages. The extension does not read, log, or send your messages, contacts, or Facebook credentials anywhere.
 
 ## Third-Party Services & Analytics
 
-- No analytics, tracking pixels, advertisements, remote scripts, or external API calls are used.
+- No analytics, tracking pixels, advertisements, remote scripts, or external API calls are used. The one network request the extension can make is the optional download of the background-removal model described above; it is data, not code, and all code ships inside the extension.
 
 ## Contact
 

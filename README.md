@@ -12,12 +12,17 @@ Chromium Manifest V3 extension that upgrades `https://www.facebook.com/messages/
 - **Persistent Right Sidebar State & Smooth Transitions:** Smooth width + slide animations only when clicking `"i"`; keeps your open/closed preference consistently across conversation switches without re-animating.
 - **Type Everywhere:** Start typing anywhere in a conversation to automatically jump straight into the message box (safely ignores shortcuts, search inputs, modals, and read-only channels).
 - **Chat Shortcuts:** `Alt+↑` / `Alt+↓` open the chat above or below, and `Alt+1`–`Alt+9` open that chat in the list (`Option` on macOS).
-- **Media Lightbox:** Fullscreen viewer for inbox photos with cursor-focused zoom, drag-to-pan, 90° rotation, arrow-key browsing, copy, and download, plus zoom and rotate controls on Facebook's own group photo viewer.
+- **Media Lightbox:** Fullscreen viewer for inbox photos with cursor-focused zoom, drag-to-pan, 90° rotation, a thumbnail strip with a slide between photos, swipe (drag or two-finger trackpad) and arrow-key browsing, copy, and download, plus zoom and rotate controls on Facebook's own group photo viewer.
+- **Custom Stickers:** A sticker library next to Messenger's own sticker tabs, with an editor to crop, rotate and outline a picture. Encrypted chats send it as a real sticker. The editor can also take a picture's background off with an AI model that runs on your device; it asks before its one-time 44 MB download.
 - **Reading Width (`Full` | `720px` | `580px`):** Center messages in a narrower column on wide screens.
 - **Enter for Newline:** Optionally make `Enter` insert a new line and `Cmd+Enter` / `Ctrl+Enter` send.
 - **Quick-Like Confirmation (Anti-Misclick):** Prevents accidental single clicks on the quick-like 👍 / custom chat emoji button with a brief confirmation pill — click twice to send, or press & hold to grow and send the giant Like natively.
 - **Single-Menu Right-Click Shortcuts & Animations:** Right-click any conversation for its native `"..."` menu or any message for its reaction picker (`Shift + Right-Click` preserves the browser menu), with smooth enter/exit animations and reliable click-outside dismissal for all popovers (including message 3-dots menus).
 - **Floating Settings Panel with 0.5s Feature Tooltips:** Click the extension icon for a clean monochrome control panel with delayed hover descriptions and strict Messenger-only route scoping (`/messages*`, `/messenger_media*`, `/messenger_video*`).
+
+## Third-party code
+
+The AI background removal uses [`@imgly/background-removal`](https://github.com/imgly/background-removal-js), which is licensed under **AGPL-3.0**, with `onnxruntime-web` (MIT). An extension build that includes it is therefore distributed under the AGPL-3.0, and its complete source is this repository. The model weights are downloaded from the library's own host the first time you use the feature (see [PRIVACY.md](PRIVACY.md)); all code ships inside the extension.
 
 ## Languages
 

@@ -763,6 +763,78 @@ test.describe('custom stickers', () => {
     await page.waitForTimeout(400);
     await expect(page.locator('[data-mui-sticker-tab]')).toHaveCount(0);
   });
+
+  /** Opens the editor on a photo, with the Messenger pieces the picker needs around it. */
+  async function openEditor(page: Page): Promise<void> {
+    await expect(root(page)).toHaveAttribute('data-mui-plus', 'on');
+    await addStickerPicker(page);
+    await page.click('#sticker-btn');
+    await page.locator('[data-mui-sticker-tab]').click();
+    await page.setInputFiles('[data-mui-sticker-input]', {
+      name: 'photo.png',
+      mimeType: 'image/png',
+      buffer: await photo(page),
+    });
+    await expect(page.locator('.mui-se-ai')).toBeVisible();
+  }
+
+  test('asks before it downloads the background-removal model, and nothing is fetched on "Not now"', async () => {
+    const page = await openMessenger();
+    const requested: string[] = [];
+    context.on('request', (request) => {
+      if (request.url().includes('staticimgly.com')) requested.push(request.url());
+    });
+    await openEditor(page);
+
+    await page.locator('[data-act="remove"]').click();
+    const row = page.locator('.mui-se-ai');
+    await expect(row).toHaveAttribute('data-state', 'asking');
+    await expect(row).toContainText('44 MB');
+    await page.locator('[data-act="not-now"]').click();
+    await expect(row).toHaveAttribute('data-state', 'ready');
+    await page.waitForTimeout(300);
+    expect(requested).toEqual([]);
+    await page.screenshot({ path: 'test-results/ai-row.png' });
+  });
+
+  // Downloads the 44 MB model from the library's host, so it only runs when asked for:
+  //   MUI_E2E_MODEL=1 npx playwright test -g "background-removal model"
+  test('removes the background with the real model, and does not ask again the second time', async () => {
+    test.skip(!process.env.MUI_E2E_MODEL, 'set MUI_E2E_MODEL=1 to download the model and run it');
+    test.setTimeout(240_000);
+    const page = await openMessenger();
+    await openEditor(page);
+    const row = page.locator('.mui-se-ai');
+
+    await page.locator('[data-act="remove"]').click();
+    await page.locator('[data-act="download"]').click();
+    await expect(row).toHaveAttribute('data-state', 'done', { timeout: 200_000 });
+    await expect(page.locator('.mui-se-hint')).toContainText('Adjust the crop');
+
+    // the picture the editor now shows has see-through pixels around the subject
+    const alpha = await page.locator('.mui-se-canvas').evaluate((canvas) => {
+      const c = canvas as HTMLCanvasElement;
+      const data = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+      let clear = 0;
+      for (let i = 3; i < data.length; i += 4) if (data[i] === 0) clear += 1;
+      return { clear, total: data.length / 4 };
+    });
+    expect(alpha.clear).toBeGreaterThan(alpha.total * 0.1);
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: 'test-results/ai-done.png' });
+
+    // the model is kept: another picture goes straight to work, with no question
+    await page.locator('[data-act="done"]').click();
+    await expect(page.locator('.mui-se-overlay')).toHaveCount(0);
+    await page.setInputFiles('[data-mui-sticker-input]', {
+      name: 'photo2.png',
+      mimeType: 'image/png',
+      buffer: await photo(page),
+    });
+    await expect(row).toBeVisible();
+    await page.locator('[data-act="remove"]').click();
+    await expect(row).toHaveAttribute('data-state', 'done', { timeout: 120_000 });
+  });
 });
 
 test.describe('photo viewer carousel', () => {

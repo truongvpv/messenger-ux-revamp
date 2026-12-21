@@ -1,0 +1,111 @@
+// @vitest-environment node
+import { describe, it, expect, vi } from 'vitest';
+import { createBackgroundRemoval } from '../../src/bgremoval/client';
+import { toBase64 } from '../../src/bgremoval/base64';
+import {
+  BG_PORT_NAME,
+  MSG_BG_ENSURE,
+  type BgEvent,
+  type BgRequest,
+} from '../../src/bgremoval/shared';
+
+type Listener<T> = (value: T) => void;
+
+/** A port whose far end is a function that gets each request and may answer through `emit`. */
+function fakeRuntime(
+  reply: (request: BgRequest, emit: (event: BgEvent) => void, close: () => void) => void,
+  ensure: { ok?: boolean } | null = { ok: true },
+) {
+  const ports: { disconnect: ReturnType<typeof vi.fn> }[] = [];
+  const runtime = {
+    sendMessage: vi.fn(async () => ensure),
+    connect: vi.fn(() => {
+      const messageListeners: Listener<BgEvent>[] = [];
+      const disconnectListeners: Listener<void>[] = [];
+      const disconnect = vi.fn();
+      ports.push({ disconnect });
+      return {
+        name: BG_PORT_NAME,
+        disconnect,
+        onMessage: { addListener: (l: Listener<BgEvent>) => messageListeners.push(l) },
+        onDisconnect: { addListener: (l: Listener<void>) => disconnectListeners.push(l) },
+        postMessage: (request: BgRequest) =>
+          queueMicrotask(() =>
+            reply(
+              request,
+              (event) => messageListeners.forEach((l) => l(event)),
+              () => disconnectListeners.forEach((l) => l()),
+            ),
+          ),
+      };
+    }),
+  };
+  return {
+    runtime: runtime as unknown as Parameters<typeof createBackgroundRemoval>[0],
+    ports,
+    raw: runtime,
+  };
+}
+
+describe('bgremoval/client', () => {
+  it('asks the background worker for the offscreen page before it connects', async () => {
+    const { runtime, raw } = fakeRuntime((_r, emit) => emit({ type: 'status', cached: true }));
+    expect(await createBackgroundRemoval(runtime).isReady()).toBe(true);
+    expect(raw.sendMessage).toHaveBeenCalledWith({ type: MSG_BG_ENSURE });
+    expect(raw.connect).toHaveBeenCalledWith({ name: BG_PORT_NAME });
+  });
+
+  it('says the model is not ready when it is not stored, or when asking fails', async () => {
+    const stored = fakeRuntime((_r, emit) => emit({ type: 'status', cached: false }));
+    expect(await createBackgroundRemoval(stored.runtime).isReady()).toBe(false);
+    const dead = fakeRuntime(() => undefined, { ok: false });
+    expect(await createBackgroundRemoval(dead.runtime).isReady()).toBe(false);
+  });
+
+  it('sends the picture as base64, reports progress and returns the PNG that comes back', async () => {
+    const out = toBase64(new Uint8Array([137, 80, 78, 71]));
+    let sent: BgRequest | null = null;
+    const { runtime, ports } = fakeRuntime((request, emit) => {
+      sent = request;
+      emit({ type: 'progress', phase: 'download', done: 10, total: 44 });
+      emit({ type: 'progress', phase: 'run', done: 1, total: 4 });
+      emit({ type: 'done', image: out });
+    });
+    const progress: unknown[] = [];
+    const result = await createBackgroundRemoval(runtime).remove(
+      new Blob([new Uint8Array([1, 2, 3])]),
+      { download: true, onProgress: (p) => progress.push(p) },
+    );
+    expect(sent).toEqual({ op: 'run', image: toBase64(new Uint8Array([1, 2, 3])), download: true });
+    expect(Array.from(new Uint8Array(await result.arrayBuffer()))).toEqual([137, 80, 78, 71]);
+    expect(result.type).toBe('image/png');
+    expect(progress).toEqual([
+      { phase: 'download', done: 10, total: 44 },
+      { phase: 'run', done: 1, total: 4 },
+    ]);
+    expect(ports[0]?.disconnect).toHaveBeenCalled();
+  });
+
+  it('turns an error event into a failure that keeps its code', async () => {
+    const { runtime } = fakeRuntime((_r, emit) =>
+      emit({ type: 'error', code: 'needs-download', message: 'download first' }),
+    );
+    await expect(
+      createBackgroundRemoval(runtime).remove(new Blob(['x']), { download: false }),
+    ).rejects.toMatchObject({ code: 'needs-download', message: 'download first' });
+  });
+
+  it('fails when the offscreen page goes away in the middle of the work', async () => {
+    const { runtime } = fakeRuntime((_r, _emit, close) => close());
+    await expect(
+      createBackgroundRemoval(runtime).remove(new Blob(['x']), { download: true }),
+    ).rejects.toMatchObject({ code: 'failed' });
+  });
+
+  it('fails when the background worker cannot start the page', async () => {
+    const { runtime } = fakeRuntime(() => undefined, null);
+    await expect(
+      createBackgroundRemoval(runtime).remove(new Blob(['x']), { download: true }),
+    ).rejects.toMatchObject({ code: 'failed' });
+  });
+});

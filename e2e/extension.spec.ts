@@ -218,6 +218,120 @@ test.describe('privacy auto mode', () => {
   });
 });
 
+test.describe('privacy auto mode: new messages while blurred', () => {
+  /** The blur the browser really computes for the first element matching the selector. */
+  const filterOf = (page: Page, selector: string) =>
+    page.evaluate((s) => {
+      const el = document.querySelector(s);
+      return el ? getComputedStyle(el).filter : 'missing';
+    }, selector);
+
+  /** Opens Messenger in Auto mode and blurs it by taking window focus away. */
+  async function openBlurred(): Promise<Page> {
+    const page = await openMessenger();
+    await saveSettings({
+      privacyMode: 'auto',
+      privacyIdleSeconds: 0,
+      privacyBlurOnFocusLoss: true,
+    });
+    await expect(root(page)).toHaveAttribute('data-mui-plus', 'on');
+    // Away from every row: hovering a row is what reveals it
+    await page.mouse.move(600, 5);
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await expect(root(page)).toHaveAttribute('data-mui-privacy', 'on');
+    return page;
+  }
+
+  test('blurs a new message row and keeps the shield on', async () => {
+    const page = await openBlurred();
+    await page.evaluate(() => {
+      const row = document.createElement('div');
+      row.setAttribute('role', 'row');
+      row.id = 'incoming';
+      row.textContent = 'a new private message';
+      document.querySelector('[role="main"] [role="grid"]')!.appendChild(row);
+    });
+
+    await expect.poll(() => filterOf(page, '#incoming')).toContain('blur');
+    await expect(root(page)).toHaveAttribute('data-mui-privacy', 'on');
+  });
+
+  test('blurs messages that have no row role (end-to-end encrypted chats), including new ones', async () => {
+    const page = await openMessenger();
+    await saveSettings({
+      privacyMode: 'auto',
+      privacyIdleSeconds: 0,
+      privacyBlurOnFocusLoss: true,
+    });
+    await expect(root(page)).toHaveAttribute('data-mui-plus', 'on');
+    await page.mouse.move(600, 5);
+    await page.evaluate(() => {
+      document.querySelector('[role="main"] [role="grid"]')!.innerHTML =
+        '<div role="article">earlier message</div>';
+    });
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await expect(root(page)).toHaveAttribute('data-mui-privacy', 'on');
+
+    await page.evaluate(() => {
+      const article = document.createElement('div');
+      article.setAttribute('role', 'article');
+      article.textContent = 'a new encrypted message';
+      document.querySelector('[role="main"] [role="grid"]')!.appendChild(article);
+    });
+
+    // Without row roles, the whole message list is blurred as one piece
+    await expect.poll(() => filterOf(page, '[role="main"] [role="grid"]')).toContain('blur');
+  });
+
+  test('keeps the next chat blurred after switching conversations', async () => {
+    const page = await openBlurred();
+    await page.evaluate(() => {
+      const main = document.querySelector('[role="main"]')!;
+      const next = document.createElement('div');
+      next.setAttribute('role', 'grid');
+      next.innerHTML = '<div role="row" id="other-chat">the other chat</div>';
+      main.querySelector('[role="grid"]')!.replaceWith(next);
+    });
+
+    await expect.poll(() => filterOf(page, '#other-chat')).toContain('blur');
+  });
+
+  test('blurs a new conversation that appears in the chat list', async () => {
+    const page = await openBlurred();
+    await page.evaluate(() => {
+      const row = document.createElement('div');
+      row.setAttribute('role', 'row');
+      row.innerHTML =
+        '<div><a id="new-chat" href="/messages/t/3/"><span>Carol: preview</span></a></div>';
+      document.querySelector('[role="navigation"] [role="grid"]')!.prepend(row);
+    });
+
+    await expect.poll(() => filterOf(page, '#new-chat')).toContain('blur');
+  });
+
+  test('does not count an incoming message as activity, so an idle blur stays', async () => {
+    const page = await openMessenger();
+    await saveSettings({
+      privacyMode: 'auto',
+      privacyIdleSeconds: 1,
+      privacyBlurOnFocusLoss: false,
+    });
+    await expect(root(page)).toHaveAttribute('data-mui-privacy', 'on', { timeout: 5_000 });
+
+    await page.evaluate(() => {
+      const row = document.createElement('div');
+      row.setAttribute('role', 'row');
+      row.id = 'incoming-idle';
+      row.textContent = 'arrives while nobody is here';
+      document.querySelector('[role="main"] [role="grid"]')!.appendChild(row);
+      document.title = '(1) Messenger';
+    });
+
+    await expect.poll(() => filterOf(page, '#incoming-idle')).toContain('blur');
+    await expect(root(page)).toHaveAttribute('data-mui-privacy', 'on');
+  });
+});
+
 test.describe('settings dialog', () => {
   const activeElementId = (page: Page) => page.evaluate(() => document.activeElement?.id ?? '');
 

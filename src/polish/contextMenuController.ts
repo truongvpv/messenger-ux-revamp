@@ -77,6 +77,33 @@ function matchesAny(el: Element, patterns: readonly RegExp[]): boolean {
   );
 }
 
+/**
+ * A message that already has reactions carries a pill under its bubble that opens the "who reacted"
+ * list. Its label also mentions reactions, so it must never be mistaken for the "add a reaction" button.
+ */
+const REACTION_SUMMARY_PATTERNS = [
+  /\bxem\b/i,
+  /\bngười\b/i,
+  /đã (bày tỏ|thả)/i,
+  /\d+\s*(cảm xúc|reactions?)/i,
+  /\bsee\b/i,
+  /who reacted/i,
+  /\breacted\b/i,
+  /\breactions\b/i,
+  /\bpeople\b/i,
+];
+
+function isReactionSummaryButton(btn: Element): boolean {
+  // The real picker trigger opens a menu; the summary pill opens a dialog.
+  if (btn.getAttribute('aria-haspopup') === 'dialog') return true;
+  return matchesAny(btn, REACTION_SUMMARY_PATTERNS);
+}
+
+/** The button that opens the reaction picker (not the list of who reacted). */
+function isReactPickerButton(btn: Element): boolean {
+  return matchesAny(btn, REACT_BUTTON_PATTERNS) && !isReactionSummaryButton(btn);
+}
+
 function dispatchHoverSignals(el: HTMLElement | null): void {
   if (!el) return;
   const rect = el.getBoundingClientRect();
@@ -209,10 +236,9 @@ function findThreadMenuButton(row: HTMLElement): HTMLElement | null {
 function findReactButtonInContainer(container: ParentNode): HTMLElement | null {
   const buttons = Array.from(container.querySelectorAll<HTMLElement>('button, [role="button"]'));
 
-  for (const btn of buttons) {
-    if (matchesAny(btn, REACT_BUTTON_PATTERNS)) {
-      return btn;
-    }
+  const pickers = buttons.filter(isReactPickerButton);
+  if (pickers.length > 0) {
+    return pickers.find((btn) => btn.getAttribute('aria-haspopup') === 'menu') ?? pickers[0];
   }
 
   for (const btn of buttons) {
@@ -226,6 +252,7 @@ function findReactButtonInContainer(container: ParentNode): HTMLElement | null {
     for (const sib of siblings) {
       if (sib === btn) continue;
       if (matchesAny(sib, REPLY_BUTTON_PATTERNS) || matchesAny(sib, MORE_BUTTON_PATTERNS)) continue;
+      if (isReactionSummaryButton(sib)) continue;
       if (getButtonLabel(sib).match(/gửi|send|đính kèm|attach|gọi|call|thông tin|info/i)) continue;
       return sib;
     }
@@ -307,7 +334,7 @@ function findMessageReactButtonForTarget(
     let bestDist = 56;
 
     for (const btn of allButtons) {
-      if (!matchesAny(btn, REACT_BUTTON_PATTERNS)) continue;
+      if (!isReactPickerButton(btn)) continue;
       if (msgContainer) {
         const btnContainer = findMessageContainer(main, btn);
         if (btnContainer && btnContainer !== msgContainer) continue;

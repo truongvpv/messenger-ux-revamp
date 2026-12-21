@@ -155,6 +155,109 @@ describe('polish/contextMenuController & three-dots fix', () => {
     ctrl.destroy();
   });
 
+  describe('messages that already have reactions', () => {
+    const mountMessage = (summaryLabel: string, summaryAttrs = ''): HTMLElement => {
+      const row = document.createElement('div');
+      row.setAttribute('role', 'row');
+      row.innerHTML = `
+        <div class="bubble" dir="auto">Already reacted message</div>
+        <div role="button" aria-label="${summaryLabel}" ${summaryAttrs} data-testid="reaction-summary">👍 2</div>
+      `;
+      document.querySelector('[role="main"] [role="grid"]')!.appendChild(row);
+      return row;
+    };
+
+    const rightClick = (el: Element): MouseEvent => {
+      const evt = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+      el.dispatchEvent(evt);
+      return evt;
+    };
+
+    it('opens the reaction picker, not the "who reacted" list, when the real React button is already mounted', () => {
+      const row = mountMessage(
+        'Xem ai đã bày tỏ cảm xúc về tin nhắn này',
+        'aria-haspopup="dialog"',
+      );
+      const react = document.createElement('div');
+      react.setAttribute('role', 'button');
+      react.setAttribute('aria-label', 'Bày tỏ cảm xúc');
+      row.appendChild(react);
+      const summarySpy = vi.fn();
+      const reactSpy = vi.fn();
+      row.querySelector('[data-testid="reaction-summary"]')!.addEventListener('click', summarySpy);
+      react.addEventListener('click', reactSpy);
+
+      const ctrl = createContextMenuController(document, () => ({ ...DEFAULT_SETTINGS }));
+      ctrl.start();
+      expect(rightClick(row.querySelector('.bubble')!).defaultPrevented).toBe(true);
+      vi.advanceTimersByTime(50);
+
+      expect(summarySpy).not.toHaveBeenCalled();
+      expect(reactSpy).toHaveBeenCalledTimes(1);
+      ctrl.destroy();
+    });
+
+    it('waits for the lazily mounted React button instead of clicking the always-present reaction summary', () => {
+      const row = mountMessage('See who reacted to this message');
+      const summarySpy = vi.fn();
+      const reactSpy = vi.fn();
+      row.querySelector('[data-testid="reaction-summary"]')!.addEventListener('click', summarySpy);
+      row.addEventListener('mouseover', () => {
+        if (row.querySelector('[aria-label="React"]')) return;
+        const btn = document.createElement('div');
+        btn.setAttribute('role', 'button');
+        btn.setAttribute('aria-label', 'React');
+        btn.addEventListener('click', reactSpy);
+        row.appendChild(btn);
+      });
+
+      const ctrl = createContextMenuController(document, () => ({ ...DEFAULT_SETTINGS }));
+      ctrl.start();
+      rightClick(row.querySelector('.bubble')!);
+      vi.advanceTimersByTime(200);
+
+      expect(summarySpy).not.toHaveBeenCalled();
+      expect(reactSpy).toHaveBeenCalledTimes(1);
+      ctrl.destroy();
+    });
+
+    it('never treats a button that opens a dialog as the reaction picker trigger, whatever its label says', () => {
+      const row = mountMessage('Cảm xúc', 'aria-haspopup="dialog"');
+      const summarySpy = vi.fn();
+      row.querySelector('[data-testid="reaction-summary"]')!.addEventListener('click', summarySpy);
+
+      const ctrl = createContextMenuController(document, () => ({ ...DEFAULT_SETTINGS }));
+      ctrl.start();
+      rightClick(row.querySelector('.bubble')!);
+      vi.advanceTimersByTime(200);
+
+      expect(summarySpy).not.toHaveBeenCalled();
+      ctrl.destroy();
+    });
+
+    it('still prefers the popup-menu trigger when several buttons match', () => {
+      const row = mountMessage('2 cảm xúc');
+      const react = document.createElement('div');
+      react.setAttribute('role', 'button');
+      react.setAttribute('aria-label', 'Bày tỏ cảm xúc');
+      react.setAttribute('aria-haspopup', 'menu');
+      row.appendChild(react);
+      const summarySpy = vi.fn();
+      const reactSpy = vi.fn();
+      row.querySelector('[data-testid="reaction-summary"]')!.addEventListener('click', summarySpy);
+      react.addEventListener('click', reactSpy);
+
+      const ctrl = createContextMenuController(document, () => ({ ...DEFAULT_SETTINGS }));
+      ctrl.start();
+      rightClick(row.querySelector('.bubble')!);
+      vi.advanceTimersByTime(50);
+
+      expect(summarySpy).not.toHaveBeenCalled();
+      expect(reactSpy).toHaveBeenCalledTimes(1);
+      ctrl.destroy();
+    });
+  });
+
   it('preserves native browser context menu on composer, Shift+right-click, and selected text', () => {
     const reactVi = document.querySelector<HTMLElement>('[data-testid="react-btn-vi"]')!;
     const reactViSpy = vi.fn();

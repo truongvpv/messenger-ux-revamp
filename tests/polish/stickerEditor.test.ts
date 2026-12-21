@@ -371,6 +371,120 @@ describe('polish/stickerEditor', () => {
     });
   });
 
+  describe('dialog', () => {
+    it('is a modal dialog in the middle of the page', async () => {
+      await open();
+      expect(editor!.element.className).toBe('mui-se-overlay');
+      expect(q('.mui-se').getAttribute('role')).toBe('dialog');
+      expect(q('.mui-se').getAttribute('aria-modal')).toBe('true');
+    });
+
+    it('lets the stage use the dialog, not a small pop-up', async () => {
+      picture = () => {
+        const data = new Uint8ClampedArray(512 * 400 * 4).fill(255);
+        return { data, width: 512, height: 400 };
+      };
+      await open({ availableWidth: undefined });
+      // 1024x768 window: 512x400 enlarged to the 364px of height left for the stage
+      expect(parseInt(q('.mui-se-stage').style.height, 10)).toBe(364);
+      expect(parseInt(q('.mui-se-stage').style.width, 10)).toBeGreaterThan(400);
+    });
+
+    it('keeps clicks and keys inside, so the pop-up under it does not close', async () => {
+      await open();
+      const seen: string[] = [];
+      for (const type of ['click', 'mousedown', 'pointerdown', 'keydown', 'focusin']) {
+        document.addEventListener(type, () => seen.push(type));
+      }
+      q('.mui-se-title').click();
+      q('.mui-se-title').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      q('.mui-se-title').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+      q('.mui-se-title').dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+      q('.mui-se-title').dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+      expect(seen).toEqual([]);
+    });
+
+    it('Escape cancels', async () => {
+      await open();
+      q('.mui-se').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      expect(onCancel).toHaveBeenCalledTimes(1);
+    });
+
+    it('Escape does nothing while the sticker is being made', async () => {
+      deps.encode = vi.fn(() => new Promise<EncodedSticker>(() => undefined));
+      await open();
+      q('[data-act="done"]').click();
+      q('.mui-se').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      expect(onCancel).not.toHaveBeenCalled();
+    });
+
+    it('keeps Tab inside the dialog', async () => {
+      await open();
+      const buttons = Array.from(
+        q('.mui-se').querySelectorAll<HTMLElement>('button:not(:disabled)'),
+      );
+      const last = buttons[buttons.length - 1];
+      last.focus();
+      const forward = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+      last.dispatchEvent(forward);
+      expect(forward.defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(buttons[0]);
+
+      const back = new KeyboardEvent('keydown', {
+        key: 'Tab',
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      buttons[0].dispatchEvent(back);
+      expect(back.defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(last);
+    });
+
+    it('takes focus when it opens and gives it back when it closes', async () => {
+      const opener = document.createElement('button');
+      document.body.appendChild(opener);
+      opener.focus();
+      await open();
+      await vi.advanceTimersByTimeAsync(5);
+      expect(q('.mui-se').contains(document.activeElement)).toBe(true);
+      editor!.destroy();
+      expect(document.activeElement).toBe(opener);
+    });
+
+    it('keeps the same part of the picture selected when the window is resized', async () => {
+      picture = () => ({
+        data: new Uint8ClampedArray(512 * 400 * 4).fill(255),
+        width: 512,
+        height: 400,
+      });
+      await open({ availableWidth: undefined });
+      const before = {
+        w: parseInt(q('.mui-se-stage').style.width, 10),
+        crop: parseInt(q('.mui-se-crop').style.width, 10),
+      };
+      expect(before.crop).toBe(before.w);
+      const originalHeight = window.innerHeight;
+      Object.defineProperty(window, 'innerHeight', { value: 560, configurable: true });
+      try {
+        window.dispatchEvent(new Event('resize'));
+        const stageW = parseInt(q('.mui-se-stage').style.width, 10);
+        expect(stageW).toBeLessThan(before.w);
+        expect(parseInt(q('.mui-se-crop').style.width, 10)).toBe(stageW);
+      } finally {
+        Object.defineProperty(window, 'innerHeight', { value: originalHeight, configurable: true });
+      }
+    });
+
+    it('stops listening for resizes once closed', async () => {
+      await open();
+      const calls = (deps.paint as ReturnType<typeof vi.fn>).mock.calls.length;
+      editor!.destroy();
+      window.dispatchEvent(new Event('resize'));
+      expect((deps.paint as ReturnType<typeof vi.fn>).mock.calls.length).toBe(calls);
+    });
+  });
+
   describe('leaving', () => {
     it('Cancel calls back and saves nothing', async () => {
       await open();

@@ -685,6 +685,38 @@ test.describe('custom stickers', () => {
     ).toBeUndefined();
   });
 
+  test('the editor is a big dialog in the middle of the page and Escape closes it', async () => {
+    const page = await openMessenger();
+    await expect(root(page)).toHaveAttribute('data-mui-plus', 'on');
+    await addStickerPicker(page);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.click('#sticker-btn');
+    await page.locator('[data-mui-sticker-tab]').click();
+    await page.setInputFiles('[data-mui-sticker-input]', {
+      name: 'photo.png',
+      mimeType: 'image/png',
+      buffer: await photo(page),
+    });
+    const card = page.locator('.mui-se');
+    await expect(page.locator('.mui-se [data-mode]')).toHaveCount(3);
+    await expect(card).toHaveAttribute('role', 'dialog');
+
+    const box = (await card.boundingBox())!;
+    expect(box.width).toBeGreaterThan(500);
+    expect(Math.abs(box.x + box.width / 2 - 640)).toBeLessThan(2); // centred across the window
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(800);
+    // nothing to scroll inside it
+    expect(await card.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
+    // the stage is far bigger than the old 230px one
+    const stage = (await page.locator('.mui-se-stage').boundingBox())!;
+    expect(stage.width).toBeGreaterThan(300);
+
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.mui-se-overlay')).toHaveCount(0);
+    await expect(page.locator('.mui-st-item')).toHaveCount(0);
+  });
+
   test('Cancel leaves the library empty', async () => {
     const page = await openMessenger();
     await expect(root(page)).toHaveAttribute('data-mui-plus', 'on');

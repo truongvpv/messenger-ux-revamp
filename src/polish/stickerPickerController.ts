@@ -632,16 +632,11 @@ export function createStickerPickerController(
     }
     closeEditor(m);
     m.queueIndex += 1;
-    m.renderToken++;
-    revokeUrls(m);
-    clearArmed(m);
-    panel.textContent = '';
     const editor = createStickerEditor(
       doc,
       {
         file,
         position: { index: m.queueIndex, total: m.queueTotal },
-        availableWidth: () => (panel.clientWidth > 44 ? panel.clientWidth - 44 : 230),
         onDone: (sticker) => void saveEdited(m, sticker),
         onCancel: () => finishQueue(m),
         onError: (error) => {
@@ -653,7 +648,8 @@ export function createStickerPickerController(
       editorDeps,
     );
     m.editor = editor;
-    panel.appendChild(editor.element);
+    // A dialog in the middle of the page, not inside the small pop-up.
+    (doc.body ?? doc.documentElement).appendChild(editor.element);
   };
 
   async function saveEdited(m: Mount, sticker: EncodedSticker): Promise<void> {
@@ -669,7 +665,7 @@ export function createStickerPickerController(
     openNextEditor(m);
   }
 
-  /** Opens the editor for each picked picture in turn, inside the sticker panel. */
+  /** Opens the editor dialog for each picked picture in turn. */
   const addFiles = (files: File[]): void => {
     const m = mount;
     if (!m?.active || !m.panel) return;

@@ -249,9 +249,29 @@ describe('polish/stickerPickerController', () => {
 
       expect(decode).toHaveBeenCalledTimes(1);
       expect(q('.mui-se')).not.toBeNull();
-      expect(document.querySelector('.mui-st-grid')).toBeNull();
+      // a dialog over the page, not something squeezed into the small pop-up
+      expect(q('.mui-se').closest('.mui-se-overlay')?.parentElement).toBe(document.body);
+      expect(document.querySelector(`[${STICKER_PANEL_ATTR}] .mui-se`)).toBeNull();
       expect(await store.list()).toHaveLength(0);
       expect(q('#native-grid').hasAttribute(STICKER_HIDDEN_ATTR)).toBe(true);
+    });
+
+    it('closes the dialog with Escape and leaves the library as it was', async () => {
+      await openTab();
+      await pick(png('one.png'));
+      q('.mui-se').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await flush();
+      expect(document.querySelector('.mui-se-overlay')).toBeNull();
+      expect(document.querySelector('.mui-st-grid')).not.toBeNull();
+      expect(await store.list()).toHaveLength(0);
+    });
+
+    it('closes the dialog when the pop-up goes away', async () => {
+      await openTab();
+      await pick(png('one.png'));
+      document.getElementById('popup')?.remove();
+      await flush();
+      expect(document.querySelector('.mui-se-overlay')).toBeNull();
     });
 
     it('saves the sticker when Add is pressed and shows it right after the add tile', async () => {

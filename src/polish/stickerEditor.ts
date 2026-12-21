@@ -63,11 +63,14 @@ export interface StickerEditorOptions {
   onDone: (sticker: EncodedSticker) => void;
   onCancel: () => void;
   onError: (error: unknown) => void;
-  /** Width the stage may use. */
+  /** Width the stage may use. Defaults to what fits in the dialog. */
   availableWidth?: () => number;
+  /** Height the stage may use. Defaults to what fits in the dialog. */
+  availableHeight?: () => number;
 }
 
 export interface StickerEditor {
+  /** The full-screen overlay that holds the dialog. The caller appends it to the page. */
   element: HTMLElement;
   /** Updates the "1 of 3" in the title when more pictures join the queue. */
   setPosition: (position: { index: number; total: number }) => void;
@@ -81,38 +84,105 @@ export const MODE_LABELS: Record<StickerMode, string> = {
 };
 
 const MODE_ICONS: Record<StickerMode, () => string> = {
-  original: () => originalIconSvg(28),
-  cutout: () => cutoutIconSvg(28),
-  outlined: () => outlinedIconSvg(28),
+  original: () => originalIconSvg(32),
+  cutout: () => cutoutIconSvg(32),
+  outlined: () => outlinedIconSvg(32),
 };
 
-const STAGE_MAX_HEIGHT = 210;
-const STAGE_DEFAULT_WIDTH = 230;
+/** Dialog width, padding and the page margin around it. Keep in step with the styles below. */
+const DIALOG_MAX_WIDTH = 640;
+const DIALOG_PADDING = 20;
+const PAGE_MARGIN = 24;
+/** The stage sits in a wrapper with room for the crop handles that stick out of it. */
+const STAGE_WRAP_PADDING = 14;
+/** Height of everything in the dialog except the stage: header, tools, hint, styles, gaps. */
+const DIALOG_CHROME_HEIGHT = 356;
+const STAGE_MIN_HEIGHT = 160;
+const STAGE_MAX_HEIGHT = 520;
 const NUDGE = 4;
+/** Events kept inside the dialog so Messenger's own pop-up does not see a click "outside" it. */
+const CONTAINED_EVENTS = [
+  'pointerdown',
+  'pointerup',
+  'mousedown',
+  'mouseup',
+  'click',
+  'dblclick',
+  'contextmenu',
+  'focusin',
+  'focusout',
+  'keydown',
+  'keyup',
+  'wheel',
+] as const;
 
 export const STICKER_EDITOR_STYLES = `
-.mui-se { display: flex; flex-direction: column; gap: 10px; }
-.mui-se-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; }
-.mui-se-title { flex: 1; text-align: center; font: 600 15px/1.2 system-ui, sans-serif; color: var(--primary-text, inherit); }
+.mui-se-overlay {
+  --se-bg: #242526;
+  --se-text: #e4e6eb;
+  --se-sub: #b0b3b8;
+  --se-btn: rgba(255, 255, 255, 0.1);
+  --se-btn-hover: rgba(255, 255, 255, 0.18);
+  --se-accent: #2d88ff;
+  /* One radius for the dialog, one for what sits near its corners: outer 20, padding 20, so the
+     inner corners use half the outer radius (the floor in the concentric radius rule). */
+  --se-r: 20px;
+  --se-r-in: calc(var(--se-r) / 2);
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: ${PAGE_MARGIN}px;
+  background: rgba(0, 0, 0, 0.62);
+  font-family: system-ui, sans-serif;
+}
+html[data-mui-theme="light"] .mui-se-overlay {
+  --se-bg: #ffffff;
+  --se-text: #050505;
+  --se-sub: #65676b;
+  --se-btn: rgba(0, 0, 0, 0.06);
+  --se-btn-hover: rgba(0, 0, 0, 0.12);
+  --se-accent: #0866ff;
+}
+.mui-se {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-sizing: border-box;
+  width: min(100%, ${DIALOG_MAX_WIDTH}px);
+  max-height: 100%;
+  overflow: auto;
+  padding: ${DIALOG_PADDING}px;
+  border-radius: var(--se-r);
+  background: var(--se-bg);
+  color: var(--se-text);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+  outline: none;
+}
+.mui-se-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; }
+.mui-se-title { flex: 1; text-align: center; font: 600 17px/1.2 system-ui, sans-serif; color: var(--se-text); }
 .mui-se-text {
   border: 0;
-  border-radius: 8px;
-  padding: 7px 10px;
+  border-radius: var(--se-r-in);
+  padding: 9px 14px;
   background: transparent;
-  color: var(--secondary-text, #b0b3b8);
-  font: 600 14px/1 system-ui, sans-serif;
+  color: var(--se-sub);
+  font: 600 15px/1 system-ui, sans-serif;
   cursor: pointer;
 }
-.mui-se-text:hover:not(:disabled) { background: var(--hover-overlay, rgba(128, 128, 128, 0.2)); }
+.mui-se-text:hover:not(:disabled) { background: var(--se-btn); }
 .mui-se-text:disabled { opacity: 0.5; cursor: default; }
-.mui-se-primary { color: var(--accent, #0866ff); }
-.mui-se-stagewrap { display: flex; justify-content: center; padding: 12px 12px 4px; }
+.mui-se-primary { color: var(--se-accent); }
+.mui-se-stagewrap { display: flex; justify-content: center; padding: ${STAGE_WRAP_PADDING}px; }
 .mui-se-stage { position: relative; touch-action: none; user-select: none; }
 .mui-se-clip {
   position: absolute;
   inset: 0;
   overflow: hidden;
-  border-radius: 8px;
+  border-radius: var(--se-r-in);
   background: repeating-conic-gradient(#8c8c8c 0% 25%, #b4b4b4 0% 50%) 50% / 16px 16px;
 }
 .mui-se-canvas { display: block; width: 100%; height: 100%; }
@@ -121,75 +191,81 @@ export const STICKER_EDITOR_STYLES = `
   position: absolute;
   box-sizing: border-box;
   border: 2px solid #fff;
-  border-radius: 8px;
+  border-radius: var(--se-r-in);
   cursor: move;
   outline: none;
   touch-action: none;
 }
-.mui-se-crop:focus-visible { outline: 2px solid var(--accent, #0866ff); outline-offset: 2px; }
-.mui-se-handle { position: absolute; width: 24px; height: 24px; touch-action: none; }
+.mui-se-crop:focus-visible { outline: 2px solid var(--se-accent); outline-offset: 2px; }
+.mui-se-handle { position: absolute; width: 28px; height: 28px; touch-action: none; }
 .mui-se-handle::after {
   content: "";
   position: absolute;
-  left: 7px;
-  top: 7px;
-  width: 10px;
-  height: 10px;
+  left: 8px;
+  top: 8px;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
 }
-.mui-se-handle[data-handle="nw"] { left: -13px; top: -13px; cursor: nwse-resize; }
-.mui-se-handle[data-handle="n"] { left: calc(50% - 12px); top: -13px; cursor: ns-resize; }
-.mui-se-handle[data-handle="ne"] { right: -13px; top: -13px; cursor: nesw-resize; }
-.mui-se-handle[data-handle="e"] { right: -13px; top: calc(50% - 12px); cursor: ew-resize; }
-.mui-se-handle[data-handle="se"] { right: -13px; bottom: -13px; cursor: nwse-resize; }
-.mui-se-handle[data-handle="s"] { left: calc(50% - 12px); bottom: -13px; cursor: ns-resize; }
-.mui-se-handle[data-handle="sw"] { left: -13px; bottom: -13px; cursor: nesw-resize; }
-.mui-se-handle[data-handle="w"] { left: -13px; top: calc(50% - 12px); cursor: ew-resize; }
-.mui-se-loading { display: flex; align-items: center; justify-content: center; min-height: 120px; font-size: 13px; color: var(--secondary-text, #8a8d91); }
-.mui-se-tools { display: flex; justify-content: center; gap: 8px; }
+.mui-se-handle[data-handle="nw"] { left: -15px; top: -15px; cursor: nwse-resize; }
+.mui-se-handle[data-handle="n"] { left: calc(50% - 14px); top: -15px; cursor: ns-resize; }
+.mui-se-handle[data-handle="ne"] { right: -15px; top: -15px; cursor: nesw-resize; }
+.mui-se-handle[data-handle="e"] { right: -15px; top: calc(50% - 14px); cursor: ew-resize; }
+.mui-se-handle[data-handle="se"] { right: -15px; bottom: -15px; cursor: nwse-resize; }
+.mui-se-handle[data-handle="s"] { left: calc(50% - 14px); bottom: -15px; cursor: ns-resize; }
+.mui-se-handle[data-handle="sw"] { left: -15px; bottom: -15px; cursor: nesw-resize; }
+.mui-se-handle[data-handle="w"] { left: -15px; top: calc(50% - 14px); cursor: ew-resize; }
+.mui-se-loading { display: flex; align-items: center; justify-content: center; min-height: 160px; font-size: 14px; color: var(--se-sub); }
+.mui-se-tools { display: flex; justify-content: center; gap: 10px; }
 .mui-se-tool {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 42px;
+  height: 42px;
   border: 0;
-  border-radius: 10px;
-  background: var(--secondary-button-background, rgba(128, 128, 128, 0.22));
-  color: var(--primary-icon, #e4e6eb);
+  border-radius: 12px;
+  background: var(--se-btn);
+  color: var(--se-text);
   cursor: pointer;
 }
-.mui-se-tool:hover:not(:disabled) { background: var(--hover-overlay, rgba(128, 128, 128, 0.34)); }
+.mui-se-tool:hover:not(:disabled) { background: var(--se-btn-hover); }
 .mui-se-tool:disabled { opacity: 0.5; cursor: default; }
-.mui-se-hint { min-height: 16px; margin: 0; text-align: center; font-size: 12px; line-height: 1.3; color: var(--secondary-text, #8a8d91); }
-.mui-se-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.mui-se-hint { min-height: 18px; margin: 0; text-align: center; font-size: 13px; line-height: 1.3; color: var(--se-sub); }
+.mui-se-modes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  width: min(100%, 372px);
+  margin: 0 auto;
+}
 .mui-se-mode {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
   box-sizing: border-box;
   aspect-ratio: 1 / 1;
   min-width: 0;
-  padding: 6px;
+  padding: 8px;
   border: 2px solid transparent;
-  border-radius: 12px;
-  background: var(--secondary-button-background, rgba(128, 128, 128, 0.22));
-  color: var(--secondary-text, #b0b3b8);
-  font: 600 12px/1.15 system-ui, sans-serif;
+  border-radius: 14px;
+  background: var(--se-btn);
+  color: var(--se-sub);
+  font: 600 13px/1.15 system-ui, sans-serif;
   text-align: center;
   cursor: pointer;
   transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
-.mui-se-mode:hover:not(:disabled) { background: var(--hover-overlay, rgba(128, 128, 128, 0.34)); }
-.mui-se-mode[aria-checked="true"] { border-color: var(--accent, #0866ff); color: var(--primary-text, #e4e6eb); }
+.mui-se-mode:hover:not(:disabled) { background: var(--se-btn-hover); }
+.mui-se-mode[aria-checked="true"] { border-color: var(--se-accent); color: var(--se-text); }
 .mui-se-mode:disabled { opacity: 0.5; cursor: default; }
 .mui-se-mode:focus-visible,
 .mui-se-tool:focus-visible,
-.mui-se-text:focus-visible { outline: 2px solid var(--accent, #0866ff); outline-offset: 2px; }
+.mui-se-text:focus-visible { outline: 2px solid var(--se-accent); outline-offset: 2px; }
 html[data-mui-more-anim="off"] .mui-se-mode { transition: none !important; }
 `;
 
@@ -228,9 +304,15 @@ export function createStickerEditor(
 
   // ---- DOM -------------------------------------------------------------------------------------
 
+  const win = doc.defaultView ?? window;
+  const overlay = el('div', 'mui-se-overlay');
   const root = el('div', 'mui-se');
-  root.setAttribute('role', 'group');
+  root.setAttribute('role', 'dialog');
+  root.setAttribute('aria-modal', 'true');
   root.setAttribute('aria-label', 'Edit sticker');
+  root.tabIndex = -1;
+  overlay.appendChild(root);
+  const previousFocus = doc.activeElement instanceof HTMLElement ? doc.activeElement : null;
 
   const head = el('div', 'mui-se-head');
   const cancel = el('button', 'mui-se-text');
@@ -370,17 +452,33 @@ export function createStickerEditor(
     const layers = currentLayers();
     if (!layers) return;
     const picture = shownPicture(layers);
-    const available = options.availableWidth?.() ?? STAGE_DEFAULT_WIDTH;
+    const before = shown;
+    const dialogWidth = Math.min(win.innerWidth - PAGE_MARGIN * 2, DIALOG_MAX_WIDTH);
+    const availableW =
+      options.availableWidth?.() ?? dialogWidth - DIALOG_PADDING * 2 - STAGE_WRAP_PADDING * 2;
+    const availableH =
+      options.availableHeight?.() ??
+      Math.min(
+        STAGE_MAX_HEIGHT,
+        Math.max(STAGE_MIN_HEIGHT, win.innerHeight - PAGE_MARGIN * 2 - DIALOG_CHROME_HEIGHT),
+      );
     shown = fitToStage(
       { w: picture.width, h: picture.height },
-      { w: Math.max(80, available), h: STAGE_MAX_HEIGHT },
+      { w: Math.max(80, availableW), h: Math.max(80, availableH) },
     );
     stage.style.width = `${shown.w}px`;
     stage.style.height = `${shown.h}px`;
     canvas.style.width = `${shown.w}px`;
     canvas.style.height = `${shown.h}px`;
     deps.paint(canvas, picture);
-    if (resetCrop) crop = fullRect(shown);
+    if (resetCrop) {
+      crop = fullRect(shown);
+    } else if (before.w > 0 && before.h > 0) {
+      // The stage changed size (the window was resized): keep the same part of the picture selected.
+      const sx = shown.w / before.w;
+      const sy = shown.h / before.h;
+      crop = { x: crop.x * sx, y: crop.y * sy, w: crop.w * sx, h: crop.h * sy };
+    }
     positionCrop();
     updateHint(layers);
   };
@@ -489,7 +587,45 @@ export function createStickerEditor(
     positionCrop();
   });
 
+  for (const type of CONTAINED_EVENTS) overlay.addEventListener(type, (e) => e.stopPropagation());
+
+  overlay.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      if (!busy) options.onCancel();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    // Keep Tab inside the dialog.
+    const focusable = Array.from(
+      root.querySelectorAll<HTMLElement>('button:not(:disabled), [tabindex]:not([tabindex="-1"])'),
+    );
+    if (focusable.length === 0) {
+      event.preventDefault();
+      return;
+    }
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    const at = doc.activeElement;
+    if (event.shiftKey && (at === first || at === root)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && at === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+
+  const onResize = (): void => {
+    if (base && !destroyed) layout(false);
+  };
+  win.addEventListener('resize', onResize);
+
   // ---- start -----------------------------------------------------------------------------------
+
+  setTimeout(() => {
+    if (!destroyed && !root.contains(doc.activeElement)) root.focus();
+  }, 0);
 
   syncModeButtons();
   deps
@@ -507,12 +643,15 @@ export function createStickerEditor(
     });
 
   return {
-    element: root,
+    element: overlay,
     setPosition: setTitle,
     destroy() {
       destroyed = true;
       drag = null;
-      root.remove();
+      win.removeEventListener('resize', onResize);
+      const hadFocus = root.contains(doc.activeElement);
+      overlay.remove();
+      if (hadFocus && previousFocus?.isConnected) previousFocus.focus();
     },
   };
 }

@@ -67,6 +67,12 @@ describe('polish/stickerEditor', () => {
     await flush();
   };
 
+  /** Sets the Zoom slider the way a person dragging it would. */
+  const zoomTo = (value: number): void => {
+    const input = q<HTMLInputElement>('.mui-se-zoom-input');
+    input.value = String(value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  };
   const mode = (id: string): HTMLButtonElement => q<HTMLButtonElement>(`[data-mode="${id}"]`);
   const add = async (): Promise<void> => {
     q('[data-act="done"]').click();
@@ -170,12 +176,17 @@ describe('polish/stickerEditor', () => {
       expect(q('.mui-se-title').textContent).toBe('Edit sticker (2 of 3)');
     });
 
-    it('fits the picture to the stage', async () => {
+    it('shows the whole picture inside a square frame', async () => {
       await open();
-      // 60x40 enlarged 2x (the limit) is 120x80
-      expect(q('.mui-se-stage').style.width).toBe('120px');
-      expect(q('.mui-se-stage').style.height).toBe('80px');
-      expect(q('.mui-se-crop').style.width).toBe('120px');
+      // availableWidth is 240: the frame is 240x240 and the 60x40 picture fills its width
+      expect([q('.mui-se-frame').style.width, q('.mui-se-frame').style.height]).toEqual([
+        '240px',
+        '240px',
+      ]);
+      const canvas = q('.mui-se-canvas');
+      expect([canvas.style.width, canvas.style.height]).toEqual(['240px', '160px']);
+      expect([canvas.style.left, canvas.style.top]).toEqual(['0px', '40px']);
+      expect(q('.mui-se-zoom-value').textContent).toBe('100%');
       expect(deps.paint).toHaveBeenCalled();
     });
   });
@@ -209,15 +220,13 @@ describe('polish/stickerEditor', () => {
       expect(Array.from(lastEncoded().data.slice(0, 4))).toEqual(WHITE);
     });
 
-    it('changing the style keeps the crop box where it was', async () => {
+    it('changing the style keeps the zoom and position', async () => {
       await open();
-      const crop = q('.mui-se-crop');
-      pointer(crop.querySelector('[data-handle="se"]')!, 'pointerdown', 100, 100);
-      pointer(crop, 'pointermove', 40, 60);
-      pointer(crop, 'pointerup', 40, 60);
-      const before = [crop.style.width, crop.style.height];
+      zoomTo(2);
+      const before = [q('.mui-se-canvas').style.left, q('.mui-se-canvas').style.width];
       mode('original').click();
-      expect([crop.style.width, crop.style.height]).toEqual(before);
+      expect([q('.mui-se-canvas').style.left, q('.mui-se-canvas').style.width]).toEqual(before);
+      expect(q('.mui-se-zoom-value').textContent).toBe('200%');
     });
 
     it('tells the user when there was no plain background to remove', async () => {
@@ -232,11 +241,12 @@ describe('polish/stickerEditor', () => {
     it('does not complete a crop that has nothing but background in it', async () => {
       await open();
       mode('cutout').click();
-      const crop = q('.mui-se-crop');
-      // squeeze the box into the top-left corner, where there is only white
-      pointer(crop.querySelector('[data-handle="se"]')!, 'pointerdown', 120, 80);
-      pointer(crop, 'pointermove', 20, 20);
-      pointer(crop, 'pointerup', 20, 20);
+      zoomTo(4);
+      // zoomed in and dragged to the top-left corner, where there is only white
+      const frame = q('.mui-se-frame');
+      pointer(frame, 'pointerdown', 100, 100);
+      pointer(frame, 'pointermove', 9000, 9000);
+      pointer(frame, 'pointerup', 9000, 9000);
       await add();
       expect(onDone).not.toHaveBeenCalled();
       expect(q('.mui-se-hint').textContent).toContain('Nothing is left');
@@ -265,16 +275,17 @@ describe('polish/stickerEditor', () => {
     it('turns the picture a quarter each way and swaps the stage sides', async () => {
       await open();
       q('[data-act="rotate-right"]').click();
-      expect([q('.mui-se-stage').style.width, q('.mui-se-stage').style.height]).toEqual([
-        '80px',
-        '120px',
+      // 40x60 now: the tall picture fills the frame's height and has bands left and right
+      expect([q('.mui-se-canvas').style.width, q('.mui-se-canvas').style.height]).toEqual([
+        '160px',
+        '240px',
       ]);
       mode('original').click();
       await add();
       expect([lastEncoded().width, lastEncoded().height]).toEqual([40, 60]);
 
       q('[data-act="rotate-left"]').click();
-      expect(q('.mui-se-stage').style.width).toBe('120px'); // back to the start
+      expect(q('.mui-se-canvas').style.width).toBe('240px'); // back to the start
     });
 
     it('four quarter turns come back to the start', async () => {
@@ -285,15 +296,12 @@ describe('polish/stickerEditor', () => {
       expect([lastEncoded().width, lastEncoded().height]).toEqual([60, 40]);
     });
 
-    it('restarts the crop box after a turn', async () => {
+    it('shows the whole picture again after a turn', async () => {
       await open();
-      const crop = q('.mui-se-crop');
-      pointer(crop.querySelector('[data-handle="se"]')!, 'pointerdown', 100, 100);
-      pointer(crop, 'pointermove', 40, 40);
-      pointer(crop, 'pointerup', 40, 40);
-      expect(crop.style.width).not.toBe('120px');
+      zoomTo(3);
+      expect(q('.mui-se-zoom-value').textContent).toBe('300%');
       q('[data-act="rotate-right"]').click();
-      expect([crop.style.width, crop.style.height]).toEqual(['80px', '120px']);
+      expect(q('.mui-se-zoom-value').textContent).toBe('100%');
     });
 
     it('cuts out the subject after a turn too', async () => {
@@ -305,69 +313,187 @@ describe('polish/stickerEditor', () => {
     });
   });
 
-  describe('crop box', () => {
-    it('dragging a corner handle crops the exported picture', async () => {
+  describe('frame', () => {
+    // 60x40 picture in a 240 frame: 4 screen pixels per picture pixel at zoom 1, 8 at zoom 2.
+    it('crops to what is inside the frame after zooming in', async () => {
       await open();
       mode('original').click();
-      const crop = q('.mui-se-crop');
-      pointer(crop.querySelector('[data-handle="se"]')!, 'pointerdown', 100, 100);
-      pointer(crop, 'pointermove', 40, 60); // 60 px left, 40 px up on screen
-      pointer(crop, 'pointerup', 40, 60);
-      expect([crop.style.width, crop.style.height]).toEqual(['60px', '40px']);
+      zoomTo(2);
       await add();
-      // the stage shows the picture at 2x, so the box is 30x20 picture pixels
-      expect([lastEncoded().width, lastEncoded().height]).toEqual([30, 20]);
+      // the frame covers 240 / 8 = 30 picture pixels each way
+      expect([lastEncoded().width, lastEncoded().height]).toEqual([30, 30]);
     });
 
-    it('dragging the box moves it and keeps it inside the picture', async () => {
+    it('keeps the whole picture when nothing was zoomed', async () => {
       await open();
-      const crop = q('.mui-se-crop');
-      pointer(crop.querySelector('[data-handle="se"]')!, 'pointerdown', 100, 100);
-      pointer(crop, 'pointermove', 40, 60);
-      pointer(crop, 'pointerup', 40, 60);
+      mode('original').click();
+      await add();
+      expect([lastEncoded().width, lastEncoded().height]).toEqual([60, 40]);
+    });
 
-      pointer(crop, 'pointerdown', 10, 10);
-      pointer(crop, 'pointermove', 500, 500);
-      pointer(crop, 'pointerup', 500, 500);
-      expect([crop.style.left, crop.style.top]).toEqual(['60px', '40px']);
-      pointer(crop, 'pointerdown', 10, 10);
-      pointer(crop, 'pointermove', -500, -500);
-      pointer(crop, 'pointerup', -500, -500);
-      expect([crop.style.left, crop.style.top]).toEqual(['0px', '0px']);
+    it('dragging moves the picture under the frame', async () => {
+      await open();
+      zoomTo(2);
+      const frame = q('.mui-se-frame');
+      const left = (): number => parseFloat(q('.mui-se-canvas').style.left);
+      const start = left();
+      pointer(frame, 'pointerdown', 100, 100);
+      pointer(frame, 'pointermove', 140, 100);
+      expect(left()).toBe(start + 40);
+      expect(frame.getAttribute('data-dragging')).toBe('true');
+      pointer(frame, 'pointerup', 140, 100);
+      expect(frame.hasAttribute('data-dragging')).toBe(false);
+    });
+
+    it('moves the part that is exported', async () => {
+      await open();
+      mode('original').click();
+      zoomTo(2);
+      const frame = q('.mui-se-frame');
+      pointer(frame, 'pointerdown', 100, 100);
+      pointer(frame, 'pointermove', 5000, 100); // as far right as the mouse goes
+      pointer(frame, 'pointerup', 5000, 100);
+      await add();
+      // dragged to the left edge of the picture: the left 30 columns, all the white and no red
+      const out = lastEncoded();
+      expect([out.width, out.height]).toEqual([30, 30]);
+      const at = (x: number, y: number): number[] =>
+        Array.from(out.data.slice((y * out.width + x) * 4, (y * out.width + x) * 4 + 4));
+      expect(at(0, 0)).toEqual(WHITE);
+      expect(at(25, 15)).toEqual(RED); // the red subject starts at column 20
+    });
+
+    it('stops at the picture edge however far the mouse goes', async () => {
+      await open();
+      zoomTo(2);
+      const frame = q('.mui-se-frame');
+      pointer(frame, 'pointerdown', 100, 100);
+      pointer(frame, 'pointermove', 9000, 9000);
+      expect(parseFloat(q('.mui-se-canvas').style.left)).toBeLessThanOrEqual(0);
+      expect(parseFloat(q('.mui-se-canvas').style.top)).toBeLessThanOrEqual(0);
+    });
+
+    it('lets go when the button is released outside the dialog', async () => {
+      await open();
+      zoomTo(2);
+      const frame = q('.mui-se-frame');
+      pointer(frame, 'pointerdown', 100, 100);
+      pointer(frame, 'pointermove', 120, 100);
+      // released far away, over the page behind the dialog
+      pointer(document.body, 'pointerup', 900, 700);
+      expect(frame.hasAttribute('data-dragging')).toBe(false);
+      const at = q('.mui-se-canvas').style.left;
+      pointer(document.body, 'pointermove', 300, 300);
+      expect(q('.mui-se-canvas').style.left).toBe(at);
+    });
+
+    it('lets go when the pointer is cancelled or the window loses focus', async () => {
+      await open();
+      zoomTo(2);
+      const frame = q('.mui-se-frame');
+      pointer(frame, 'pointerdown', 100, 100);
+      window.dispatchEvent(new Event('pointercancel'));
+      expect(frame.hasAttribute('data-dragging')).toBe(false);
+      pointer(frame, 'pointerdown', 100, 100);
+      window.dispatchEvent(new Event('blur'));
+      expect(frame.hasAttribute('data-dragging')).toBe(false);
+    });
+
+    it('lets go when a move arrives with no button held', async () => {
+      await open();
+      zoomTo(2);
+      const frame = q('.mui-se-frame');
+      pointer(frame, 'pointerdown', 100, 100);
+      const move = new MouseEvent('pointermove', {
+        bubbles: true,
+        clientX: 150,
+        clientY: 100,
+        buttons: 0,
+      });
+      Object.defineProperty(move, 'pointerType', { value: 'mouse' });
+      const at = q('.mui-se-canvas').style.left;
+      document.body.dispatchEvent(move);
+      expect(frame.hasAttribute('data-dragging')).toBe(false);
+      expect(q('.mui-se-canvas').style.left).toBe(at);
     });
 
     it('ignores movement when no drag has started', async () => {
       await open();
-      const crop = q('.mui-se-crop');
-      pointer(crop, 'pointermove', 5, 5);
-      expect(crop.style.left).toBe('0px');
+      zoomTo(2);
+      const at = q('.mui-se-canvas').style.left;
+      pointer(q('.mui-se-frame'), 'pointermove', 5, 5);
+      expect(q('.mui-se-canvas').style.left).toBe(at);
     });
 
-    it('arrow keys move the box and Shift resizes it', async () => {
+    it('ignores a drag started with another mouse button', async () => {
       await open();
-      const crop = q('.mui-se-crop');
-      crop.dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'ArrowLeft', shiftKey: true, bubbles: true }),
+      zoomTo(2);
+      q('.mui-se-frame').dispatchEvent(
+        new MouseEvent('pointerdown', { bubbles: true, button: 2, clientX: 1, clientY: 1 }),
       );
-      expect(crop.style.width).toBe('116px');
-      crop.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-      expect(crop.style.left).toBe('4px');
-      crop.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
-      expect(crop.style.left).toBe('4px');
+      expect(q('.mui-se-frame').hasAttribute('data-dragging')).toBe(false);
     });
 
-    it('darkens everything outside the box', async () => {
+    it('stops following the mouse once the dialog is closed mid-drag', async () => {
       await open();
-      const crop = q('.mui-se-crop');
-      pointer(crop.querySelector('[data-handle="se"]')!, 'pointerdown', 100, 100);
-      pointer(crop, 'pointermove', 40, 60);
-      const [top, bottom, left, right] = Array.from(
-        editor!.element.querySelectorAll<HTMLElement>('.mui-se-shade'),
+      zoomTo(2);
+      const frame = q('.mui-se-frame');
+      const canvas = q('.mui-se-canvas');
+      pointer(frame, 'pointerdown', 100, 100);
+      editor!.destroy();
+      const at = canvas.style.left;
+      pointer(document.body, 'pointermove', 300, 300);
+      expect(canvas.style.left).toBe(at);
+    });
+
+    it('the scroll wheel zooms and does not scroll the page', async () => {
+      await open();
+      const wheel = new WheelEvent('wheel', { deltaY: -200, bubbles: true, cancelable: true });
+      q('.mui-se-frame').dispatchEvent(wheel);
+      expect(wheel.defaultPrevented).toBe(true);
+      expect(parseInt(q('.mui-se-zoom-value').textContent!, 10)).toBeGreaterThan(100);
+      q('.mui-se-frame').dispatchEvent(
+        new WheelEvent('wheel', { deltaY: 100000, bubbles: true, cancelable: true }),
       );
-      expect(top.style.height).toBe('0px');
-      expect(bottom.style.height).toBe('40px');
-      expect(left.style.width).toBe('0px');
-      expect(right.style.width).toBe('60px');
+      expect(q('.mui-se-zoom-value').textContent).toBe('100%'); // never below the whole picture
+    });
+
+    it('the Zoom slider zooms between 100% and 400%', async () => {
+      await open();
+      zoomTo(4);
+      expect(q('.mui-se-zoom-value').textContent).toBe('400%');
+      zoomTo(9);
+      expect(q('.mui-se-zoom-value').textContent).toBe('400%');
+      zoomTo(0);
+      expect(q('.mui-se-zoom-value').textContent).toBe('100%');
+    });
+
+    it('arrow keys move the picture and plus and minus zoom', async () => {
+      await open();
+      zoomTo(2);
+      const frame = q('.mui-se-frame');
+      const left = (): number => parseFloat(q('.mui-se-canvas').style.left);
+      const start = left();
+      frame.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      expect(left()).toBe(start + 8);
+      frame.dispatchEvent(new KeyboardEvent('keydown', { key: '+', bubbles: true }));
+      expect(q('.mui-se-zoom-value').textContent).toBe('225%');
+      frame.dispatchEvent(new KeyboardEvent('keydown', { key: '-', bubbles: true }));
+      expect(q('.mui-se-zoom-value').textContent).toBe('200%');
+      const other = new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true });
+      frame.dispatchEvent(other);
+      expect(other.defaultPrevented).toBe(false);
+    });
+
+    it('cannot be used before the picture arrives', async () => {
+      let release: (img: PixelImage) => void = () => undefined;
+      deps.decode = vi.fn(() => new Promise<PixelImage>((resolve) => (release = resolve)));
+      await open();
+      expect(document.querySelector('.mui-se-frame')).toBeNull();
+      expect(q<HTMLInputElement>('.mui-se-zoom-input').disabled).toBe(true);
+      release(photo());
+      await flush();
+      expect(q<HTMLInputElement>('.mui-se-zoom-input').disabled).toBe(false);
     });
   });
 
@@ -379,15 +505,11 @@ describe('polish/stickerEditor', () => {
       expect(q('.mui-se').getAttribute('aria-modal')).toBe('true');
     });
 
-    it('lets the stage use the dialog, not a small pop-up', async () => {
-      picture = () => {
-        const data = new Uint8ClampedArray(512 * 400 * 4).fill(255);
-        return { data, width: 512, height: 400 };
-      };
+    it('lets the frame use the dialog, not a small pop-up', async () => {
       await open({ availableWidth: undefined });
-      // 1024x768 window: 512x400 enlarged to the 364px of height left for the stage
-      expect(parseInt(q('.mui-se-stage').style.height, 10)).toBe(364);
-      expect(parseInt(q('.mui-se-stage').style.width, 10)).toBeGreaterThan(400);
+      // 1024x768 window: 768 - 48 - 330 leaves 390 for the frame, narrower than the 480 of the dialog
+      expect(q('.mui-se-frame').style.width).toBe('390px');
+      expect(q('.mui-se-frame').style.height).toBe('390px');
     });
 
     it('keeps clicks and keys inside, so the pop-up under it does not close', async () => {
@@ -452,25 +574,16 @@ describe('polish/stickerEditor', () => {
       expect(document.activeElement).toBe(opener);
     });
 
-    it('keeps the same part of the picture selected when the window is resized', async () => {
-      picture = () => ({
-        data: new Uint8ClampedArray(512 * 400 * 4).fill(255),
-        width: 512,
-        height: 400,
-      });
+    it('keeps the zoom when the window is resized and fits the frame to it', async () => {
       await open({ availableWidth: undefined });
-      const before = {
-        w: parseInt(q('.mui-se-stage').style.width, 10),
-        crop: parseInt(q('.mui-se-crop').style.width, 10),
-      };
-      expect(before.crop).toBe(before.w);
+      zoomTo(2);
+      expect(q('.mui-se-frame').style.width).toBe('390px');
       const originalHeight = window.innerHeight;
       Object.defineProperty(window, 'innerHeight', { value: 560, configurable: true });
       try {
         window.dispatchEvent(new Event('resize'));
-        const stageW = parseInt(q('.mui-se-stage').style.width, 10);
-        expect(stageW).toBeLessThan(before.w);
-        expect(parseInt(q('.mui-se-crop').style.width, 10)).toBe(stageW);
+        expect(q('.mui-se-frame').style.width).toBe('182px'); // 560 - 48 - 330
+        expect(q('.mui-se-zoom-value').textContent).toBe('200%');
       } finally {
         Object.defineProperty(window, 'innerHeight', { value: originalHeight, configurable: true });
       }

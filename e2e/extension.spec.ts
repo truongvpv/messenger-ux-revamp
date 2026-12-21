@@ -581,15 +581,28 @@ test.describe('custom stickers', () => {
     await page.locator('[data-mode="original"]').click();
     await page.locator('[data-act="rotate-right"]').click();
 
-    // Drag the real crop handle with the mouse: the picture is 160x200 after the turn.
-    const handle = page.locator('.mui-se-handle[data-handle="se"]');
-    const at = (await handle.boundingBox())!;
+    // Zoom in, then drag the picture with the real mouse and let go far outside the dialog.
+    await page.locator('.mui-se-zoom-input').fill('2');
+    const frame = page.locator('.mui-se-frame');
+    const at = (await frame.boundingBox())!;
     const x = at.x + at.width / 2;
     const y = at.y + at.height / 2;
+    const canvasLeft = (): Promise<string> =>
+      page.locator('.mui-se-canvas').evaluate((el) => (el as HTMLElement).style.left);
+    const before = await canvasLeft();
     await page.mouse.move(x, y);
     await page.mouse.down();
-    await page.mouse.move(x - 60, y - 40, { steps: 6 });
+    await expect(frame).toHaveAttribute('data-dragging', 'true');
+    await page.mouse.move(x - 150, y, { steps: 6 });
+    const moved = await canvasLeft();
+    expect(moved).not.toBe(before);
+    await page.mouse.move(8, 8, { steps: 6 }); // well outside the dialog
     await page.mouse.up();
+    await expect(frame).not.toHaveAttribute('data-dragging', 'true');
+    // it let go: moving the mouse back over the frame no longer moves the picture
+    const parked = await canvasLeft();
+    await page.mouse.move(x, y, { steps: 4 });
+    expect(await canvasLeft()).toBe(parked);
 
     await page.locator('.mui-se [data-act="done"]').click();
     const item = page.locator('.mui-st-item img');
@@ -600,7 +613,12 @@ test.describe('custom stickers', () => {
       c.height = img.naturalHeight;
       const ctx = c.getContext('2d')!;
       ctx.drawImage(img, 0, 0);
-      return { w: c.width, h: c.height, corner: Array.from(ctx.getImageData(0, 0, 1, 1).data) };
+      return {
+        w: c.width,
+        h: c.height,
+        // the mouse went to the top-left of the page, so the frame ended at the picture's bottom-right
+        corner: Array.from(ctx.getImageData(c.width - 1, c.height - 1, 1, 1).data),
+      };
     });
     expect(size.w).toBeLessThan(160);
     expect(size.h).toBeLessThan(200);
@@ -708,9 +726,10 @@ test.describe('custom stickers', () => {
     expect(box.y + box.height).toBeLessThanOrEqual(800);
     // nothing to scroll inside it
     expect(await card.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
-    // the stage is far bigger than the old 230px one
-    const stage = (await page.locator('.mui-se-stage').boundingBox())!;
-    expect(stage.width).toBeGreaterThan(300);
+    // the frame is far bigger than the old 230px one
+    const frame = (await page.locator('.mui-se-frame').boundingBox())!;
+    expect(frame.width).toBeGreaterThan(300);
+    expect(Math.abs(frame.width - frame.height)).toBeLessThan(2); // a square frame
 
     await page.keyboard.press('Escape');
     await expect(page.locator('.mui-se-overlay')).toHaveCount(0);

@@ -1,11 +1,13 @@
 import {
-  CROP_HANDLES,
-  dragRect,
-  fitToStage,
-  fullRect,
-  toPictureBounds,
-  type CropHandle,
-  type Rect,
+  clampView,
+  fullView,
+  panView,
+  placePicture,
+  visibleBounds,
+  zoomView,
+  MAX_ZOOM,
+  MIN_ZOOM,
+  type FrameView,
   type Size,
 } from '../shared/stickerCrop';
 import {
@@ -28,14 +30,15 @@ import {
 } from './stickerIcon';
 
 /**
- * The editor that opens after a picture is picked: crop box, rotate, and three looks (original, no
- * outline, outlined). Its text is English whatever language Messenger is in.
+ * The editor that opens after a picture is picked: a fixed frame the picture moves under (drag to
+ * move, scroll or the slider to zoom, like the sidebar background cropper), rotate, and three looks
+ * (original, no outline, outlined). Its text is English whatever language Messenger is in.
  */
 
 export interface StickerEditorDeps {
   decode: (file: File) => Promise<PixelImage>;
   encode: (image: PixelImage) => Promise<EncodedSticker>;
-  /** Draws the picture onto the stage canvas. Tests replace it because jsdom has no canvas. */
+  /** Draws the picture onto the frame canvas. Tests replace it because jsdom has no canvas. */
   paint: (canvas: HTMLCanvasElement, image: PixelImage) => void;
 }
 
@@ -63,9 +66,9 @@ export interface StickerEditorOptions {
   onDone: (sticker: EncodedSticker) => void;
   onCancel: () => void;
   onError: (error: unknown) => void;
-  /** Width the stage may use. Defaults to what fits in the dialog. */
+  /** Width the frame may use. Defaults to what fits in the dialog. */
   availableWidth?: () => number;
-  /** Height the stage may use. Defaults to what fits in the dialog. */
+  /** Height the frame may use. Defaults to what fits in the dialog. */
   availableHeight?: () => number;
 }
 
@@ -90,16 +93,16 @@ const MODE_ICONS: Record<StickerMode, () => string> = {
 };
 
 /** Dialog width, padding and the page margin around it. Keep in step with the styles below. */
-const DIALOG_MAX_WIDTH = 640;
+const DIALOG_MAX_WIDTH = 520;
 const DIALOG_PADDING = 20;
 const PAGE_MARGIN = 24;
-/** The stage sits in a wrapper with room for the crop handles that stick out of it. */
-const STAGE_WRAP_PADDING = 14;
-/** Height of everything in the dialog except the stage: header, tools, hint, styles, gaps. */
-const DIALOG_CHROME_HEIGHT = 356;
-const STAGE_MIN_HEIGHT = 160;
-const STAGE_MAX_HEIGHT = 520;
-const NUDGE = 4;
+/** Height of everything in the dialog except the frame: header, controls, hint, styles, gaps. */
+const DIALOG_CHROME_HEIGHT = 330;
+const FRAME_MIN = 160;
+const FRAME_MAX = 480;
+/** Screen pixels an arrow key moves the picture, and how much + and - zoom. */
+const NUDGE = 8;
+const ZOOM_STEP = 0.25;
 /** Events kept inside the dialog so Messenger's own pop-up does not see a click "outside" it. */
 const CONTAINED_EVENTS = [
   'pointerdown',
@@ -124,6 +127,7 @@ export const STICKER_EDITOR_STYLES = `
   --se-btn: rgba(255, 255, 255, 0.1);
   --se-btn-hover: rgba(255, 255, 255, 0.18);
   --se-accent: #2d88ff;
+  --se-line: rgba(255, 255, 255, 0.22);
   /* One radius for the dialog, one for what sits near its corners: outer 20, padding 20, so the
      inner corners use half the outer radius (the floor in the concentric radius rule). */
   --se-r: 20px;
@@ -146,6 +150,7 @@ html[data-mui-theme="light"] .mui-se-overlay {
   --se-btn: rgba(0, 0, 0, 0.06);
   --se-btn-hover: rgba(0, 0, 0, 0.12);
   --se-accent: #0866ff;
+  --se-line: rgba(0, 0, 0, 0.2);
 }
 .mui-se {
   display: flex;
@@ -162,8 +167,10 @@ html[data-mui-theme="light"] .mui-se-overlay {
   box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
   outline: none;
 }
-.mui-se-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; }
-.mui-se-title { flex: 1; text-align: center; font: 600 17px/1.2 system-ui, sans-serif; color: var(--se-text); }
+.mui-se-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; }
+.mui-se-titles { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.mui-se-title { text-align: center; font: 600 17px/1.2 system-ui, sans-serif; color: var(--se-text); }
+.mui-se-sub { font-size: 12px; line-height: 1.2; color: var(--se-sub); }
 .mui-se-text {
   border: 0;
   border-radius: var(--se-r-in);
@@ -176,49 +183,34 @@ html[data-mui-theme="light"] .mui-se-overlay {
 .mui-se-text:hover:not(:disabled) { background: var(--se-btn); }
 .mui-se-text:disabled { opacity: 0.5; cursor: default; }
 .mui-se-primary { color: var(--se-accent); }
-.mui-se-stagewrap { display: flex; justify-content: center; padding: ${STAGE_WRAP_PADDING}px; }
-.mui-se-stage { position: relative; touch-action: none; user-select: none; }
-.mui-se-clip {
-  position: absolute;
-  inset: 0;
+.mui-se-stagewrap { display: flex; justify-content: center; }
+.mui-se-frame {
+  position: relative;
   overflow: hidden;
   border-radius: var(--se-r-in);
   background: repeating-conic-gradient(#8c8c8c 0% 25%, #b4b4b4 0% 50%) 50% / 16px 16px;
-}
-.mui-se-canvas { display: block; width: 100%; height: 100%; }
-.mui-se-shade { position: absolute; background: rgba(0, 0, 0, 0.55); pointer-events: none; }
-.mui-se-crop {
-  position: absolute;
-  box-sizing: border-box;
-  border: 2px solid #fff;
-  border-radius: var(--se-r-in);
-  cursor: move;
-  outline: none;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  cursor: grab;
+  user-select: none;
   touch-action: none;
+  outline: none;
 }
-.mui-se-crop:focus-visible { outline: 2px solid var(--se-accent); outline-offset: 2px; }
-.mui-se-handle { position: absolute; width: 28px; height: 28px; touch-action: none; }
-.mui-se-handle::after {
-  content: "";
+.mui-se-frame[data-dragging="true"] { cursor: grabbing; }
+.mui-se-frame:focus-visible { box-shadow: 0 0 0 2px var(--se-accent), 0 8px 24px rgba(0, 0, 0, 0.35); }
+.mui-se-canvas { position: absolute; display: block; max-width: none; pointer-events: none; }
+.mui-se-grid {
   position: absolute;
-  left: 8px;
-  top: 8px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--se-line);
+  background-image:
+    linear-gradient(to right, transparent 33.1%, rgba(255, 255, 255, 0.34) 33.3%, transparent 33.5%, transparent 66.4%, rgba(255, 255, 255, 0.34) 66.6%, transparent 66.8%),
+    linear-gradient(to bottom, transparent 33.1%, rgba(255, 255, 255, 0.34) 33.3%, transparent 33.5%, transparent 66.4%, rgba(255, 255, 255, 0.34) 66.6%, transparent 66.8%);
 }
-.mui-se-handle[data-handle="nw"] { left: -15px; top: -15px; cursor: nwse-resize; }
-.mui-se-handle[data-handle="n"] { left: calc(50% - 14px); top: -15px; cursor: ns-resize; }
-.mui-se-handle[data-handle="ne"] { right: -15px; top: -15px; cursor: nesw-resize; }
-.mui-se-handle[data-handle="e"] { right: -15px; top: calc(50% - 14px); cursor: ew-resize; }
-.mui-se-handle[data-handle="se"] { right: -15px; bottom: -15px; cursor: nwse-resize; }
-.mui-se-handle[data-handle="s"] { left: calc(50% - 14px); bottom: -15px; cursor: ns-resize; }
-.mui-se-handle[data-handle="sw"] { left: -15px; bottom: -15px; cursor: nesw-resize; }
-.mui-se-handle[data-handle="w"] { left: -15px; top: calc(50% - 14px); cursor: ew-resize; }
 .mui-se-loading { display: flex; align-items: center; justify-content: center; min-height: 160px; font-size: 14px; color: var(--se-sub); }
-.mui-se-tools { display: flex; justify-content: center; gap: 10px; }
+.mui-se-controls { display: flex; align-items: center; gap: 14px; }
+.mui-se-tools { display: flex; gap: 8px; }
 .mui-se-tool {
   display: inline-flex;
   align-items: center;
@@ -233,6 +225,10 @@ html[data-mui-theme="light"] .mui-se-overlay {
 }
 .mui-se-tool:hover:not(:disabled) { background: var(--se-btn-hover); }
 .mui-se-tool:disabled { opacity: 0.5; cursor: default; }
+.mui-se-zoom { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.mui-se-zoom-head { display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; color: var(--se-sub); }
+.mui-se-zoom-input { width: 100%; margin: 0; accent-color: var(--se-accent); cursor: pointer; }
+.mui-se-zoom-input:disabled { opacity: 0.5; cursor: default; }
 .mui-se-hint { min-height: 18px; margin: 0; text-align: center; font-size: 13px; line-height: 1.3; color: var(--se-sub); }
 .mui-se-modes {
   display: grid;
@@ -278,11 +274,13 @@ export function createStickerEditor(
   let turns = 0;
   let mode: StickerMode = 'outlined';
   const layersCache = new Map<number, StickerLayers>();
-  let shown: Size = { w: 1, h: 1 };
-  let crop: Rect = fullRect(shown);
+  /** Size of the picture being shown, and of the square frame it moves under. */
+  let pic: Size = { w: 1, h: 1 };
+  let frameSize = FRAME_MIN;
+  let view: FrameView = fullView(pic);
   let busy = false;
   let destroyed = false;
-  let drag: { handle: CropHandle; startX: number; startY: number; start: Rect } | null = null;
+  let drag: { startX: number; startY: number; start: FrameView } | null = null;
 
   const el = <K extends keyof HTMLElementTagNameMap>(
     tag: K,
@@ -319,7 +317,11 @@ export function createStickerEditor(
   cancel.type = 'button';
   cancel.textContent = 'Cancel';
   cancel.setAttribute('data-act', 'cancel');
+  const titles = el('div', 'mui-se-titles');
   const title = el('span', 'mui-se-title');
+  const subtitle = el('span', 'mui-se-sub');
+  subtitle.textContent = 'Drag to move · Scroll to zoom';
+  titles.append(title, subtitle);
   const setTitle = (position?: { index: number; total: number }): void => {
     title.textContent =
       position && position.total > 1
@@ -332,39 +334,50 @@ export function createStickerEditor(
   done.textContent = 'Add';
   done.setAttribute('data-act', 'done');
   done.disabled = true;
-  head.append(cancel, title, done);
+  head.append(cancel, titles, done);
 
   const stageWrap = el('div', 'mui-se-stagewrap');
   const loading = el('div', 'mui-se-loading');
   loading.textContent = 'Loading picture…';
   stageWrap.appendChild(loading);
 
-  const stage = el('div', 'mui-se-stage');
-  const clip = el('div', 'mui-se-clip');
-  const canvas = el('canvas', 'mui-se-canvas');
-  clip.appendChild(canvas);
-  const shades = [0, 1, 2, 3].map(() => el('div', 'mui-se-shade'));
-  clip.append(...shades);
-  const cropEl = el('div', 'mui-se-crop');
-  cropEl.tabIndex = 0;
-  cropEl.setAttribute('role', 'group');
-  cropEl.setAttribute(
+  const frame = el('div', 'mui-se-frame');
+  frame.tabIndex = 0;
+  frame.setAttribute('role', 'group');
+  frame.setAttribute(
     'aria-label',
-    'Crop area. Arrow keys move it, Shift with arrow keys resizes it.',
+    'Picture frame. Drag to move the picture, scroll to zoom. Arrow keys move it, plus and minus zoom.',
   );
-  for (const handle of CROP_HANDLES) {
-    const h = el('div', 'mui-se-handle');
-    h.setAttribute('data-handle', handle);
-    cropEl.appendChild(h);
-  }
-  stage.append(clip, cropEl);
+  const canvas = el('canvas', 'mui-se-canvas');
+  const grid = el('div', 'mui-se-grid');
+  grid.setAttribute('aria-hidden', 'true');
+  frame.append(canvas, grid);
 
+  const controls = el('div', 'mui-se-controls');
   const tools = el('div', 'mui-se-tools');
   const rotateLeft = iconButton('Rotate left', rotateLeftIconSvg(20));
   rotateLeft.setAttribute('data-act', 'rotate-left');
   const rotateRight = iconButton('Rotate right', rotateRightIconSvg(20));
   rotateRight.setAttribute('data-act', 'rotate-right');
   tools.append(rotateLeft, rotateRight);
+
+  const zoomWrap = el('label', 'mui-se-zoom');
+  const zoomHead = el('span', 'mui-se-zoom-head');
+  const zoomLabel = el('span');
+  zoomLabel.textContent = 'Zoom';
+  const zoomValue = el('span', 'mui-se-zoom-value');
+  zoomValue.textContent = '100%';
+  zoomHead.append(zoomLabel, zoomValue);
+  const zoomInput = el('input', 'mui-se-zoom-input');
+  zoomInput.type = 'range';
+  zoomInput.min = String(MIN_ZOOM);
+  zoomInput.max = String(MAX_ZOOM);
+  zoomInput.step = '0.05';
+  zoomInput.value = String(MIN_ZOOM);
+  zoomInput.disabled = true; // until the picture has arrived
+  zoomInput.setAttribute('aria-label', 'Zoom');
+  zoomWrap.append(zoomHead, zoomInput);
+  controls.append(tools, zoomWrap);
 
   const hint = el('p', 'mui-se-hint');
   hint.setAttribute('role', 'status');
@@ -385,7 +398,7 @@ export function createStickerEditor(
     modes.appendChild(b);
   }
 
-  root.append(head, stageWrap, tools, hint, modes);
+  root.append(head, stageWrap, controls, hint, modes);
 
   // ---- state helpers ---------------------------------------------------------------------------
 
@@ -409,36 +422,25 @@ export function createStickerEditor(
   const shownPicture = (layers: StickerLayers): PixelImage =>
     mode === 'original' ? layers.original : layers.cutout;
 
-  const positionCrop = (): void => {
-    cropEl.style.left = `${crop.x}px`;
-    cropEl.style.top = `${crop.y}px`;
-    cropEl.style.width = `${crop.w}px`;
-    cropEl.style.height = `${crop.h}px`;
-    const [top, bottom, left, right] = shades;
-    Object.assign(top.style, {
-      left: '0px',
-      top: '0px',
-      width: `${shown.w}px`,
-      height: `${crop.y}px`,
-    });
-    Object.assign(bottom.style, {
-      left: '0px',
-      top: `${crop.y + crop.h}px`,
-      width: `${shown.w}px`,
-      height: `${Math.max(0, shown.h - crop.y - crop.h)}px`,
-    });
-    Object.assign(left.style, {
-      left: '0px',
-      top: `${crop.y}px`,
-      width: `${crop.x}px`,
-      height: `${crop.h}px`,
-    });
-    Object.assign(right.style, {
-      left: `${crop.x + crop.w}px`,
-      top: `${crop.y}px`,
-      width: `${Math.max(0, shown.w - crop.x - crop.w)}px`,
-      height: `${crop.h}px`,
-    });
+  /** Draws the picture where the current view puts it and updates the zoom controls. */
+  const positionPicture = (): void => {
+    const at = placePicture(view, pic, frameSize);
+    canvas.style.left = `${at.x}px`;
+    canvas.style.top = `${at.y}px`;
+    canvas.style.width = `${at.w}px`;
+    canvas.style.height = `${at.h}px`;
+    zoomInput.value = String(view.zoom);
+    zoomValue.textContent = `${Math.round(view.zoom * 100)}%`;
+  };
+
+  const setView = (next: FrameView): void => {
+    view = next;
+    positionPicture();
+  };
+
+  const setZoom = (zoom: number): void => {
+    if (busy || !base) return;
+    setView(zoomView(view, Math.round(zoom * 100) / 100, pic, frameSize));
   };
 
   const updateHint = (layers: StickerLayers): void => {
@@ -448,38 +450,25 @@ export function createStickerEditor(
         : '';
   };
 
-  const layout = (resetCrop: boolean): void => {
+  const layout = (resetView: boolean): void => {
     const layers = currentLayers();
     if (!layers) return;
     const picture = shownPicture(layers);
-    const before = shown;
     const dialogWidth = Math.min(win.innerWidth - PAGE_MARGIN * 2, DIALOG_MAX_WIDTH);
-    const availableW =
-      options.availableWidth?.() ?? dialogWidth - DIALOG_PADDING * 2 - STAGE_WRAP_PADDING * 2;
+    const availableW = options.availableWidth?.() ?? dialogWidth - DIALOG_PADDING * 2;
     const availableH =
       options.availableHeight?.() ??
       Math.min(
-        STAGE_MAX_HEIGHT,
-        Math.max(STAGE_MIN_HEIGHT, win.innerHeight - PAGE_MARGIN * 2 - DIALOG_CHROME_HEIGHT),
+        FRAME_MAX,
+        Math.max(FRAME_MIN, win.innerHeight - PAGE_MARGIN * 2 - DIALOG_CHROME_HEIGHT),
       );
-    shown = fitToStage(
-      { w: picture.width, h: picture.height },
-      { w: Math.max(80, availableW), h: Math.max(80, availableH) },
-    );
-    stage.style.width = `${shown.w}px`;
-    stage.style.height = `${shown.h}px`;
-    canvas.style.width = `${shown.w}px`;
-    canvas.style.height = `${shown.h}px`;
+    pic = { w: picture.width, h: picture.height };
+    frameSize = Math.max(120, Math.floor(Math.min(availableW, availableH, FRAME_MAX)));
+    frame.style.width = `${frameSize}px`;
+    frame.style.height = `${frameSize}px`;
     deps.paint(canvas, picture);
-    if (resetCrop) {
-      crop = fullRect(shown);
-    } else if (before.w > 0 && before.h > 0) {
-      // The stage changed size (the window was resized): keep the same part of the picture selected.
-      const sx = shown.w / before.w;
-      const sy = shown.h / before.h;
-      crop = { x: crop.x * sx, y: crop.y * sy, w: crop.w * sx, h: crop.h * sy };
-    }
-    positionCrop();
+    view = resetView ? fullView(pic) : clampView(view, pic, frameSize);
+    positionPicture();
     updateHint(layers);
   };
 
@@ -489,6 +478,7 @@ export function createStickerEditor(
     done.disabled = off;
     rotateLeft.disabled = off;
     rotateRight.disabled = off;
+    zoomInput.disabled = off;
     for (const b of modeButtons.values()) b.disabled = off;
   };
 
@@ -511,8 +501,7 @@ export function createStickerEditor(
     setBusy(true);
     hint.textContent = 'Making sticker…';
     try {
-      const picture = shownPicture(layers);
-      const bounds = toPictureBounds(crop, shown, { w: picture.width, h: picture.height });
+      const bounds = visibleBounds(view, pic, frameSize);
       const rendered = renderSticker(layers, bounds, mode);
       if (!rendered) {
         hint.textContent = 'Nothing is left in this crop. Try Original, or crop a bigger area.';
@@ -546,45 +535,76 @@ export function createStickerEditor(
     modeButtons.get(next)?.focus();
   });
 
-  cropEl.addEventListener('pointerdown', (event) => {
-    if (busy || !base) return;
-    const target = event.target instanceof Element ? event.target : null;
-    const handle = (target?.closest('[data-handle]')?.getAttribute('data-handle') ??
-      'move') as CropHandle;
-    drag = { handle, startX: event.clientX, startY: event.clientY, start: { ...crop } };
-    try {
-      cropEl.setPointerCapture?.(event.pointerId);
-    } catch {
-      // Synthetic events have no pointer to capture.
-    }
-    event.preventDefault();
-  });
-  cropEl.addEventListener('pointermove', (event) => {
-    if (!drag) return;
-    crop = dragRect(
-      drag.start,
-      drag.handle,
-      event.clientX - drag.startX,
-      event.clientY - drag.startY,
-      shown,
-    );
-    positionCrop();
-  });
-  const endDrag = (): void => {
-    drag = null;
-  };
-  cropEl.addEventListener('pointerup', endDrag);
-  cropEl.addEventListener('pointercancel', endDrag);
+  zoomInput.addEventListener('input', () => setZoom(Number(zoomInput.value)));
 
-  cropEl.addEventListener('keydown', (event) => {
-    const dx = event.key === 'ArrowLeft' ? -NUDGE : event.key === 'ArrowRight' ? NUDGE : 0;
-    const dy = event.key === 'ArrowUp' ? -NUDGE : event.key === 'ArrowDown' ? NUDGE : 0;
-    if (dx === 0 && dy === 0) return;
+  // A drag listens on the window, so letting go anywhere (outside the dialog, outside the page) ends it.
+  const onWindowMove = (event: PointerEvent): void => {
+    if (!drag) return;
+    // The button was released somewhere we never heard about (another window, a menu).
+    if (event.buttons === 0 && event.pointerType === 'mouse') {
+      endDrag();
+      return;
+    }
+    setView(
+      panView(drag.start, event.clientX - drag.startX, event.clientY - drag.startY, pic, frameSize),
+    );
+  };
+  const onWindowEnd = (): void => endDrag();
+
+  function endDrag(): void {
+    drag = null;
+    win.removeEventListener('pointermove', onWindowMove, true);
+    win.removeEventListener('pointerup', onWindowEnd, true);
+    win.removeEventListener('pointercancel', onWindowEnd, true);
+    win.removeEventListener('blur', onWindowEnd);
+    frame.removeAttribute('data-dragging');
+  }
+
+  frame.addEventListener('pointerdown', (event) => {
+    if (busy || !base || event.button !== 0) return;
+    endDrag();
+    drag = { startX: event.clientX, startY: event.clientY, start: view };
+    win.addEventListener('pointermove', onWindowMove, true);
+    win.addEventListener('pointerup', onWindowEnd, true);
+    win.addEventListener('pointercancel', onWindowEnd, true);
+    win.addEventListener('blur', onWindowEnd);
+    frame.setAttribute('data-dragging', 'true');
+    frame.focus({ preventScroll: true });
     event.preventDefault();
-    event.stopPropagation();
-    // Shift resizes from the bottom-right corner, plain arrows move the whole box.
-    crop = dragRect(crop, event.shiftKey ? 'se' : 'move', dx, dy, shown);
-    positionCrop();
+  });
+
+  frame.addEventListener(
+    'wheel',
+    (event) => {
+      if (busy || !base) return;
+      event.preventDefault();
+      setZoom(view.zoom * Math.exp(-event.deltaY * 0.0015));
+    },
+    { passive: false },
+  );
+
+  frame.addEventListener('keydown', (event) => {
+    if (busy || !base) return;
+    const move: Record<string, [number, number]> = {
+      ArrowLeft: [-NUDGE, 0],
+      ArrowRight: [NUDGE, 0],
+      ArrowUp: [0, -NUDGE],
+      ArrowDown: [0, NUDGE],
+    };
+    const step = move[event.key];
+    if (step) {
+      event.preventDefault();
+      event.stopPropagation();
+      setView(panView(view, step[0], step[1], pic, frameSize));
+    } else if (event.key === '+' || event.key === '=') {
+      event.preventDefault();
+      event.stopPropagation();
+      setZoom(view.zoom + ZOOM_STEP);
+    } else if (event.key === '-' || event.key === '_') {
+      event.preventDefault();
+      event.stopPropagation();
+      setZoom(view.zoom - ZOOM_STEP);
+    }
   });
 
   for (const type of CONTAINED_EVENTS) overlay.addEventListener(type, (e) => e.stopPropagation());
@@ -634,7 +654,7 @@ export function createStickerEditor(
       if (destroyed) return;
       base = picture;
       stageWrap.textContent = '';
-      stageWrap.appendChild(stage);
+      stageWrap.appendChild(frame);
       setBusy(false);
       layout(true);
     })
@@ -647,7 +667,7 @@ export function createStickerEditor(
     setPosition: setTitle,
     destroy() {
       destroyed = true;
-      drag = null;
+      endDrag();
       win.removeEventListener('resize', onResize);
       const hadFocus = root.contains(doc.activeElement);
       overlay.remove();

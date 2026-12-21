@@ -1,92 +1,122 @@
 import { describe, it, expect } from 'vitest';
 import {
-  dragRect,
-  fitToStage,
-  fullRect,
-  MIN_CROP,
-  toPictureBounds,
-  type Rect,
+  MAX_ZOOM,
+  MIN_ZOOM,
+  clampView,
+  containScale,
+  fullView,
+  panView,
+  placePicture,
+  scaleOf,
+  visibleBounds,
+  zoomView,
 } from '../../src/shared/stickerCrop';
 
-const bounds = { w: 200, h: 100 };
-const start: Rect = { x: 50, y: 20, w: 100, h: 60 };
+const wide = { w: 400, h: 200 };
+const FRAME = 200;
 
 describe('shared/stickerCrop', () => {
-  describe('dragRect: move', () => {
-    it('shifts the box without changing its size', () => {
-      expect(dragRect(start, 'move', 10, -5, bounds)).toEqual({ x: 60, y: 15, w: 100, h: 60 });
+  describe('containScale', () => {
+    it('fits the longest side of the picture to the frame', () => {
+      expect(containScale(wide, FRAME)).toBe(0.5);
+      expect(containScale({ w: 100, h: 300 }, FRAME)).toBeCloseTo(2 / 3);
     });
 
-    it('stops at every edge of the picture', () => {
-      expect(dragRect(start, 'move', -500, -500, bounds)).toMatchObject({ x: 0, y: 0 });
-      expect(dragRect(start, 'move', 500, 500, bounds)).toMatchObject({ x: 100, y: 40 });
-    });
-  });
-
-  describe('dragRect: resize', () => {
-    it('moves only the edges the handle touches', () => {
-      expect(dragRect(start, 'e', 20, 99, bounds)).toEqual({ x: 50, y: 20, w: 120, h: 60 });
-      expect(dragRect(start, 'n', 99, -10, bounds)).toEqual({ x: 50, y: 10, w: 100, h: 70 });
-      expect(dragRect(start, 'sw', -20, 10, bounds)).toEqual({ x: 30, y: 20, w: 120, h: 70 });
+    it('does not divide by nothing', () => {
+      expect(containScale({ w: 0, h: 0 }, FRAME)).toBe(1);
+      expect(containScale(wide, 0)).toBe(1);
     });
 
-    it('cannot leave the picture', () => {
-      expect(dragRect(start, 'se', 999, 999, bounds)).toEqual({ x: 50, y: 20, w: 150, h: 80 });
-      expect(dragRect(start, 'nw', -999, -999, bounds)).toEqual({ x: 0, y: 0, w: 150, h: 80 });
-    });
-
-    it('cannot shrink below the minimum, from either side', () => {
-      const fromRight = dragRect(start, 'w', 999, 0, bounds);
-      expect(fromRight.w).toBe(MIN_CROP);
-      expect(fromRight.x + fromRight.w).toBe(150);
-      const fromBottom = dragRect(start, 'n', 0, 999, bounds);
-      expect(fromBottom.h).toBe(MIN_CROP);
-      expect(fromBottom.y + fromBottom.h).toBe(80);
-    });
-
-    it('lets a picture smaller than the minimum be cropped at its own size', () => {
-      expect(dragRect({ x: 0, y: 0, w: 10, h: 10 }, 'e', -5, 0, { w: 10, h: 10 })).toMatchObject({
-        w: 10,
-      });
+    it('scaleOf multiplies by the zoom', () => {
+      expect(scaleOf(wide, FRAME, 2)).toBe(1);
     });
   });
 
-  describe('toPictureBounds', () => {
-    it('scales a box from the screen to the picture', () => {
-      const out = toPictureBounds(
-        { x: 10, y: 5, w: 50, h: 25 },
-        { w: 100, h: 50 },
-        { w: 400, h: 200 },
-      );
-      expect(out).toEqual({ x: 40, y: 20, width: 200, height: 100 });
+  describe('the starting view', () => {
+    it('shows the whole picture, centred', () => {
+      const view = fullView(wide);
+      expect(view).toEqual({ cx: 200, cy: 100, zoom: 1 });
+      expect(visibleBounds(view, wide, FRAME)).toEqual({ x: 0, y: 0, width: 400, height: 200 });
     });
 
-    it('rounds to whole pixels and stays inside the picture', () => {
-      const out = toPictureBounds(fullRect({ w: 77, h: 33 }), { w: 77, h: 33 }, { w: 512, h: 220 });
-      expect(out).toEqual({ x: 0, y: 0, width: 512, height: 220 });
-      const edge = toPictureBounds(
-        { x: 76.9, y: 32.9, w: 5, h: 5 },
-        { w: 77, h: 33 },
-        { w: 512, h: 220 },
-      );
-      expect(edge.x + edge.width).toBeLessThanOrEqual(512);
-      expect(edge.y + edge.height).toBeLessThanOrEqual(220);
-      expect(edge.width).toBeGreaterThanOrEqual(1);
+    it('draws a wide picture with empty bands above and below it', () => {
+      expect(placePicture(fullView(wide), wide, FRAME)).toEqual({ x: 0, y: 50, w: 200, h: 100 });
     });
   });
 
-  describe('fitToStage', () => {
-    it('shrinks a large picture to the stage', () => {
-      expect(fitToStage({ w: 512, h: 256 }, { w: 230, h: 210 })).toEqual({ w: 230, h: 115 });
-      expect(fitToStage({ w: 256, h: 512 }, { w: 230, h: 210 })).toEqual({ w: 105, h: 210 });
+  describe('clampView', () => {
+    it('keeps the zoom between the limits', () => {
+      expect(clampView({ cx: 200, cy: 100, zoom: 0.2 }, wide, FRAME).zoom).toBe(MIN_ZOOM);
+      expect(clampView({ cx: 200, cy: 100, zoom: 99 }, wide, FRAME).zoom).toBe(MAX_ZOOM);
+      expect(clampView({ cx: 200, cy: 100, zoom: NaN }, wide, FRAME).zoom).toBe(MIN_ZOOM);
     });
 
-    it('enlarges a small picture, but not past the limit', () => {
-      expect(fitToStage({ w: 40, h: 40 }, { w: 230, h: 210 })).toEqual({ w: 80, h: 80 });
+    it('keeps a side that is smaller than the frame centred', () => {
+      // at zoom 1 the picture is 100 high in a 200 frame, so it cannot move up or down
+      expect(clampView({ cx: 200, cy: 10, zoom: 1 }, wide, FRAME).cy).toBe(100);
     });
 
-    it('survives an empty picture', () => {
-      expect(fitToStage({ w: 0, h: 0 }, { w: 230, h: 210 })).toEqual({ w: 1, h: 1 });
+    it('stops the picture edge from sliding into the frame', () => {
+      // zoom 2: the picture is 400x200 on screen, the frame shows 200 of its 400 width
+      const view = clampView({ cx: -50, cy: 100, zoom: 2 }, wide, FRAME);
+      expect(view.cx).toBe(100); // half the frame (100 picture pixels) from the left edge
+      expect(clampView({ cx: 9999, cy: 100, zoom: 2 }, wide, FRAME).cx).toBe(300);
+    });
+  });
+
+  describe('panView', () => {
+    const zoomed = { cx: 200, cy: 100, zoom: 2 };
+
+    it('dragging right shows more of the left side', () => {
+      const view = panView(zoomed, 50, 0, wide, FRAME);
+      expect(view.cx).toBe(150);
+    });
+
+    it('is worked out from where the drag started, not from the last move', () => {
+      const a = panView(zoomed, 30, 0, wide, FRAME);
+      const b = panView(zoomed, 30, 0, wide, FRAME);
+      expect(a).toEqual(b);
+    });
+
+    it('stops at the picture edge however far the mouse goes', () => {
+      expect(panView(zoomed, 5000, 0, wide, FRAME).cx).toBe(100);
+      expect(panView(zoomed, -5000, 0, wide, FRAME).cx).toBe(300);
+    });
+
+    it('cannot move a side that already fits', () => {
+      expect(panView(fullView(wide), 0, 80, wide, FRAME).cy).toBe(100);
+    });
+  });
+
+  describe('zoomView', () => {
+    it('zooms around the middle of the frame', () => {
+      const view = zoomView({ cx: 123, cy: 100, zoom: 2 }, 3, wide, FRAME);
+      expect(view).toMatchObject({ cx: 123, zoom: 3 });
+    });
+
+    it('pulls the view back inside the picture when zooming out', () => {
+      const view = zoomView({ cx: 300, cy: 100, zoom: 4 }, 1, wide, FRAME);
+      expect(view.cx).toBe(200);
+    });
+  });
+
+  describe('visibleBounds', () => {
+    it('is the part of the picture inside the frame', () => {
+      const view = { cx: 100, cy: 100, zoom: 2 };
+      expect(visibleBounds(view, wide, FRAME)).toEqual({ x: 0, y: 0, width: 200, height: 200 });
+    });
+
+    it('rounds outwards to whole pixels and stays inside the picture', () => {
+      const bounds = visibleBounds({ cx: 133.4, cy: 100, zoom: 3 }, wide, FRAME);
+      expect(bounds.x).toBeGreaterThanOrEqual(0);
+      expect(bounds.x + bounds.width).toBeLessThanOrEqual(400);
+      expect(bounds.width).toBeGreaterThan(0);
+      expect(bounds.height).toBe(134); // 133.3 picture pixels fit the frame; the edges round outwards
+    });
+
+    it('never returns an empty box', () => {
+      const bounds = visibleBounds({ cx: 0, cy: 0, zoom: 4 }, { w: 1, h: 1 }, FRAME);
+      expect(bounds).toEqual({ x: 0, y: 0, width: 1, height: 1 });
     });
   });
 });

@@ -308,8 +308,9 @@ describe('polish/topBarController (Focus / Zen Mode — Hide & Auto-Hide Faceboo
     expect(hotzone).not.toBeNull();
     expect(document.documentElement.getAttribute('data-mui-topbar-revealed')).toBeNull();
 
-    // Hover top edge hotzone -> banner glides down
+    // Hover top edge hotzone -> banner glides down once the pointer has rested there for 250ms
     hotzone!.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
+    vi.advanceTimersByTime(250);
     expect(document.documentElement.getAttribute('data-mui-topbar-revealed')).toBe('true');
 
     // Leave banner -> stays visible during 380ms grace, then glides smoothly away
@@ -327,5 +328,126 @@ describe('polish/topBarController (Focus / Zen Mode — Hide & Auto-Hide Faceboo
     ctrl.destroy();
     expect(document.getElementById(TOPBAR_HOTZONE_ID)).toBeNull();
     expect(document.documentElement.getAttribute('data-mui-topbar')).toBeNull();
+  });
+
+  describe('reveal delay on the top edge', () => {
+    const revealed = (): string | null =>
+      document.documentElement.getAttribute('data-mui-topbar-revealed');
+    const moveTo = (clientY: number, target: Element = document.body): void => {
+      target.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientY }));
+    };
+
+    it('waits 250ms on the hotzone before showing the bar', () => {
+      const ctrl = createTopBarController(document, { getMode: () => 'auto-hide' });
+      ctrl.start();
+
+      document
+        .getElementById(TOPBAR_HOTZONE_ID)!
+        .dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
+      vi.advanceTimersByTime(249);
+      expect(revealed()).toBeNull();
+      vi.advanceTimersByTime(1);
+      expect(revealed()).toBe('true');
+      ctrl.destroy();
+    });
+
+    it('waits 250ms when the pointer rests within 6px of the window top', () => {
+      const ctrl = createTopBarController(document, { getMode: () => 'auto-hide' });
+      ctrl.start();
+
+      moveTo(2);
+      vi.advanceTimersByTime(200);
+      // Small movements along the edge must not restart the countdown
+      moveTo(4);
+      vi.advanceTimersByTime(49);
+      expect(revealed()).toBeNull();
+      vi.advanceTimersByTime(1);
+      expect(revealed()).toBe('true');
+      ctrl.destroy();
+    });
+
+    it('does nothing when the pointer only brushes past the edge', () => {
+      const ctrl = createTopBarController(document, { getMode: () => 'auto-hide' });
+      ctrl.start();
+      const hotzone = document.getElementById(TOPBAR_HOTZONE_ID)!;
+
+      hotzone.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
+      vi.advanceTimersByTime(100);
+      hotzone.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }));
+      vi.advanceTimersByTime(500);
+      expect(revealed()).toBeNull();
+
+      moveTo(3);
+      vi.advanceTimersByTime(100);
+      moveTo(300);
+      vi.advanceTimersByTime(500);
+      expect(revealed()).toBeNull();
+      ctrl.destroy();
+    });
+
+    it('does not cancel the countdown while the pointer is inside the 10px hotzone below 6px', () => {
+      const ctrl = createTopBarController(document, { getMode: () => 'auto-hide' });
+      ctrl.start();
+      const hotzone = document.getElementById(TOPBAR_HOTZONE_ID)!;
+
+      moveTo(2);
+      vi.advanceTimersByTime(100);
+      moveTo(8, hotzone);
+      vi.advanceTimersByTime(150);
+      expect(revealed()).toBe('true');
+      ctrl.destroy();
+    });
+
+    it('shows the bar at once for the banner itself and for keyboard focus', () => {
+      const ctrl = createTopBarController(document, { getMode: () => 'auto-hide' });
+      ctrl.start();
+      const banner = document.getElementById('fb-banner')!;
+
+      banner.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
+      expect(revealed()).toBe('true');
+
+      banner.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }));
+      vi.advanceTimersByTime(500);
+      expect(revealed()).toBeNull();
+
+      banner.dispatchEvent(new FocusEvent('focusin', { bubbles: false }));
+      expect(revealed()).toBe('true');
+      ctrl.destroy();
+    });
+
+    it('keeps an already showing bar open at once when the pointer returns to the edge', () => {
+      const ctrl = createTopBarController(document, { getMode: () => 'auto-hide' });
+      ctrl.start();
+      const banner = document.getElementById('fb-banner')!;
+
+      banner.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
+      banner.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }));
+      vi.advanceTimersByTime(300);
+      moveTo(1);
+      vi.advanceTimersByTime(300);
+      expect(revealed()).toBe('true');
+      ctrl.destroy();
+    });
+
+    it('drops a pending reveal when the mode changes or the controller is destroyed', () => {
+      let mode: TopBarMode = 'auto-hide';
+      const ctrl = createTopBarController(document, { getMode: () => mode });
+      ctrl.start();
+
+      moveTo(1);
+      vi.advanceTimersByTime(100);
+      mode = 'visible';
+      ctrl.sync();
+      vi.advanceTimersByTime(500);
+      expect(revealed()).toBeNull();
+
+      mode = 'auto-hide';
+      ctrl.sync();
+      moveTo(1);
+      vi.advanceTimersByTime(100);
+      ctrl.destroy();
+      vi.advanceTimersByTime(500);
+      expect(revealed()).toBeNull();
+    });
   });
 });

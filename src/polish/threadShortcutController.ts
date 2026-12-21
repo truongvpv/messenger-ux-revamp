@@ -6,7 +6,6 @@ import {
   type ChatRowCardRef,
 } from '../messenger/domDetector';
 import { findChatComposer, isEditableElement } from './instantTypeController';
-import { LIGHTBOX_MODAL_ID } from './mediaLightboxController';
 import { SETTINGS_MODAL_HOST_ID } from './settingsModalController';
 
 export interface ThreadShortcutOptions {
@@ -54,7 +53,7 @@ export function createThreadShortcutController(
   };
 
   const isBlocked = (target: EventTarget | null): boolean => {
-    if (doc.getElementById(LIGHTBOX_MODAL_ID) || doc.getElementById(SETTINGS_MODAL_HOST_ID)) {
+    if (doc.getElementById(SETTINGS_MODAL_HOST_ID)) {
       return true;
     }
     if (isEditableElement(target)) {

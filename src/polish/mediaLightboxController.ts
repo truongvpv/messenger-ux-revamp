@@ -1,5 +1,5 @@
-import { isMessengerMediaRoute, ROUTE_BRIDGE_EVENT } from '../core/routeGuard';
-import { findActiveMainContainer, isElementCssOrAttrHidden } from '../messenger/domDetector';
+import { isMessagesRoute, isMessengerMediaRoute, ROUTE_BRIDGE_EVENT } from '../core/routeGuard';
+import { isElementCssOrAttrHidden } from '../messenger/domDetector';
 
 export interface MediaLightboxOptions {
   isEnabled: () => boolean;
@@ -11,24 +11,12 @@ export interface MediaLightboxController {
   destroy: () => void;
 }
 
-export interface ChatPhotoEntry {
-  img: HTMLImageElement;
-  src: string;
-  triggerEl: HTMLElement;
-}
-
 export const LIGHTBOX_MODAL_ID = 'mui-lightbox-modal';
 export const MEDIA_CONTROLS_ID = 'mui-media-controls';
 
 const MIN_SCALE = 1;
-const MAX_SCALE = 5;
 const NATIVE_MAX_SCALE = 4;
 const ZOOM_STEP = 0.4;
-const SWIPE_DISTANCE = 70;
-
-// Vietnamese and English are verified; the rest are best-effort (see docs/LOCALES.md).
-export const VIDEO_OR_STICKER_LABEL_RX =
-  /(phát video|play video|\bvideo\b|\bgif\b|nhãn dán|sticker|biểu tượng cảm xúc|emoji|ảnh đại diện|profile picture|reproducir v[ií]deo|lire la vid[ée]o|video abspielen|reproduzir v[ií]deo|riproduci video|putar video|pegatina|autocollant|aufkleber|figurinha|adesivo|stiker|foto de perfil|photo de profil|profilbild|foto do perfil|foto del profilo|foto profil)/i;
 
 function isElementVisible(el: HTMLElement): boolean {
   if (isElementCssOrAttrHidden(el)) return false;
@@ -93,230 +81,29 @@ function isFullViewportCoverBackdrop(
   return false;
 }
 
-function getClickableTrigger(img: HTMLImageElement, main: HTMLElement): HTMLElement {
-  const link = img.closest<HTMLElement>('a[href]');
-  if (link && main.contains(link)) return link;
-  const btn = img.closest<HTMLElement>('[role="button"], button');
-  if (btn && main.contains(btn)) return btn;
-  return img;
-}
-
-function isMediaPagePreviewLink(img: HTMLImageElement, main: HTMLElement): boolean {
-  const link = img.closest<HTMLAnchorElement>('a[href]');
-  if (!link || !main.contains(link)) return false;
-  const rawHref = (link.getAttribute('href') ?? '').trim();
-  if (/\/messenger_media\b|\/photo\b/i.test(rawHref)) return true;
-  try {
-    const parsed = new URL(rawHref, window.location.origin);
-    return parsed.pathname.startsWith('/messenger_media') || parsed.pathname.startsWith('/photo');
-  } catch {
-    return false;
-  }
-}
-
-function isExternalLinkHref(href: string): boolean {
-  const trimmed = href.trim();
-  if (!trimmed || trimmed === '#' || trimmed.startsWith('javascript:')) return false;
-  if (trimmed.startsWith('/messages')) return false;
-  try {
-    const parsed = new URL(trimmed, window.location.origin);
-    if (parsed.hostname.endsWith('facebook.com') && parsed.pathname.startsWith('/messages')) {
-      return false;
-    }
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function isInteractiveMediaContainerVideo(trigger: HTMLElement): boolean {
-  if (trigger.querySelector('video')) return true;
-  const label = (trigger.getAttribute('aria-label') ?? trigger.getAttribute('title') ?? '').trim();
-  if (label && VIDEO_OR_STICKER_LABEL_RX.test(label)) return true;
-
-  const labeled = trigger.querySelector<HTMLElement>('[aria-label]');
-  if (labeled) {
-    const subLabel = (labeled.getAttribute('aria-label') ?? '').trim();
-    if (subLabel && /(phát video|play video|\bvideo\b|\bgif\b)/i.test(subLabel)) {
-      return true;
-    }
+/** True when an ancestor of the photo covers the window, as the overlay of a full-screen viewer does. */
+function isInsideViewportOverlay(img: HTMLElement, vw: number, vh: number): boolean {
+  let curr: HTMLElement | null = img.parentElement;
+  for (let depth = 0; depth < 18 && curr && curr !== curr.ownerDocument.body; depth++) {
+    const r = curr.getBoundingClientRect();
+    if (r.width >= vw * 0.95 && r.height >= vh * 0.95) return true;
+    curr = curr.parentElement;
   }
   return false;
 }
 
 /**
- * Matches inline/E2EE inbox photos that do NOT link to /messenger_media/
- * (group chats & channels use /messenger_media/ preview thumbnails that must open Facebook's
- * native media page to load the full-resolution image).
- */
-export function isChatPhotoImage(img: HTMLImageElement, main: HTMLElement): boolean {
-  if (!main.contains(img) || !isElementVisible(img)) return false;
-
-  if (
-    img.closest(
-      `#${LIGHTBOX_MODAL_ID}, [role="navigation"], [role="banner"], [data-mui-right-sidebar="true"], [data-mui-chat-header="true"], [role="menu"], [role="dialog"], [role="textbox"], [aria-hidden="true"]`,
-    )
-  ) {
-    return false;
-  }
-
-  // Group chat / non-E2EE preview thumbnails link to /messenger_media -> let Facebook open full-res page!
-  if (isMediaPagePreviewLink(img, main)) return false;
-
-  const src = img.currentSrc || img.src || '';
-  if (!src || src.startsWith('data:image/svg')) return false;
-  if (/\/emoji\.php\/|images\/emoji|static\.xx\.fbcdn\.net\/rsrc/i.test(src)) return false;
-
-  const alt = (img.getAttribute('alt') ?? '').trim();
-  if (alt && VIDEO_OR_STICKER_LABEL_RX.test(alt)) return false;
-
-  const trigger = getClickableTrigger(img, main);
-  if (isInteractiveMediaContainerVideo(trigger)) return false;
-
-  const link = img.closest<HTMLAnchorElement>('a[href]');
-  if (link && main.contains(link)) {
-    const rawHref = link.getAttribute('href') ?? '';
-    if (isExternalLinkHref(rawHref)) return false;
-  }
-
-  const inMessageArea =
-    Boolean(
-      img.closest(
-        '[role="row"], [role="grid"], [role="log"], [data-scope="messages_table"], article, [data-mui-msg-stream="true"]',
-      ),
-    ) || Boolean(img.closest('[role="button"]'));
-  if (!inMessageArea) return false;
-
-  const style = window.getComputedStyle(img);
-  const rect = img.getBoundingClientRect();
-  const mainRect = main.getBoundingClientRect();
-  if (rect.width > 0 && rect.height > 0) {
-    if (rect.width < 96 || rect.height < 96) return false;
-    if (
-      mainRect.width > 0 &&
-      mainRect.height > 0 &&
-      rect.width >= mainRect.width * 0.88 &&
-      rect.height >= mainRect.height * 0.82 &&
-      style.objectFit === 'cover'
-    ) {
-      return false;
-    }
-    const radius = Number.parseFloat(style.borderRadius || '0');
-    if (
-      rect.width <= 120 &&
-      rect.height <= 120 &&
-      Math.abs(rect.width - rect.height) <= 4 &&
-      (style.borderRadius === '50%' || radius >= rect.width * 0.48)
-    ) {
-      return false;
-    }
-  } else {
-    if (mainRect.width > 0 && mainRect.height > 0) return false;
-    const wAttr = Number(img.getAttribute('width') ?? 0);
-    const hAttr = Number(img.getAttribute('height') ?? 0);
-    if ((wAttr > 0 && wAttr < 96) || (hAttr > 0 && hAttr < 96)) return false;
-  }
-
-  return true;
-}
-
-export function collectThreadChatPhotos(
-  doc: Document,
-  preferredMain?: HTMLElement | null,
-): ChatPhotoEntry[] {
-  const main =
-    preferredMain && preferredMain.isConnected ? preferredMain : findActiveMainContainer(doc);
-  if (!main) return [];
-  const imgs = Array.from(main.querySelectorAll<HTMLImageElement>('img'));
-  const entries: ChatPhotoEntry[] = [];
-  for (const img of imgs) {
-    if (!isChatPhotoImage(img, main)) continue;
-    const src = img.currentSrc || img.src;
-    if (!src) continue;
-    entries.push({ img, src, triggerEl: getClickableTrigger(img, main) });
-  }
-  return entries;
-}
-
-function findClickedChatPhoto(
-  doc: Document,
-  target: Element,
-  clientX: number,
-  clientY: number,
-): ChatPhotoEntry | null {
-  // Always resolve the [role="main"] containing the clicked element first so hidden stale
-  // Facebook Home News Feed [role="main"] elements mounted earlier in DOM order never block clicks!
-  const main = target.closest<HTMLElement>('[role="main"]') ?? findActiveMainContainer(doc);
-  if (!main || !main.contains(target)) return null;
-
-  const directBtn = target.closest<HTMLElement>('button, [role="button"]');
-  if (directBtn && !directBtn.querySelector('img')) {
-    return null;
-  }
-
-  if (target instanceof HTMLImageElement) {
-    if (isChatPhotoImage(target, main)) {
-      return {
-        img: target,
-        src: target.currentSrc || target.src,
-        triggerEl: getClickableTrigger(target, main),
-      };
-    }
-    return null;
-  }
-
-  const wrapper =
-    target.closest<HTMLElement>('a[href], [role="button"], [role="row"]') ??
-    (target.parentElement && main.contains(target.parentElement) ? target.parentElement : null);
-  if (!wrapper || !main.contains(wrapper)) return null;
-
-  const imgs = Array.from(wrapper.querySelectorAll<HTMLImageElement>('img')).filter((img) =>
-    isChatPhotoImage(img, main),
-  );
-  if (imgs.length === 0) return null;
-
-  if (imgs.length === 1) {
-    const only = imgs[0];
-    const r = only.getBoundingClientRect();
-    if (
-      r.width === 0 ||
-      r.height === 0 ||
-      (clientX >= r.left - 4 &&
-        clientX <= r.right + 4 &&
-        clientY >= r.top - 4 &&
-        clientY <= r.bottom + 4)
-    ) {
-      return {
-        img: only,
-        src: only.currentSrc || only.src,
-        triggerEl: getClickableTrigger(only, main),
-      };
-    }
-    return null;
-  }
-
-  for (const img of imgs) {
-    const r = img.getBoundingClientRect();
-    if (
-      r.width > 0 &&
-      r.height > 0 &&
-      clientX >= r.left - 4 &&
-      clientX <= r.right + 4 &&
-      clientY >= r.top - 4 &&
-      clientY <= r.bottom + 4
-    ) {
-      return { img, src: img.currentSrc || img.src, triggerEl: getClickableTrigger(img, main) };
-    }
-  }
-  return null;
-}
-
-/**
- * Finds the exact full-resolution foreground photo on Facebook's native /messenger_media* viewer
- * (used by group chats & channels), strictly rejecting blurred ambient backdrops & thumbnails.
+ * Finds the exact full-resolution foreground photo on Facebook's own photo viewer, strictly
+ * rejecting blurred ambient backdrops and thumbnails. That is the /messenger_media* page of group
+ * chats and channels, and in a conversation the full-screen overlay Messenger opens over it (which
+ * has no address of its own, no dialog role and, in encrypted chats, a `blob:` photo). The overlay
+ * is told apart by its shape (a photo outside the chat that sits in a window-sized layer), not by
+ * any label, so it does not depend on the language.
  */
 export function findNativeMediaViewerImage(doc: Document): HTMLImageElement | null {
-  if (!isMessengerMediaRoute(window.location.pathname)) return null;
+  const path = window.location.pathname;
+  const onMediaRoute = isMessengerMediaRoute(path);
+  if (!onMediaRoute && !isMessagesRoute(path)) return null;
 
   const vw = doc.documentElement?.clientWidth || window.innerWidth || 1280;
   const vh = doc.documentElement?.clientHeight || window.innerHeight || 800;
@@ -347,8 +134,15 @@ export function findNativeMediaViewerImage(doc: Document): HTMLImageElement | nu
     ) {
       continue;
     }
+    if (!onMediaRoute) {
+      // In a conversation, the photos in the chat itself are not the viewer
+      if (img.closest('[role="main"]')) continue;
+      if (img.complete && img.naturalWidth > 0 && img.naturalWidth < 200) continue;
+    }
     if (!isNativeImageVisible(img)) continue;
-    if (img.closest('[aria-hidden="true"]')) continue;
+    // Facebook marks parts of the page aria-hidden that are plainly on screen (Messenger's own viewer
+    // sits under one), so on a conversation the layout below decides, not that attribute.
+    if (onMediaRoute && img.closest('[aria-hidden="true"]')) continue;
     if (hasBlurFilterInChain(img, null)) continue;
 
     const src = img.currentSrc || img.src || '';
@@ -359,6 +153,7 @@ export function findNativeMediaViewerImage(doc: Document): HTMLImageElement | nu
       if (rect.width < 120 || rect.height < 120) continue;
       if (rect.top > vh * 0.78 && rect.height < 160) continue;
       if (isFullViewportCoverBackdrop(img, rect, vw, vh)) continue;
+      if (!onMediaRoute && !isInsideViewportOverlay(img, vw, vh)) continue;
       candidates.push({ img, rect });
       continue;
     }
@@ -419,138 +214,14 @@ export function findNativeMediaViewerImage(doc: Document): HTMLImageElement | nu
   return best?.img ?? null;
 }
 
-async function copyImageToClipboard(imgEl: HTMLImageElement, src: string): Promise<boolean> {
-  if (
-    typeof navigator === 'undefined' ||
-    !navigator.clipboard?.write ||
-    typeof ClipboardItem === 'undefined'
-  ) {
-    return false;
-  }
-  try {
-    const canvas = document.createElement('canvas');
-    const w = imgEl.naturalWidth || imgEl.width;
-    const h = imgEl.naturalHeight || imgEl.height;
-    if (w > 0 && h > 0) {
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        ctx.drawImage(imgEl, 0, 0, w, h);
-        const blob = await new Promise<Blob | null>((resolve) =>
-          canvas.toBlob((b) => resolve(b), 'image/png'),
-        );
-        if (blob) {
-          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-          return true;
-        }
-      }
-    }
-  } catch {
-    // Fallback to fetching blob directly
-  }
-
-  try {
-    const resp = await fetch(src);
-    const rawBlob = await resp.blob();
-    if (rawBlob.type === 'image/png') {
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': rawBlob })]);
-      return true;
-    }
-    const bitmap = await createImageBitmap(rawBlob);
-    const canvas = document.createElement('canvas');
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
-    canvas.getContext('2d')?.drawImage(bitmap, 0, 0);
-    bitmap.close();
-    const pngBlob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob((b) => resolve(b), 'image/png'),
-    );
-    if (pngBlob) {
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
-      return true;
-    }
-  } catch {
-    return false;
-  }
-  return false;
-}
-
-/** Reads the format from the file signature, because a blob can carry no MIME type or a wrong one. */
-async function detectImageExtension(blob: Blob): Promise<string> {
-  const bytes = new Uint8Array(await blob.slice(0, 12).arrayBuffer());
-  const ascii = String.fromCharCode(...bytes);
-  if (ascii.startsWith('\xff\xd8\xff')) return 'jpg';
-  if (ascii.startsWith('GIF8')) return 'gif';
-  if (ascii.startsWith('RIFF') && ascii.slice(8) === 'WEBP') return 'webp';
-  if (ascii.slice(4) === 'ftypavif') return 'avif';
-  return 'png';
-}
-
-async function downloadImage(doc: Document, src: string): Promise<void> {
-  const triggerAnchor = (href: string, extension: string): void => {
-    const a = doc.createElement('a');
-    a.href = href;
-    a.download = `messenger-photo-${Date.now()}.${extension}`;
-    a.rel = 'noopener noreferrer';
-    a.style.display = 'none';
-    doc.body?.appendChild(a);
-    a.click();
-    a.remove();
-  };
-
-  if (src.startsWith('blob:') || src.startsWith('data:')) {
-    let extension = 'png';
-    try {
-      extension = await detectImageExtension(await (await fetch(src)).blob());
-    } catch {
-      // The file itself is still downloadable when its bytes cannot be inspected
-    }
-    triggerAnchor(src, extension);
-    return;
-  }
-
-  try {
-    const resp = await fetch(src);
-    const blob = await resp.blob();
-    const extension = await detectImageExtension(blob);
-    const objectUrl = URL.createObjectURL(blob);
-    triggerAnchor(objectUrl, extension);
-    setTimeout(() => URL.revokeObjectURL(objectUrl), 4000);
-  } catch {
-    window.open(src, '_blank', 'noopener,noreferrer');
-  }
-}
-
 export function createMediaLightboxController(
   doc: Document,
   options: MediaLightboxOptions,
 ): MediaLightboxController {
   let started = false;
-  let bypassNextNativeClick = false;
 
-  // --- Mode A: Standalone Custom Lightbox (for Inbox / E2EE chats) ---
-  let modalOpen = false;
-  let photos: ChatPhotoEntry[] = [];
-  let currentIndex = 0;
-  let modalEl: HTMLDivElement | null = null;
-  let modalImgEl: HTMLImageElement | null = null;
-  let counterEl: HTMLSpanElement | null = null;
-  let modalZoomLabelEl: HTMLSpanElement | null = null;
-  let prevBtnEl: HTMLButtonElement | null = null;
-  let nextBtnEl: HTMLButtonElement | null = null;
-  let copyBtnEl: HTMLButtonElement | null = null;
-  let stripEl: HTMLDivElement | null = null;
-  // a swipe that moves the photo sideways to reach the next or the previous one (not zoomed in)
-  let swiping = false;
-  let swipeDx = 0;
-  let wheelSwipeSum = 0;
-  let wheelSwipeLastAt = 0;
-  let wheelSwipeLockedUntil = 0;
-  let copyTimer: ReturnType<typeof setTimeout> | null = null;
-  let openPathname = '';
-
-  // --- Mode B: Native /messenger_media* Right Rail (for Group chats & full-res media page) ---
+  // The zoom and rotate rail on Facebook's own photo viewer: the /messenger_media page of group
+  // chats, and the full-screen overlay Messenger opens in encrypted chats and in 1:1 chats.
   let nativeImg: HTMLImageElement | null = null;
   let nativeRailEl: HTMLDivElement | null = null;
   let nativeZoomLabelEl: HTMLSpanElement | null = null;
@@ -568,21 +239,22 @@ export function createMediaLightboxController(
     for (const delay of [120, 320, 700, 1400]) {
       const t = setTimeout(() => {
         nativeRetryTimers.delete(t);
-        if (!modalOpen && options.isEnabled() && isMessengerMediaRoute(window.location.pathname)) {
-          sync();
-        }
+        if (options.isEnabled() && viewerMayBeOpen()) sync();
       }, delay);
       nativeRetryTimers.add(t);
     }
   };
 
-  // Shared transform state (only one mode is ever active at a time)
+  /** The viewer can only be Messenger's on the media page or in a conversation (not on a post's photo). */
+  const viewerMayBeOpen = (): boolean =>
+    isMessengerMediaRoute(window.location.pathname) || isMessagesRoute(window.location.pathname);
+
+  // Zoom, rotate and pan of the photo
   let scale = 1;
   let rotation = 0;
   let panX = 0;
   let panY = 0;
   let dragging = false;
-  let dragMoved = false;
   let dragStartX = 0;
   let dragStartY = 0;
   let dragOriginPanX = 0;
@@ -612,7 +284,7 @@ export function createMediaLightboxController(
   const getActiveImageOrigin = (): { x: number; y: number } => {
     const vw = doc.documentElement?.clientWidth || window.innerWidth || 1280;
     const vh = doc.documentElement?.clientHeight || window.innerHeight || 800;
-    const activeImg = modalOpen ? modalImgEl : nativeImg;
+    const activeImg = nativeImg;
     if (scale === 1 && panX === 0 && panY === 0) {
       if (activeImg && activeImg.isConnected) {
         const rect = activeImg.getBoundingClientRect();
@@ -668,31 +340,11 @@ export function createMediaLightboxController(
   };
 
   const updateZoomLabels = (): void => {
-    const text = `${Math.round(scale * 100)}%`;
-    setText(modalZoomLabelEl, text);
-    setText(nativeZoomLabelEl, text);
-    if (counterEl) {
-      setText(counterEl, photos.length > 1 ? `${currentIndex + 1} / ${photos.length}` : '');
-      counterEl.style.display = photos.length > 1 ? '' : 'none';
-    }
-    if (prevBtnEl) {
-      prevBtnEl.style.display = photos.length > 1 ? '' : 'none';
-      prevBtnEl.disabled = currentIndex <= 0;
-    }
-    if (nextBtnEl) {
-      nextBtnEl.style.display = photos.length > 1 ? '' : 'none';
-      nextBtnEl.disabled = currentIndex >= photos.length - 1;
-    }
+    setText(nativeZoomLabelEl, `${Math.round(scale * 100)}%`);
   };
 
   const applyTransform = (animate = true): void => {
-    if (modalOpen && modalImgEl) {
-      modalImgEl.style.transition =
-        animate && !dragging ? 'transform 170ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none';
-      modalImgEl.style.transform = `translate3d(${panX}px, ${panY}px, 0) scale(${scale}) rotate(${rotation}deg)`;
-      modalImgEl.setAttribute('data-zoomed', scale > 1 ? 'true' : 'false');
-      modalImgEl.setAttribute('data-dragging', dragging ? 'true' : 'false');
-    } else if (nativeImg) {
+    if (nativeImg) {
       const normalizedRot = ((rotation % 360) + 360) % 360;
       const isIdentity = scale === 1 && normalizedRot === 0 && panX === 0 && panY === 0;
       if (isIdentity) {
@@ -733,8 +385,10 @@ export function createMediaLightboxController(
     focalClientY?: number,
   ): void => {
     const prevScale = scale;
-    const maxS = modalOpen ? MAX_SCALE : NATIVE_MAX_SCALE;
-    const clamped = Math.min(maxS, Math.max(MIN_SCALE, Math.round(rawScale * 100) / 100));
+    const clamped = Math.min(
+      NATIVE_MAX_SCALE,
+      Math.max(MIN_SCALE, Math.round(rawScale * 100) / 100),
+    );
     const nextScale = clamped < 1.03 ? 1 : clamped;
 
     let nextPanX = panX;
@@ -807,7 +461,7 @@ export function createMediaLightboxController(
     rail.id = MEDIA_CONTROLS_ID;
     rail.setAttribute('role', 'toolbar');
     rail.setAttribute('aria-orientation', 'vertical');
-    rail.setAttribute('aria-label', 'Media lightbox controls');
+    rail.setAttribute('aria-label', 'Photo viewer controls');
 
     const zoomInBtn = createBtn('Zoom in', '', 'Zoom in (+)', 'mui-ml-btn', () =>
       setZoom(scale + ZOOM_STEP),
@@ -849,23 +503,19 @@ export function createMediaLightboxController(
     }
     lastNativeSrc = '';
     lastNativeSearch = '';
-    if (!modalOpen) {
-      scale = 1;
-      rotation = 0;
-      panX = 0;
-      panY = 0;
-      dragging = false;
-      cachedOrigin = null;
-    }
+    scale = 1;
+    rotation = 0;
+    panX = 0;
+    panY = 0;
+    dragging = false;
+    cachedOrigin = null;
   };
 
   const removeNativeRail = (): void => {
     nativeRailEl?.remove();
     nativeRailEl = null;
     nativeZoomLabelEl = null;
-    if (!modalOpen) {
-      doc.getElementById(MEDIA_CONTROLS_ID)?.remove();
-    }
+    doc.getElementById(MEDIA_CONTROLS_ID)?.remove();
   };
 
   const ensureNativeRail = (): void => {
@@ -879,325 +529,6 @@ export function createMediaLightboxController(
     nativeRailEl = rail;
     nativeZoomLabelEl = zoomLabel;
     updateZoomLabels();
-  };
-
-  // --- Mode A helpers (Standalone Inbox Modal) ---
-  const slideIn = (direction: number): void => {
-    const img = modalImgEl;
-    if (!img || direction === 0 || typeof img.animate !== 'function') return;
-    if (doc.documentElement.getAttribute('data-mui-more-anim') === 'off') return;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-    img.animate(
-      [
-        { translate: `${direction * 56}px 0`, opacity: 0 },
-        { translate: '0 0', opacity: 1 },
-      ],
-      { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
-    );
-  };
-
-  /** Marks the open photo in the strip and brings it to the middle of it. */
-  const syncStrip = (animate: boolean): void => {
-    if (!stripEl) return;
-    const thumbs = Array.from(stripEl.children) as HTMLElement[];
-    thumbs.forEach((thumb, i) => {
-      if (i === currentIndex) thumb.setAttribute('aria-current', 'true');
-      else thumb.removeAttribute('aria-current');
-    });
-    const active = thumbs[currentIndex];
-    if (!active) return;
-    const left = active.offsetLeft - (stripEl.clientWidth - active.offsetWidth) / 2;
-    if (animate && typeof stripEl.scrollTo === 'function') {
-      stripEl.scrollTo({ left, behavior: 'smooth' });
-    } else {
-      stripEl.scrollLeft = left;
-    }
-  };
-
-  const showModalPhotoAt = (index: number, animate = true): void => {
-    if (photos.length === 0) return;
-    const previous = currentIndex;
-    currentIndex = Math.min(photos.length - 1, Math.max(0, index));
-    const entry = photos[currentIndex];
-    if (modalImgEl && entry) {
-      modalImgEl.src = entry.src;
-      modalImgEl.alt = entry.img.alt || 'Chat image';
-      modalImgEl.style.translate = '';
-    }
-    resetTransform(false);
-    syncStrip(animate);
-    if (animate) slideIn(Math.sign(currentIndex - previous));
-  };
-
-  const closeModal = (): void => {
-    if (copyTimer !== null) {
-      clearTimeout(copyTimer);
-      copyTimer = null;
-    }
-    modalEl?.remove();
-    modalEl = null;
-    modalImgEl = null;
-    counterEl = null;
-    modalZoomLabelEl = null;
-    prevBtnEl = null;
-    nextBtnEl = null;
-    copyBtnEl = null;
-    stripEl = null;
-    swiping = false;
-    swipeDx = 0;
-    doc.getElementById(LIGHTBOX_MODAL_ID)?.remove();
-    modalOpen = false;
-    dragging = false;
-    photos = [];
-    currentIndex = 0;
-    openPathname = '';
-  };
-
-  const openNativeFacebookViewer = (): void => {
-    const entry = photos[currentIndex];
-    closeModal();
-    if (!entry || !entry.triggerEl.isConnected) return;
-    bypassNextNativeClick = true;
-    try {
-      entry.triggerEl.click();
-    } finally {
-      bypassNextNativeClick = false;
-    }
-  };
-
-  const handleCopy = (): void => {
-    const entry = photos[currentIndex];
-    if (!modalImgEl || !entry) return;
-    void copyImageToClipboard(modalImgEl, entry.src).then((ok) => {
-      if (!copyBtnEl) return;
-      copyBtnEl.textContent = ok ? 'Copied' : 'Copy';
-      if (copyTimer !== null) clearTimeout(copyTimer);
-      copyTimer = setTimeout(() => {
-        copyTimer = null;
-        if (copyBtnEl) copyBtnEl.textContent = 'Copy';
-      }, 1300);
-    });
-  };
-
-  /** A two-finger swipe on a trackpad: one photo per swipe, the tail of the inertia is ignored. */
-  const swipeByWheel = (deltaX: number): void => {
-    const now = Date.now();
-    if (now < wheelSwipeLockedUntil) {
-      wheelSwipeLockedUntil = now + 120;
-      return;
-    }
-    if (now - wheelSwipeLastAt > 220) wheelSwipeSum = 0;
-    wheelSwipeLastAt = now;
-    wheelSwipeSum += deltaX;
-    if (Math.abs(wheelSwipeSum) < 60) return;
-    const target = currentIndex + (wheelSwipeSum > 0 ? 1 : -1);
-    wheelSwipeSum = 0;
-    wheelSwipeLockedUntil = now + 360;
-    if (target >= 0 && target < photos.length) showModalPhotoAt(target);
-  };
-
-  const buildStrip = (): HTMLDivElement => {
-    const strip = doc.createElement('div');
-    strip.className = 'mui-lb-strip';
-    strip.setAttribute('role', 'toolbar');
-    strip.setAttribute('aria-label', 'Photos in this chat');
-    photos.forEach((photo, i) => {
-      const thumb = doc.createElement('button');
-      thumb.type = 'button';
-      thumb.className = 'mui-lb-thumb';
-      thumb.setAttribute('aria-label', `Photo ${i + 1} of ${photos.length}`);
-      const pic = doc.createElement('img');
-      pic.src = photo.src;
-      pic.alt = '';
-      pic.draggable = false;
-      pic.loading = 'lazy';
-      pic.decoding = 'async';
-      thumb.appendChild(pic);
-      thumb.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        showModalPhotoAt(i);
-      });
-      strip.appendChild(thumb);
-    });
-    // a mouse wheel scrolls the strip sideways, and never the page behind
-    strip.addEventListener(
-      'wheel',
-      (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        strip.scrollLeft += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-      },
-      { passive: false },
-    );
-    return strip;
-  };
-
-  const openModal = (entry: ChatPhotoEntry): void => {
-    releaseNativeImage();
-    removeNativeRail();
-    closeModal();
-
-    const clickedMain = entry.img.closest<HTMLElement>('[role="main"]');
-    const collected = collectThreadChatPhotos(doc, clickedMain);
-    let idx = collected.findIndex((c) => c.img === entry.img);
-    if (idx === -1) {
-      photos = [entry];
-      idx = 0;
-    } else {
-      photos = collected;
-    }
-    currentIndex = idx;
-    openPathname = window.location.pathname;
-    modalOpen = true;
-
-    const modal = doc.createElement('div');
-    modal.id = LIGHTBOX_MODAL_ID;
-    modal.setAttribute('role', 'dialog');
-    modal.setAttribute('aria-modal', 'true');
-    modal.setAttribute('aria-label', 'Image viewer');
-
-    const topBar = doc.createElement('div');
-    topBar.className = 'mui-lb-topbar';
-
-    const counter = doc.createElement('span');
-    counter.className = 'mui-lb-counter';
-
-    const actions = doc.createElement('div');
-    actions.className = 'mui-lb-actions';
-
-    const copyBtn = createBtn(
-      'Copy image',
-      'Copy',
-      'Copy image (C)',
-      'mui-lb-pill-btn',
-      handleCopy,
-    );
-    const dlBtn = createBtn(
-      'Download image',
-      'Download',
-      'Download image',
-      'mui-lb-pill-btn',
-      () => {
-        const curr = photos[currentIndex];
-        if (curr) void downloadImage(doc, curr.src);
-      },
-    );
-    const fbBtn = createBtn(
-      'Open in Facebook viewer',
-      'Facebook',
-      'Open in Facebook native viewer',
-      'mui-lb-pill-btn',
-      openNativeFacebookViewer,
-    );
-    const closeBtn = createBtn(
-      'Close viewer',
-      '×',
-      'Close (Esc)',
-      'mui-lb-icon-btn mui-lb-close',
-      closeModal,
-    );
-
-    actions.append(copyBtn, dlBtn, fbBtn, closeBtn);
-    topBar.append(counter, actions);
-
-    const stage = doc.createElement('div');
-    stage.className = 'mui-lb-stage';
-
-    const img = doc.createElement('img');
-    img.className = 'mui-lb-img';
-    img.draggable = false;
-
-    img.addEventListener('dblclick', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      setZoom(scale > 1.05 ? 1 : 2.2, true, e.clientX, e.clientY);
-    });
-
-    img.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 || scale <= 1) return;
-      e.preventDefault();
-      e.stopPropagation();
-      dragging = true;
-      dragMoved = false;
-      dragStartX = e.clientX;
-      dragStartY = e.clientY;
-      dragOriginPanX = panX;
-      dragOriginPanY = panY;
-      applyTransform(false);
-    });
-
-    stage.appendChild(img);
-
-    // Not zoomed in, a drag moves the photo sideways to the next or the previous one.
-    stage.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 || scale > 1 || photos.length < 2) return;
-      swiping = true;
-      swipeDx = 0;
-      dragMoved = false;
-      dragStartX = e.clientX;
-      dragStartY = e.clientY;
-    });
-
-    stage.addEventListener(
-      'wheel',
-      (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        if (scale <= 1 && photos.length > 1 && Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
-          swipeByWheel(e.deltaX);
-          return;
-        }
-        const factor = 1 - e.deltaY * 0.002;
-        setZoom(scale * factor, false, e.clientX, e.clientY);
-      },
-      { passive: false },
-    );
-
-    stage.addEventListener('click', (e) => {
-      if (dragMoved) {
-        dragMoved = false;
-        return;
-      }
-      if (e.target === stage) {
-        closeModal();
-      }
-    });
-
-    const prevBtn = createBtn(
-      'Previous photo',
-      '‹',
-      'Previous photo (←)',
-      'mui-lb-nav-btn mui-lb-prev',
-      () => showModalPhotoAt(currentIndex - 1),
-    );
-    const nextBtn = createBtn(
-      'Next photo',
-      '›',
-      'Next photo (→)',
-      'mui-lb-nav-btn mui-lb-next',
-      () => showModalPhotoAt(currentIndex + 1),
-    );
-
-    const { rail, zoomLabel } = buildControlRail();
-
-    modal.append(stage, topBar, prevBtn, nextBtn, rail);
-    if (photos.length > 1) {
-      stripEl = buildStrip();
-      modal.setAttribute('data-strip', 'true');
-      modal.appendChild(stripEl);
-    }
-    (doc.body ?? doc.documentElement)?.appendChild(modal);
-
-    modalEl = modal;
-    modalImgEl = img;
-    counterEl = counter;
-    modalZoomLabelEl = zoomLabel;
-    prevBtnEl = prevBtn;
-    nextBtnEl = nextBtn;
-    copyBtnEl = copyBtn;
-
-    showModalPhotoAt(currentIndex, false);
   };
 
   // --- Shared Document Event Handlers ---
@@ -1222,27 +553,9 @@ export function createMediaLightboxController(
     );
   };
 
-  const onDocumentClickCapture = (event: MouseEvent): void => {
-    if (!options.isEnabled() || bypassNextNativeClick || modalOpen) return;
-    if (event.button !== 0) return;
-    if (event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return;
-    if (isMessengerMediaRoute(window.location.pathname)) return;
-
-    const target = event.target instanceof Element ? event.target : null;
-    if (!target) return;
-
-    const hit = findClickedChatPhoto(doc, target, event.clientX, event.clientY);
-    if (!hit) return;
-
-    event.preventDefault();
-    event.stopPropagation();
-    event.stopImmediatePropagation();
-    openModal(hit);
-  };
-
   const onNativeWheelCapture = (event: WheelEvent): void => {
-    if (modalOpen || !options.isEnabled() || !nativeImg || !nativeImg.isConnected) return;
-    if (!isMessengerMediaRoute(window.location.pathname)) return;
+    if (!options.isEnabled() || !nativeImg || !nativeImg.isConnected) return;
+    if (!viewerMayBeOpen()) return;
     const target = event.target instanceof Element ? event.target : null;
     if (!isOverNativeImg(target, event.clientX, event.clientY)) return;
     event.preventDefault();
@@ -1252,8 +565,8 @@ export function createMediaLightboxController(
   };
 
   const onNativeDblClickCapture = (event: MouseEvent): void => {
-    if (modalOpen || !options.isEnabled() || !nativeImg || !nativeImg.isConnected) return;
-    if (!isMessengerMediaRoute(window.location.pathname)) return;
+    if (!options.isEnabled() || !nativeImg || !nativeImg.isConnected) return;
+    if (!viewerMayBeOpen()) return;
     const target = event.target instanceof Element ? event.target : null;
     if (!isOverNativeImg(target, event.clientX, event.clientY)) return;
     event.preventDefault();
@@ -1262,9 +575,9 @@ export function createMediaLightboxController(
   };
 
   const onNativePointerDownCapture = (event: PointerEvent): void => {
-    if (modalOpen || !options.isEnabled() || !nativeImg || !nativeImg.isConnected) return;
+    if (!options.isEnabled() || !nativeImg || !nativeImg.isConnected) return;
     if (event.button !== 0 || scale <= 1) return;
-    if (!isMessengerMediaRoute(window.location.pathname)) return;
+    if (!viewerMayBeOpen()) return;
     const target = event.target instanceof Element ? event.target : null;
     if (!isOverNativeImg(target, event.clientX, event.clientY)) return;
     event.preventDefault();
@@ -1283,37 +596,18 @@ export function createMediaLightboxController(
   };
 
   const onPointerMove = (event: PointerEvent): void => {
-    if (modalOpen || (nativeImg && nativeImg.isConnected)) {
+    if (nativeImg && nativeImg.isConnected) {
       lastPointerX = event.clientX;
       lastPointerY = event.clientY;
       const target = event.target instanceof Element ? event.target : null;
-      lastPointerOverMedia = modalOpen
-        ? Boolean(
-            target &&
-            !target.closest(
-              `#${MEDIA_CONTROLS_ID}, .mui-lb-topbar, .mui-lb-nav-btn, .mui-lb-strip`,
-            ),
-          )
-        : isOverNativeImg(target, event.clientX, event.clientY);
+      lastPointerOverMedia = isOverNativeImg(target, event.clientX, event.clientY);
     }
-    if (swiping && modalOpen && modalImgEl) {
-      const raw = event.clientX - dragStartX;
-      if (Math.abs(raw) > 3 || Math.abs(event.clientY - dragStartY) > 3) dragMoved = true;
-      // past the first or the last photo the drag gives way grudgingly
-      const atEdge =
-        (raw > 0 && currentIndex <= 0) || (raw < 0 && currentIndex >= photos.length - 1);
-      swipeDx = atEdge ? raw * 0.3 : raw;
-      modalImgEl.style.transition = 'none';
-      modalImgEl.style.translate = `${swipeDx}px 0`;
-      return;
-    }
-    if (!dragging || (!modalOpen && !nativeImg)) return;
-    const dx = event.clientX - dragStartX;
-    const dy = event.clientY - dragStartY;
-    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
-      dragMoved = true;
-    }
-    const next = clampPan(dragOriginPanX + dx, dragOriginPanY + dy, scale);
+    if (!dragging || !nativeImg) return;
+    const next = clampPan(
+      dragOriginPanX + event.clientX - dragStartX,
+      dragOriginPanY + event.clientY - dragStartY,
+      scale,
+    );
     panX = next.x;
     panY = next.y;
     applyTransform(false);
@@ -1324,88 +618,15 @@ export function createMediaLightboxController(
   };
 
   const onPointerUp = (): void => {
-    if (swiping) {
-      swiping = false;
-      const dx = swipeDx;
-      swipeDx = 0;
-      const target = currentIndex + (dx < 0 ? 1 : -1);
-      if (Math.abs(dx) >= SWIPE_DISTANCE && target >= 0 && target < photos.length) {
-        showModalPhotoAt(target);
-      } else if (modalImgEl) {
-        modalImgEl.style.transition = 'translate 200ms cubic-bezier(0.22, 1, 0.36, 1)';
-        modalImgEl.style.translate = '';
-      }
-      return;
-    }
     if (!dragging) return;
     dragging = false;
     applyTransform(false);
   };
 
   const onKeyDownCapture = (event: KeyboardEvent): void => {
-    if (modalOpen) {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        event.stopImmediatePropagation();
-        closeModal();
-        return;
-      }
-      if (event.metaKey || event.ctrlKey || event.altKey) {
-        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'c') {
-          const selection = window.getSelection?.()?.toString() ?? '';
-          if (!selection) {
-            event.preventDefault();
-            handleCopy();
-          }
-        }
-        return;
-      }
-      if (event.key === 'ArrowLeft') {
-        event.preventDefault();
-        event.stopPropagation();
-        showModalPhotoAt(currentIndex - 1);
-      } else if (event.key === 'ArrowRight') {
-        event.preventDefault();
-        event.stopPropagation();
-        showModalPhotoAt(currentIndex + 1);
-      } else if (event.key === 'r' || event.key === 'R') {
-        event.preventDefault();
-        event.stopPropagation();
-        rotateBy(event.shiftKey ? -90 : 90);
-      } else if (event.key === '+' || event.key === '=') {
-        event.preventDefault();
-        event.stopPropagation();
-        setZoom(
-          scale + ZOOM_STEP,
-          true,
-          lastPointerOverMedia ? (lastPointerX ?? undefined) : undefined,
-          lastPointerOverMedia ? (lastPointerY ?? undefined) : undefined,
-        );
-      } else if (event.key === '-' || event.key === '_') {
-        event.preventDefault();
-        event.stopPropagation();
-        setZoom(
-          scale - ZOOM_STEP,
-          true,
-          lastPointerOverMedia ? (lastPointerX ?? undefined) : undefined,
-          lastPointerOverMedia ? (lastPointerY ?? undefined) : undefined,
-        );
-      } else if (event.key === '0') {
-        event.preventDefault();
-        event.stopPropagation();
-        resetTransform(true);
-      } else if (event.key === 'c' || event.key === 'C') {
-        event.preventDefault();
-        event.stopPropagation();
-        handleCopy();
-      }
-      return;
-    }
-
-    // Mode B keyboard shortcuts on /messenger_media*
+    // Keyboard shortcuts on Facebook's own photo viewer
     if (!options.isEnabled() || !nativeImg || !nativeImg.isConnected) return;
-    if (!isMessengerMediaRoute(window.location.pathname)) return;
+    if (!viewerMayBeOpen()) return;
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     if (isEditableElement(doc.activeElement) || isEditableElement(event.target)) return;
 
@@ -1435,23 +656,7 @@ export function createMediaLightboxController(
   };
 
   const sync = (): void => {
-    if (!options.isEnabled()) {
-      clearNativeRetries();
-      if (modalOpen) closeModal();
-      releaseNativeImage();
-      removeNativeRail();
-      return;
-    }
-
-    if (modalOpen) {
-      clearNativeRetries();
-      if (openPathname && window.location.pathname !== openPathname) {
-        closeModal();
-      }
-      return;
-    }
-
-    if (!isMessengerMediaRoute(window.location.pathname)) {
+    if (!options.isEnabled() || !viewerMayBeOpen()) {
       clearNativeRetries();
       releaseNativeImage();
       removeNativeRail();
@@ -1462,7 +667,9 @@ export function createMediaLightboxController(
     if (!found) {
       releaseNativeImage();
       removeNativeRail();
-      scheduleNativeRetries();
+      // The media page loads its photo a moment after the address changes. The overlay in a
+      // conversation does not need this: its photo arriving is a change of the page, which syncs.
+      if (isMessengerMediaRoute(window.location.pathname)) scheduleNativeRetries();
       return;
     }
 
@@ -1493,30 +700,23 @@ export function createMediaLightboxController(
   };
 
   const onImageLoadCapture = (event: Event): void => {
-    if (!options.isEnabled() || modalOpen) return;
-    if (
-      event.target instanceof HTMLImageElement &&
-      isMessengerMediaRoute(window.location.pathname)
-    ) {
-      sync();
+    if (!options.isEnabled() || !(event.target instanceof HTMLImageElement)) return;
+    // A photo in the chat itself finishing loading is not the viewer: leave it
+    if (!isMessengerMediaRoute(window.location.pathname) && event.target.closest('[role="main"]')) {
+      return;
     }
+    if (viewerMayBeOpen()) sync();
   };
 
   const onTransitionEndCapture = (event: Event): void => {
-    if (!options.isEnabled() || modalOpen || nativeImg) return;
-    if (
-      event.target instanceof HTMLImageElement &&
-      isMessengerMediaRoute(window.location.pathname)
-    ) {
-      sync();
-    }
+    if (!options.isEnabled() || nativeImg) return;
+    if (event.target instanceof HTMLImageElement && viewerMayBeOpen()) sync();
   };
 
   return {
     start() {
       if (!started) {
         started = true;
-        doc.addEventListener('click', onDocumentClickCapture, true);
         doc.addEventListener('wheel', onNativeWheelCapture, { capture: true, passive: false });
         doc.addEventListener('dblclick', onNativeDblClickCapture, true);
         doc.addEventListener('pointerdown', onNativePointerDownCapture, true);
@@ -1539,7 +739,6 @@ export function createMediaLightboxController(
     destroy() {
       clearNativeRetries();
       if (started) {
-        doc.removeEventListener('click', onDocumentClickCapture, true);
         doc.removeEventListener('wheel', onNativeWheelCapture, true);
         doc.removeEventListener('dblclick', onNativeDblClickCapture, true);
         doc.removeEventListener('pointerdown', onNativePointerDownCapture, true);
@@ -1555,7 +754,6 @@ export function createMediaLightboxController(
         window.removeEventListener(ROUTE_BRIDGE_EVENT, onRouteSignal);
         started = false;
       }
-      closeModal();
       releaseNativeImage();
       removeNativeRail();
     },

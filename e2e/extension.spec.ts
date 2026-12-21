@@ -886,11 +886,16 @@ test.describe('custom stickers', () => {
   });
 });
 
-test.describe('photo viewer carousel', () => {
-  /** Puts coloured photos in the chat, as blobs, the way an encrypted chat shows them. */
-  async function addPhotos(page: Page, colours: string[]): Promise<void> {
+test.describe("photo viewer in an encrypted chat (Messenger's own viewer)", () => {
+  /**
+   * Puts photos in the chat and makes a click on one open what Messenger opens in an encrypted chat:
+   * a full-screen layer with the big photo, a strip of thumbnails and a Close button. It has no
+   * address of its own and no dialog role.
+   */
+  async function addPhotosAndViewer(page: Page, colours: string[]): Promise<void> {
     await page.evaluate(async (list) => {
       const row = document.querySelector('[role="main"] [role="row"]')!;
+      const urls: string[] = [];
       for (const colour of list) {
         const canvas = document.createElement('canvas');
         canvas.width = 560;
@@ -899,51 +904,86 @@ test.describe('photo viewer carousel', () => {
         ctx.fillStyle = colour;
         ctx.fillRect(0, 0, 560, 420);
         const blob = await new Promise<Blob>((done) => canvas.toBlob((b) => done(b!), 'image/png'));
+        const url = URL.createObjectURL(blob);
+        urls.push(url);
         const wrap = document.createElement('div');
         wrap.setAttribute('role', 'button');
+        wrap.tabIndex = 0;
         const img = document.createElement('img');
-        img.src = URL.createObjectURL(blob);
+        img.src = url;
         img.style.cssText = 'width:280px;height:210px;display:block';
         wrap.appendChild(img);
+        wrap.addEventListener('click', () => {
+          if (document.getElementById('viewer')) return;
+          const layer = document.createElement('div');
+          layer.id = 'viewer';
+          layer.style.cssText =
+            'position:fixed;inset:0;z-index:50;background:#111;display:flex;align-items:center;justify-content:center';
+          layer.innerHTML = `<img id="viewer-photo" src="${url}" style="max-width:70vw;max-height:80vh"><button id="viewer-close" aria-label="Close" style="position:fixed;top:12px;right:12px">x</button><div style="position:fixed;bottom:12px;display:flex;gap:8px">${urls
+            .map(
+              (u, i) =>
+                `<button aria-label="View photo ${i + 1} of ${list.length}"><img src="${u}" width="36" height="36"></button>`,
+            )
+            .join('')}</div>`;
+          document.body.appendChild(layer);
+          layer.querySelector('#viewer-close')!.addEventListener('click', () => layer.remove());
+        });
         row.appendChild(wrap);
       }
     }, colours);
   }
 
-  test('shows a strip, follows the open photo and moves on a swipe and a click', async () => {
+  test('lets Messenger open its own viewer, and adds zoom and rotate to it', async () => {
     const page = await openMessenger('/messages/e2ee/t/1/');
-    await addPhotos(page, ['#c0392b', '#27ae60', '#2980b9', '#f39c12']);
+    await addPhotosAndViewer(page, ['#c0392b', '#27ae60', '#2980b9']);
     await page.locator('[role="main"] [role="button"] img').nth(1).click();
 
-    const modal = page.locator('#mui-lightbox-modal');
-    await expect(modal).toBeVisible();
-    const thumbs = modal.locator('.mui-lb-thumb');
-    await expect(thumbs).toHaveCount(4);
-    await expect(thumbs.nth(1)).toHaveAttribute('aria-current', 'true');
-    await expect(modal.locator('.mui-lb-counter')).toHaveText('2 / 4');
+    // Messenger's viewer is what opens: the extension no longer puts a viewer of its own over it
+    await expect(page.locator('#viewer')).toBeVisible();
+    await expect(page.locator('#mui-lightbox-modal')).toHaveCount(0);
 
-    // the strip is on screen, under the photo, and the photo does not run into it
-    const strip = (await modal.locator('.mui-lb-strip').boundingBox())!;
-    const photo = (await modal.locator('.mui-lb-img').boundingBox())!;
-    const viewport = page.viewportSize()!;
-    expect(strip.y + strip.height).toBeLessThanOrEqual(viewport.height);
-    expect(photo.y + photo.height).toBeLessThanOrEqual(strip.y);
+    const rail = page.locator('#mui-media-controls');
+    await expect(rail).toBeVisible();
+    const photo = page.locator('#viewer-photo');
+    await expect(photo).toHaveAttribute('data-mui-lightbox-img', 'true');
 
-    // a real mouse swipe to the left goes to the next photo
-    const centre = { x: viewport.width / 2, y: viewport.height / 3 };
-    await page.mouse.move(centre.x, centre.y);
-    await page.mouse.down();
-    await page.mouse.move(centre.x - 160, centre.y, { steps: 8 });
-    await page.mouse.up();
-    await expect(modal.locator('.mui-lb-counter')).toHaveText('3 / 4');
-    await expect(thumbs.nth(2)).toHaveAttribute('aria-current', 'true');
+    // the rail's buttons zoom and rotate Messenger's photo
+    await rail.locator('[aria-label="Zoom in"]').click();
+    await rail.locator('[aria-label="Rotate 90 degrees"]').click();
+    await expect(rail.locator('.mui-ml-zoom')).toHaveText('140%');
+    const transform = await photo.evaluate((el) => (el as HTMLElement).style.transform);
+    expect(transform).toContain('scale(1.4)');
+    expect(transform).toContain('rotate(90deg)');
 
-    await thumbs.nth(0).click();
-    await expect(modal.locator('.mui-lb-counter')).toHaveText('1 / 4');
-    await page.waitForTimeout(500);
-    await page.screenshot({ path: 'test-results/carousel.png' });
+    // the wheel zooms it too
+    const box = (await photo.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, -400);
+    await expect(rail.locator('.mui-ml-zoom')).not.toHaveText('140%');
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: 'test-results/native-viewer-rail.png' });
 
-    await page.keyboard.press('Escape');
-    await expect(modal).toHaveCount(0);
+    // closing Messenger's viewer takes the rail away
+    await page.locator('#viewer-close').click();
+    await expect(page.locator('#mui-media-controls')).toHaveCount(0);
+  });
+
+  test('puts no rail on a photo of the chat that is not open in the viewer', async () => {
+    const page = await openMessenger('/messages/e2ee/t/1/');
+    await addPhotosAndViewer(page, ['#c0392b', '#27ae60']);
+    await page.waitForTimeout(700);
+    await expect(page.locator('#mui-media-controls')).toHaveCount(0);
+    await expect(page.locator('[data-mui-lightbox-img]')).toHaveCount(0);
+  });
+
+  test('leaves a photo viewer that opens over something that is not a conversation alone', async () => {
+    const page = await openMessenger('/messages/e2ee/t/1/');
+    await addPhotosAndViewer(page, ['#c0392b']);
+    // Facebook shows a post's photo over the Messenger workspace: the address is the post's
+    await page.evaluate(() => history.pushState({}, '', '/photo/?fbid=1'));
+    await page.locator('[role="main"] [role="button"] img').first().click();
+    await expect(page.locator('#viewer')).toBeVisible();
+    await page.waitForTimeout(700);
+    await expect(page.locator('#mui-media-controls')).toHaveCount(0);
   });
 });

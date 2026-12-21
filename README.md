@@ -12,7 +12,7 @@ Chromium Manifest V3 extension that upgrades `https://www.facebook.com/messages/
 - **Persistent Right Sidebar State & Smooth Transitions:** Smooth width + slide animations only when clicking `"i"`; keeps your open/closed preference consistently across conversation switches without re-animating.
 - **Type Everywhere:** Start typing anywhere in a conversation to automatically jump straight into the message box (safely ignores shortcuts, search inputs, modals, and read-only channels).
 - **Chat Shortcuts:** `Alt+↑` / `Alt+↓` open the chat above or below, and `Alt+1`–`Alt+9` open that chat in the list (`Option` on macOS).
-- **Media Lightbox:** Fullscreen viewer for inbox photos with cursor-focused zoom, drag-to-pan, 90° rotation, a thumbnail strip with a slide between photos, swipe (drag or two-finger trackpad) and arrow-key browsing, copy, and download, plus zoom and rotate controls on Facebook's own group photo viewer.
+- **Photo viewer rail:** Messenger's own photo viewer (the one with every photo of the chat in its strip, in encrypted and 1:1 chats, and the group photo page) gets cursor-focused wheel zoom, drag-to-pan, double-click zoom, 90° rotation and the `+` `-` `0` `R` shortcuts. The viewer itself stays Facebook's, so the whole library is there to browse. It is found by its shape (a full-window layer over the chat), not by any label, so it works in any language.
 - **Custom Stickers:** A sticker library next to Messenger's own sticker tabs, with an editor to crop, rotate and outline a picture. Encrypted chats send it as a real sticker. The editor can also take a picture's background off with an AI model that runs on your device; it asks before its one-time 44 MB download.
 - **Reading Width (`Full` | `720px` | `580px`):** Center messages in a narrower column on wide screens.
 - **Enter for Newline:** Optionally make `Enter` insert a new line and `Cmd+Enter` / `Ctrl+Enter` send.
@@ -26,7 +26,7 @@ The AI background removal uses [`@imgly/background-removal`](https://github.com/
 
 ## Languages
 
-Features that find parts of Messenger by their text label (the right sidebar, the collapsible left rail, the photo viewer) are checked in Vietnamese and English. Spanish, French, German, Portuguese, Italian and Indonesian labels are included but not yet confirmed on Facebook in those languages, and other languages are not covered; a label that is not recognised only leaves that feature inactive. See [docs/LOCALES.md](docs/LOCALES.md) to confirm or add a language.
+Features that find parts of Messenger by their text label (the right sidebar, the collapsible left rail) are checked in Vietnamese and English. Spanish, French, German, Portuguese, Italian and Indonesian labels are included but not yet confirmed on Facebook in those languages, and other languages are not covered; a label that is not recognised only leaves that feature inactive. See [docs/LOCALES.md](docs/LOCALES.md) to confirm or add a language.
 
 ## Load in Chrome / Edge / Brave / Arc
 

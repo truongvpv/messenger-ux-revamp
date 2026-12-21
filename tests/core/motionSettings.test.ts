@@ -161,7 +161,6 @@ describe('polish styles: "More animation" off', () => {
       '#mui-privacy-toast',
       '[role="menu"]',
       '[data-mui-popover-ghost="true"]',
-      '#mui-lightbox-modal .mui-lb-img',
       // The native /messenger_media photo gets its transform transition inline from JS
       '[data-mui-lightbox-img="true"]',
       '#mui-media-controls .mui-ml-btn',

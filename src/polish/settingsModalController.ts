@@ -8,7 +8,6 @@ import {
   PENDING_SETTINGS_OPEN_KEY,
   PENDING_SETTINGS_TTL_MS,
 } from '../shared/messages';
-import { LIGHTBOX_MODAL_ID } from './mediaLightboxController';
 
 export const SETTINGS_MODAL_HOST_ID = 'mui-settings-modal-host';
 
@@ -341,7 +340,6 @@ export function createSettingsModalController(doc: Document = document): Setting
   const onKeyDownCapture = (event: KeyboardEvent): void => {
     if (!openState || event.key !== 'Escape') return;
     // If the fullscreen photo lightbox is open above settings, let lightbox close first
-    if (doc.getElementById(LIGHTBOX_MODAL_ID)) return;
     event.preventDefault();
     event.stopPropagation();
     event.stopImmediatePropagation();

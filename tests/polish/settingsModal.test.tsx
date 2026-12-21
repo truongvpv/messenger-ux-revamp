@@ -5,7 +5,6 @@ import {
   createSettingsModalController,
   SETTINGS_MODAL_HOST_ID,
 } from '../../src/polish/settingsModalController';
-import { LIGHTBOX_MODAL_ID } from '../../src/polish/mediaLightboxController';
 import { MSG_TOGGLE_SETTINGS_MODAL, PENDING_SETTINGS_OPEN_KEY } from '../../src/shared/messages';
 import { POLISH_STYLE_ID } from '../../src/polish/polishStyles';
 
@@ -80,7 +79,6 @@ describe('polish/settingsModalController (Shadow DOM floating rounded menu)', ()
   beforeEach(() => {
     document.body.innerHTML = '';
     document.getElementById(SETTINGS_MODAL_HOST_ID)?.remove();
-    document.getElementById(LIGHTBOX_MODAL_ID)?.remove();
     document.getElementById(POLISH_STYLE_ID)?.remove();
     document.documentElement.removeAttribute('data-mui-plus');
     window.history.replaceState({}, '', '/messages/e2ee/t/12345/');
@@ -88,7 +86,6 @@ describe('polish/settingsModalController (Shadow DOM floating rounded menu)', ()
 
   afterEach(() => {
     document.getElementById(SETTINGS_MODAL_HOST_ID)?.remove();
-    document.getElementById(LIGHTBOX_MODAL_ID)?.remove();
     document.getElementById(POLISH_STYLE_ID)?.remove();
     document.documentElement.removeAttribute('data-mui-plus');
     window.history.replaceState({}, '', '/');
@@ -127,16 +124,6 @@ describe('polish/settingsModalController (Shadow DOM floating rounded menu)', ()
     const card = shadow.querySelector<HTMLElement>('.mui-settings-card')!;
     card.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(modal.isOpen()).toBe(true);
-
-    // If fullscreen Lightbox is mounted above settings, Escape lets Lightbox close first
-    const fakeLightbox = document.createElement('div');
-    fakeLightbox.id = LIGHTBOX_MODAL_ID;
-    document.body.appendChild(fakeLightbox);
-    document.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
-    );
-    expect(modal.isOpen()).toBe(true);
-    fakeLightbox.remove();
 
     // Now Escape closes settings modal cleanly
     vi.useFakeTimers();

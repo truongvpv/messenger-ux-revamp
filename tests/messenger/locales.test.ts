@@ -8,7 +8,6 @@ import {
 } from '../../src/messenger/domDetector';
 import { CHATS_HEADING_RX } from '../../src/polish/leftSidebarController';
 import { SEARCH_BACK_BTN_RX } from '../../src/polish/leftSearchOverlay';
-import { VIDEO_OR_STICKER_LABEL_RX } from '../../src/polish/mediaLightboxController';
 
 const matchesAny = (patterns: RegExp[], label: string): boolean =>
   patterns.some((rx) => rx.test(label));
@@ -27,7 +26,6 @@ const LOCALES = [
     back: 'Quay lại',
     chats: 'Đoạn chat',
     searchBack: 'Đóng tìm kiếm',
-    video: 'Phát video',
   },
   {
     name: 'English',
@@ -37,7 +35,6 @@ const LOCALES = [
     back: 'Back',
     chats: 'Chats',
     searchBack: 'Close search',
-    video: 'Play video',
   },
   {
     name: 'Spanish',
@@ -47,7 +44,6 @@ const LOCALES = [
     back: 'Atrás',
     chats: 'Chats',
     searchBack: 'Cerrar búsqueda',
-    video: 'Reproducir vídeo',
   },
   {
     name: 'French',
@@ -57,7 +53,6 @@ const LOCALES = [
     back: 'Retour',
     chats: 'Discussions',
     searchBack: 'Fermer la recherche',
-    video: 'Lire la vidéo',
   },
   {
     name: 'German',
@@ -67,7 +62,6 @@ const LOCALES = [
     back: 'Zurück',
     chats: 'Chats',
     searchBack: 'Suche schließen',
-    video: 'Video abspielen',
   },
   {
     name: 'Portuguese',
@@ -77,7 +71,6 @@ const LOCALES = [
     back: 'Voltar',
     chats: 'Conversas',
     searchBack: 'Fechar pesquisa',
-    video: 'Reproduzir vídeo',
   },
   {
     name: 'Italian',
@@ -87,7 +80,6 @@ const LOCALES = [
     back: 'Indietro',
     chats: 'Chat',
     searchBack: 'Chiudi ricerca',
-    video: 'Riproduci video',
   },
   {
     name: 'Indonesian',
@@ -97,7 +89,6 @@ const LOCALES = [
     back: 'Kembali',
     chats: 'Chat',
     searchBack: 'Tutup pencarian',
-    video: 'Putar video',
   },
 ] as const;
 
@@ -121,9 +112,6 @@ describe('messenger labels by language', () => {
     });
     it('recognises the button that leaves search', () => {
       expect(SEARCH_BACK_BTN_RX.test(l.searchBack)).toBe(true);
-    });
-    it('recognises a video thumbnail label', () => {
-      expect(VIDEO_OR_STICKER_LABEL_RX.test(l.video)).toBe(true);
     });
   });
 
@@ -154,11 +142,5 @@ describe('messenger labels by language', () => {
       expect(CHAT_NAV_LABEL_RX.test(label)).toBe(false);
       expect(CHATS_HEADING_RX.test(label)).toBe(false);
     });
-  });
-
-  it('keeps English video and sticker labels from before', () => {
-    expect(VIDEO_OR_STICKER_LABEL_RX.test('Sticker')).toBe(true);
-    expect(VIDEO_OR_STICKER_LABEL_RX.test('Profile picture')).toBe(true);
-    expect(VIDEO_OR_STICKER_LABEL_RX.test('Photo from Alice')).toBe(false);
   });
 });

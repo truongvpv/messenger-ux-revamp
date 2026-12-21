@@ -19,7 +19,6 @@ the language. What does depend on it:
 | Back button inside a sidebar panel | finding a sub-panel of the right sidebar |
 | "Chats" heading | the collapse button of the left sidebar |
 | Button that leaves search | closing the search results |
-| Video, GIF, sticker and profile picture labels | choosing which images open in the photo viewer |
 
 A label that is not recognised only leaves the feature that depends on it inactive. Nothing else
 breaks.

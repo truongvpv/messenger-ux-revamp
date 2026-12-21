@@ -156,9 +156,6 @@ describe('themes: styles', () => {
       `${dark} #mui-rail-tooltip {\n  background: var(--mui-skin-overlay);`,
     );
     expect(POLISH_STYLES).toContain(
-      `${dark} #mui-lightbox-modal {\n  background: var(--mui-skin-scrim);`,
-    );
-    expect(POLISH_STYLES).toContain(
       `${dark} #mui-media-controls {\n  background: var(--mui-skin-controls);`,
     );
   });

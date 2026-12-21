@@ -24,6 +24,7 @@ const MIN_SCALE = 1;
 const MAX_SCALE = 5;
 const NATIVE_MAX_SCALE = 4;
 const ZOOM_STEP = 0.4;
+const SWIPE_DISTANCE = 70;
 
 // Vietnamese and English are verified; the rest are best-effort (see docs/LOCALES.md).
 export const VIDEO_OR_STICKER_LABEL_RX =
@@ -539,6 +540,13 @@ export function createMediaLightboxController(
   let prevBtnEl: HTMLButtonElement | null = null;
   let nextBtnEl: HTMLButtonElement | null = null;
   let copyBtnEl: HTMLButtonElement | null = null;
+  let stripEl: HTMLDivElement | null = null;
+  // a swipe that moves the photo sideways to reach the next or the previous one (not zoomed in)
+  let swiping = false;
+  let swipeDx = 0;
+  let wheelSwipeSum = 0;
+  let wheelSwipeLastAt = 0;
+  let wheelSwipeLockedUntil = 0;
   let copyTimer: ReturnType<typeof setTimeout> | null = null;
   let openPathname = '';
 
@@ -874,15 +882,51 @@ export function createMediaLightboxController(
   };
 
   // --- Mode A helpers (Standalone Inbox Modal) ---
-  const showModalPhotoAt = (index: number): void => {
+  const slideIn = (direction: number): void => {
+    const img = modalImgEl;
+    if (!img || direction === 0 || typeof img.animate !== 'function') return;
+    if (doc.documentElement.getAttribute('data-mui-more-anim') === 'off') return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    img.animate(
+      [
+        { translate: `${direction * 56}px 0`, opacity: 0 },
+        { translate: '0 0', opacity: 1 },
+      ],
+      { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+    );
+  };
+
+  /** Marks the open photo in the strip and brings it to the middle of it. */
+  const syncStrip = (animate: boolean): void => {
+    if (!stripEl) return;
+    const thumbs = Array.from(stripEl.children) as HTMLElement[];
+    thumbs.forEach((thumb, i) => {
+      if (i === currentIndex) thumb.setAttribute('aria-current', 'true');
+      else thumb.removeAttribute('aria-current');
+    });
+    const active = thumbs[currentIndex];
+    if (!active) return;
+    const left = active.offsetLeft - (stripEl.clientWidth - active.offsetWidth) / 2;
+    if (animate && typeof stripEl.scrollTo === 'function') {
+      stripEl.scrollTo({ left, behavior: 'smooth' });
+    } else {
+      stripEl.scrollLeft = left;
+    }
+  };
+
+  const showModalPhotoAt = (index: number, animate = true): void => {
     if (photos.length === 0) return;
+    const previous = currentIndex;
     currentIndex = Math.min(photos.length - 1, Math.max(0, index));
     const entry = photos[currentIndex];
     if (modalImgEl && entry) {
       modalImgEl.src = entry.src;
       modalImgEl.alt = entry.img.alt || 'Chat image';
+      modalImgEl.style.translate = '';
     }
     resetTransform(false);
+    syncStrip(animate);
+    if (animate) slideIn(Math.sign(currentIndex - previous));
   };
 
   const closeModal = (): void => {
@@ -898,6 +942,9 @@ export function createMediaLightboxController(
     prevBtnEl = null;
     nextBtnEl = null;
     copyBtnEl = null;
+    stripEl = null;
+    swiping = false;
+    swipeDx = 0;
     doc.getElementById(LIGHTBOX_MODAL_ID)?.remove();
     modalOpen = false;
     dragging = false;
@@ -930,6 +977,60 @@ export function createMediaLightboxController(
         if (copyBtnEl) copyBtnEl.textContent = 'Copy';
       }, 1300);
     });
+  };
+
+  /** A two-finger swipe on a trackpad: one photo per swipe, the tail of the inertia is ignored. */
+  const swipeByWheel = (deltaX: number): void => {
+    const now = Date.now();
+    if (now < wheelSwipeLockedUntil) {
+      wheelSwipeLockedUntil = now + 120;
+      return;
+    }
+    if (now - wheelSwipeLastAt > 220) wheelSwipeSum = 0;
+    wheelSwipeLastAt = now;
+    wheelSwipeSum += deltaX;
+    if (Math.abs(wheelSwipeSum) < 60) return;
+    const target = currentIndex + (wheelSwipeSum > 0 ? 1 : -1);
+    wheelSwipeSum = 0;
+    wheelSwipeLockedUntil = now + 360;
+    if (target >= 0 && target < photos.length) showModalPhotoAt(target);
+  };
+
+  const buildStrip = (): HTMLDivElement => {
+    const strip = doc.createElement('div');
+    strip.className = 'mui-lb-strip';
+    strip.setAttribute('role', 'toolbar');
+    strip.setAttribute('aria-label', 'Photos in this chat');
+    photos.forEach((photo, i) => {
+      const thumb = doc.createElement('button');
+      thumb.type = 'button';
+      thumb.className = 'mui-lb-thumb';
+      thumb.setAttribute('aria-label', `Photo ${i + 1} of ${photos.length}`);
+      const pic = doc.createElement('img');
+      pic.src = photo.src;
+      pic.alt = '';
+      pic.draggable = false;
+      pic.loading = 'lazy';
+      pic.decoding = 'async';
+      thumb.appendChild(pic);
+      thumb.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        showModalPhotoAt(i);
+      });
+      strip.appendChild(thumb);
+    });
+    // a mouse wheel scrolls the strip sideways, and never the page behind
+    strip.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        strip.scrollLeft += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      },
+      { passive: false },
+    );
+    return strip;
   };
 
   const openModal = (entry: ChatPhotoEntry): void => {
@@ -1028,11 +1129,25 @@ export function createMediaLightboxController(
 
     stage.appendChild(img);
 
+    // Not zoomed in, a drag moves the photo sideways to the next or the previous one.
+    stage.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || scale > 1 || photos.length < 2) return;
+      swiping = true;
+      swipeDx = 0;
+      dragMoved = false;
+      dragStartX = e.clientX;
+      dragStartY = e.clientY;
+    });
+
     stage.addEventListener(
       'wheel',
       (e) => {
         e.preventDefault();
         e.stopPropagation();
+        if (scale <= 1 && photos.length > 1 && Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+          swipeByWheel(e.deltaX);
+          return;
+        }
         const factor = 1 - e.deltaY * 0.002;
         setZoom(scale * factor, false, e.clientX, e.clientY);
       },
@@ -1067,6 +1182,11 @@ export function createMediaLightboxController(
     const { rail, zoomLabel } = buildControlRail();
 
     modal.append(stage, topBar, prevBtn, nextBtn, rail);
+    if (photos.length > 1) {
+      stripEl = buildStrip();
+      modal.setAttribute('data-strip', 'true');
+      modal.appendChild(stripEl);
+    }
     (doc.body ?? doc.documentElement)?.appendChild(modal);
 
     modalEl = modal;
@@ -1077,7 +1197,7 @@ export function createMediaLightboxController(
     nextBtnEl = nextBtn;
     copyBtnEl = copyBtn;
 
-    showModalPhotoAt(currentIndex);
+    showModalPhotoAt(currentIndex, false);
   };
 
   // --- Shared Document Event Handlers ---
@@ -1174,9 +1294,23 @@ export function createMediaLightboxController(
       const target = event.target instanceof Element ? event.target : null;
       lastPointerOverMedia = modalOpen
         ? Boolean(
-            target && !target.closest(`#${MEDIA_CONTROLS_ID}, .mui-lb-topbar, .mui-lb-nav-btn`),
+            target &&
+            !target.closest(
+              `#${MEDIA_CONTROLS_ID}, .mui-lb-topbar, .mui-lb-nav-btn, .mui-lb-strip`,
+            ),
           )
         : isOverNativeImg(target, event.clientX, event.clientY);
+    }
+    if (swiping && modalOpen && modalImgEl) {
+      const raw = event.clientX - dragStartX;
+      if (Math.abs(raw) > 3 || Math.abs(event.clientY - dragStartY) > 3) dragMoved = true;
+      // past the first or the last photo the drag gives way grudgingly
+      const atEdge =
+        (raw > 0 && currentIndex <= 0) || (raw < 0 && currentIndex >= photos.length - 1);
+      swipeDx = atEdge ? raw * 0.3 : raw;
+      modalImgEl.style.transition = 'none';
+      modalImgEl.style.translate = `${swipeDx}px 0`;
+      return;
     }
     if (!dragging || (!modalOpen && !nativeImg)) return;
     const dx = event.clientX - dragStartX;
@@ -1195,6 +1329,19 @@ export function createMediaLightboxController(
   };
 
   const onPointerUp = (): void => {
+    if (swiping) {
+      swiping = false;
+      const dx = swipeDx;
+      swipeDx = 0;
+      const target = currentIndex + (dx < 0 ? 1 : -1);
+      if (Math.abs(dx) >= SWIPE_DISTANCE && target >= 0 && target < photos.length) {
+        showModalPhotoAt(target);
+      } else if (modalImgEl) {
+        modalImgEl.style.transition = 'translate 200ms cubic-bezier(0.22, 1, 0.36, 1)';
+        modalImgEl.style.translate = '';
+      }
+      return;
+    }
     if (!dragging) return;
     dragging = false;
     applyTransform(false);

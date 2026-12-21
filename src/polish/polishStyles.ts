@@ -2039,6 +2039,83 @@ html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]) #mui-
   transition: background-color 120ms ease, opacity 120ms ease, transform 110ms ease;
 }
 
+#mui-lightbox-modal[data-strip="true"] .mui-lb-stage {
+  padding-bottom: 112px;
+}
+
+#mui-lightbox-modal .mui-lb-strip {
+  --mui-lb-strip-radius: 14px;
+  --mui-lb-strip-border: 1px;
+  --mui-lb-strip-pad: 6px;
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 2;
+  display: flex;
+  gap: 6px;
+  max-width: calc(100vw - 220px);
+  padding: var(--mui-lb-strip-pad);
+  box-sizing: border-box;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  border-radius: var(--mui-lb-strip-radius);
+  border: var(--mui-lb-strip-border) solid rgba(255, 255, 255, 0.14);
+  background: rgba(24, 24, 27, 0.84);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+#mui-lightbox-modal .mui-lb-strip::-webkit-scrollbar {
+  display: none;
+}
+
+html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]) #mui-lightbox-modal .mui-lb-strip {
+  background: var(--mui-skin-controls);
+}
+
+#mui-lightbox-modal .mui-lb-thumb {
+  flex: 0 0 auto;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 0;
+  /* concentric with the strip: its radius - its border - its padding */
+  border-radius: calc(var(--mui-lb-strip-radius) - var(--mui-lb-strip-border) - var(--mui-lb-strip-pad));
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+  opacity: 0.55;
+  transition: opacity 140ms ease, box-shadow 140ms ease, transform 110ms ease;
+}
+
+#mui-lightbox-modal .mui-lb-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+#mui-lightbox-modal .mui-lb-thumb:hover {
+  opacity: 0.85;
+}
+
+#mui-lightbox-modal .mui-lb-thumb:active {
+  transform: scale(0.95);
+}
+
+#mui-lightbox-modal .mui-lb-thumb[aria-current="true"] {
+  opacity: 1;
+  box-shadow: 0 0 0 2px #f4f4f5;
+}
+
+#mui-lightbox-modal .mui-lb-thumb:focus-visible {
+  outline: 2px solid #f4f4f5;
+  outline-offset: 2px;
+}
+
 #mui-lightbox-modal .mui-lb-prev {
   left: 18px;
 }
@@ -2189,6 +2266,7 @@ html[data-mui-plus="on"][data-mui-more-anim="off"] #mui-lightbox-modal .mui-lb-i
 html[data-mui-plus="on"][data-mui-more-anim="off"] #mui-lightbox-modal .mui-lb-pill-btn,
 html[data-mui-plus="on"][data-mui-more-anim="off"] #mui-lightbox-modal .mui-lb-icon-btn,
 html[data-mui-plus="on"][data-mui-more-anim="off"] #mui-lightbox-modal .mui-lb-nav-btn,
+html[data-mui-plus="on"][data-mui-more-anim="off"] #mui-lightbox-modal .mui-lb-thumb,
 html[data-mui-plus="on"][data-mui-more-anim="off"] [data-mui-lightbox-img="true"],
 html[data-mui-plus="on"][data-mui-more-anim="off"] #mui-media-controls .mui-ml-btn {
   transition: none !important;
@@ -2197,6 +2275,7 @@ html[data-mui-plus="on"][data-mui-more-anim="off"] #mui-media-controls .mui-ml-b
 
 html[data-mui-plus="on"][data-mui-more-anim="off"] #mui-media-controls .mui-ml-btn:active:not(:disabled),
 html[data-mui-plus="on"][data-mui-more-anim="off"] #mui-lightbox-modal .mui-lb-pill-btn:active,
+html[data-mui-plus="on"][data-mui-more-anim="off"] #mui-lightbox-modal .mui-lb-thumb:active,
 html[data-mui-plus="on"][data-mui-more-anim="off"] #mui-lightbox-modal .mui-lb-icon-btn:active {
   transform: none !important;
 }

@@ -338,6 +338,123 @@ describe('polish/mediaLightboxController (hybrid: standalone for inbox, native r
     ctrl.destroy();
   });
 
+  describe('carousel', () => {
+    const open = (count: number, startAt = 0) => {
+      const photoHtml = Array.from(
+        { length: count },
+        (_, i) =>
+          `<div id="trigger-${i}" role="button"><img id="photo-${i}" src="blob:https://www.facebook.com/p${i}" /></div>`,
+      ).join('');
+      document.body.innerHTML = `<div id="main" role="main"><div role="grid"><div role="row">${photoHtml}</div></div></div>`;
+      mockRect(document.getElementById('main')!, { left: 100, top: 56, width: 900, height: 744 });
+      for (let i = 0; i < count; i += 1) {
+        mockRect(document.getElementById(`photo-${i}`)!, {
+          left: 200,
+          top: 100 + i * 230,
+          width: 280,
+          height: 210,
+        });
+      }
+      const ctrl = createMediaLightboxController(document, { isEnabled: () => true });
+      ctrl.start();
+      document
+        .getElementById(`photo-${startAt}`)!
+        .dispatchEvent(new MouseEvent('click', { button: 0, bubbles: true, cancelable: true }));
+      const modal = document.getElementById(LIGHTBOX_MODAL_ID)!;
+      return { ctrl, modal, img: modal.querySelector<HTMLImageElement>('.mui-lb-img')! };
+    };
+    const Pointer = typeof PointerEvent !== 'undefined' ? PointerEvent : MouseEvent;
+    const swipe = (modal: HTMLElement, from: number, to: number) => {
+      modal
+        .querySelector('.mui-lb-stage')!
+        .dispatchEvent(new Pointer('pointerdown', { button: 0, clientX: from, bubbles: true }));
+      window.dispatchEvent(new Pointer('pointermove', { clientX: to, bubbles: true }));
+      window.dispatchEvent(new Pointer('pointerup', { bubbles: true }));
+    };
+
+    it('shows a strip of every photo, marks the open one and jumps to a photo on click', () => {
+      const { ctrl, modal, img } = open(4, 1);
+      const thumbs = modal.querySelectorAll<HTMLButtonElement>('.mui-lb-strip .mui-lb-thumb');
+      expect(thumbs).toHaveLength(4);
+      expect(modal.getAttribute('data-strip')).toBe('true');
+      expect(thumbs[1]!.getAttribute('aria-current')).toBe('true');
+      expect(thumbs[0]!.hasAttribute('aria-current')).toBe(false);
+
+      thumbs[3]!.click();
+      expect(img.src).toBe('blob:https://www.facebook.com/p3');
+      expect(thumbs[3]!.getAttribute('aria-current')).toBe('true');
+      expect(thumbs[1]!.hasAttribute('aria-current')).toBe(false);
+      expect(modal.querySelector('.mui-lb-counter')?.textContent).toBe('4 / 4');
+      ctrl.destroy();
+    });
+
+    it('has no strip for a single photo', () => {
+      const { ctrl, modal } = open(1);
+      expect(modal.querySelector('.mui-lb-strip')).toBeNull();
+      expect(modal.hasAttribute('data-strip')).toBe(false);
+      ctrl.destroy();
+    });
+
+    it('moves to the next photo on a swipe to the left and the previous one on a swipe to the right', () => {
+      const { ctrl, modal, img } = open(3, 1);
+      swipe(modal, 600, 480);
+      expect(img.src).toBe('blob:https://www.facebook.com/p2');
+      swipe(modal, 400, 540);
+      expect(img.src).toBe('blob:https://www.facebook.com/p1');
+      ctrl.destroy();
+    });
+
+    it('springs back on a short swipe, and at the first and the last photo', () => {
+      const { ctrl, modal, img } = open(3, 0);
+      swipe(modal, 600, 570);
+      expect(img.src).toBe('blob:https://www.facebook.com/p0');
+      expect(img.style.translate).toBe('');
+      swipe(modal, 400, 600); // right at the first photo: nowhere to go
+      expect(img.src).toBe('blob:https://www.facebook.com/p0');
+      expect(img.style.translate).toBe('');
+      ctrl.destroy();
+    });
+
+    it('does not swipe while zoomed in: the drag moves the photo instead', () => {
+      const { ctrl, modal, img } = open(3, 1);
+      modal
+        .querySelector('.mui-lb-stage')!
+        .dispatchEvent(
+          new WheelEvent('wheel', { deltaY: -300, clientX: 640, clientY: 400, bubbles: true }),
+        );
+      expect(img.getAttribute('data-zoomed')).toBe('true');
+      img.dispatchEvent(new Pointer('pointerdown', { button: 0, clientX: 600, bubbles: true }));
+      window.dispatchEvent(new Pointer('pointermove', { clientX: 400, bubbles: true }));
+      window.dispatchEvent(new Pointer('pointerup', { bubbles: true }));
+      expect(img.src).toBe('blob:https://www.facebook.com/p1');
+      ctrl.destroy();
+    });
+
+    it('moves one photo per trackpad swipe sideways, and ignores the tail of its inertia', () => {
+      const { ctrl, modal, img } = open(4, 0);
+      const stage = modal.querySelector('.mui-lb-stage')!;
+      const wheel = (deltaX: number) =>
+        stage.dispatchEvent(
+          new WheelEvent('wheel', { deltaX, deltaY: 2, bubbles: true, cancelable: true }),
+        );
+      wheel(40);
+      expect(img.src).toBe('blob:https://www.facebook.com/p0');
+      wheel(40);
+      expect(img.src).toBe('blob:https://www.facebook.com/p1');
+      wheel(80);
+      wheel(80);
+      expect(img.src).toBe('blob:https://www.facebook.com/p1');
+      ctrl.destroy();
+    });
+
+    it('lays out the strip with a radius that follows the strip around it', () => {
+      expect(POLISH_STYLES).toContain('#mui-lightbox-modal .mui-lb-strip');
+      expect(POLISH_STYLES).toContain(
+        'calc(var(--mui-lb-strip-radius) - var(--mui-lb-strip-border) - var(--mui-lb-strip-pad))',
+      );
+    });
+  });
+
   it('attaches minimal right-edge zoom/rotate rail on native /messenger_media page (group full-res viewer) without picking blurred backdrops', () => {
     window.history.replaceState({}, '', '/messenger_media/?attachment_id=501');
     document.body.innerHTML = `

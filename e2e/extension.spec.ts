@@ -764,3 +764,65 @@ test.describe('custom stickers', () => {
     await expect(page.locator('[data-mui-sticker-tab]')).toHaveCount(0);
   });
 });
+
+test.describe('photo viewer carousel', () => {
+  /** Puts coloured photos in the chat, as blobs, the way an encrypted chat shows them. */
+  async function addPhotos(page: Page, colours: string[]): Promise<void> {
+    await page.evaluate(async (list) => {
+      const row = document.querySelector('[role="main"] [role="row"]')!;
+      for (const colour of list) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 560;
+        canvas.height = 420;
+        const ctx = canvas.getContext('2d')!;
+        ctx.fillStyle = colour;
+        ctx.fillRect(0, 0, 560, 420);
+        const blob = await new Promise<Blob>((done) => canvas.toBlob((b) => done(b!), 'image/png'));
+        const wrap = document.createElement('div');
+        wrap.setAttribute('role', 'button');
+        const img = document.createElement('img');
+        img.src = URL.createObjectURL(blob);
+        img.style.cssText = 'width:280px;height:210px;display:block';
+        wrap.appendChild(img);
+        row.appendChild(wrap);
+      }
+    }, colours);
+  }
+
+  test('shows a strip, follows the open photo and moves on a swipe and a click', async () => {
+    const page = await openMessenger('/messages/e2ee/t/1/');
+    await addPhotos(page, ['#c0392b', '#27ae60', '#2980b9', '#f39c12']);
+    await page.locator('[role="main"] [role="button"] img').nth(1).click();
+
+    const modal = page.locator('#mui-lightbox-modal');
+    await expect(modal).toBeVisible();
+    const thumbs = modal.locator('.mui-lb-thumb');
+    await expect(thumbs).toHaveCount(4);
+    await expect(thumbs.nth(1)).toHaveAttribute('aria-current', 'true');
+    await expect(modal.locator('.mui-lb-counter')).toHaveText('2 / 4');
+
+    // the strip is on screen, under the photo, and the photo does not run into it
+    const strip = (await modal.locator('.mui-lb-strip').boundingBox())!;
+    const photo = (await modal.locator('.mui-lb-img').boundingBox())!;
+    const viewport = page.viewportSize()!;
+    expect(strip.y + strip.height).toBeLessThanOrEqual(viewport.height);
+    expect(photo.y + photo.height).toBeLessThanOrEqual(strip.y);
+
+    // a real mouse swipe to the left goes to the next photo
+    const centre = { x: viewport.width / 2, y: viewport.height / 3 };
+    await page.mouse.move(centre.x, centre.y);
+    await page.mouse.down();
+    await page.mouse.move(centre.x - 160, centre.y, { steps: 8 });
+    await page.mouse.up();
+    await expect(modal.locator('.mui-lb-counter')).toHaveText('3 / 4');
+    await expect(thumbs.nth(2)).toHaveAttribute('aria-current', 'true');
+
+    await thumbs.nth(0).click();
+    await expect(modal.locator('.mui-lb-counter')).toHaveText('1 / 4');
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: 'test-results/carousel.png' });
+
+    await page.keyboard.press('Escape');
+    await expect(modal).toHaveCount(0);
+  });
+});

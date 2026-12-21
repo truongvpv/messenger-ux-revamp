@@ -2,7 +2,7 @@
 
 Chromium Manifest V3 extension that upgrades `https://www.facebook.com/messages/*` (and `/messenger_media/*`) in-place while preserving Facebook Messenger's native layout and 100% of its chat features.
 
-## Features (v1.2.2)
+## Features (v1.2.3)
 
 - **Themes (`Native+`, `OLED Black`, `Midnight`, `Graphite`, `Mocha`):** Keep Facebook's own colors, or switch the entire Messenger workspace to a dark palette: true `#000000` OLED black, deep navy, graphite or warm mocha, with crisp hairline dividers, dark popovers, and zero unused root page scrollbar.
 - **Focus / Zen Mode (`Show` | `Auto` | `Hide` Top Bar):** Reclaim full 100% viewport height by hiding Facebook's top navigation bar or using `Auto` mode — hover the top edge of the window to smoothly slide the top bar down as a floating overlay without shifting layout.
@@ -12,7 +12,7 @@ Chromium Manifest V3 extension that upgrades `https://www.facebook.com/messages/
 - **Persistent Right Sidebar State & Smooth Transitions:** Smooth width + slide animations only when clicking `"i"`; keeps your open/closed preference consistently across conversation switches without re-animating.
 - **Type Everywhere:** Start typing anywhere in a conversation to automatically jump straight into the message box (safely ignores shortcuts, search inputs, modals, and read-only channels).
 - **Chat Shortcuts:** `Alt+↑` / `Alt+↓` open the chat above or below, and `Alt+1`–`Alt+9` open that chat in the list (`Option` on macOS).
-- **Photo viewer rail:** Messenger's own photo viewer (the one with every photo of the chat in its strip, in encrypted and 1:1 chats, and the group photo page) gets cursor-focused wheel zoom, drag-to-pan, double-click zoom, 90° rotation and the `+` `-` `0` `R` shortcuts. The viewer itself stays Facebook's, so the whole library is there to browse. It is found by its shape (a full-window layer over the chat), not by any label, so it works in any language.
+- **Media Lightbox (photo viewer rail):** Messenger's own photo viewer (the one with every photo of the chat in its strip, in encrypted and 1:1 chats, and the group photo page) gets cursor-focused wheel zoom, drag-to-pan, double-click zoom, 90° rotation and the `+` `-` `0` `R` shortcuts. The viewer itself stays Facebook's, so the whole library is there to browse. It is found by its shape (a full-window layer over the chat), not by any label, so it works in any language.
 - **Custom Stickers:** A sticker library next to Messenger's own sticker tabs, with an editor to crop, rotate and outline a picture. Encrypted chats send it as a real sticker. The editor can also take a picture's background off with an AI model that runs on your device; it asks before its one-time 44 MB download.
 - **Reading Width (`Full` | `720px` | `580px`):** Center messages in a narrower column on wide screens.
 - **Enter for Newline:** Optionally make `Enter` insert a new line and `Cmd+Enter` / `Ctrl+Enter` send.

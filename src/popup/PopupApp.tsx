@@ -909,7 +909,7 @@ export const PopupApp: FunctionComponent<PopupAppProps> = ({
 
             <MiniToggleRow
               label="Media lightbox"
-              description="Fast fullscreen viewer for inbox photos and right-edge zoom & rotate controls on group media pages."
+              description="Adds zoom, pan and rotate controls to Messenger's own photo viewer, in every chat. Messenger keeps the full photo carousel."
               checked={settings.mediaLightbox}
               disabled={controlsDisabled}
               onChange={(mediaLightbox) => update({ mediaLightbox })}

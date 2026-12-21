@@ -483,6 +483,52 @@ describe('polish/leftSidebarController', () => {
     }
   });
 
+  it('skips every expand and collapse phase and lands on the final layout at once when animations are off', () => {
+    vi.useFakeTimers();
+    try {
+      let collapsed = true;
+      const root = document.documentElement;
+      const ctrl = createLeftSidebarController(document, {
+        isCollapsed: () => collapsed,
+        isAnimated: () => false,
+        onToggleCollapse: (next) => {
+          collapsed = next;
+        },
+      });
+      ctrl.start();
+      const timersAtRest = vi.getTimerCount();
+
+      const phases: string[] = [];
+      const spy = vi.spyOn(root, 'setAttribute');
+      spy.mockImplementation(function (this: Element, name: string, value: string) {
+        if (name === 'data-mui-left-anim') phases.push(value);
+        return Element.prototype.setAttribute.call(this, name, value);
+      });
+
+      const heading = document.querySelector<HTMLElement>('h1')!;
+
+      // Expand: final state straight away, no phase other than idle, no animation timer scheduled
+      heading.click();
+      expect(root.getAttribute('data-mui-left-collapsed')).toBe('false');
+      expect(root.getAttribute('data-mui-left-anim')).toBe('idle');
+      expect(vi.getTimerCount()).toBe(timersAtRest);
+
+      // Collapse: same
+      heading.click();
+      expect(root.getAttribute('data-mui-left-collapsed')).toBe('true');
+      expect(root.getAttribute('data-mui-left-anim')).toBe('idle');
+      expect(vi.getTimerCount()).toBe(timersAtRest);
+
+      expect(phases.length).toBeGreaterThan(0);
+      expect(phases.every((phase) => phase === 'idle')).toBe(true);
+
+      spy.mockRestore();
+      ctrl.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('captures exact expanded header height, search height, row height, and avatar center X to prevent post-animation jumps', () => {
     const setRect = (el: Element, rect: Partial<DOMRect>) => {
       el.getBoundingClientRect = () =>

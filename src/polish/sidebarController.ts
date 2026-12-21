@@ -7,7 +7,7 @@ import {
   isInfoButtonOpen,
   isRightSidebarOpen,
 } from '../messenger/domDetector';
-import type { PolishSettings } from '../shared/settings';
+import { isSidebarSlideEnabled, type PolishSettings } from '../shared/settings';
 
 export interface SidebarController {
   start: () => void;
@@ -543,7 +543,7 @@ export function createSidebarController(
       }
     }
 
-    if (animateEnter && getSettings().sidebarAnimation) {
+    if (animateEnter && isSidebarSlideEnabled(getSettings())) {
       // 1. Set collapsed start state with transition: none
       sidebar.setAttribute('data-mui-sidebar-state', 'pre-enter');
       // 2. Force synchronous reflow so the browser commits the 0px start frame
@@ -718,7 +718,7 @@ export function createSidebarController(
     cancelEnforce();
     setPreferredOpen(!currentlyOpen, true);
 
-    if (!settings.sidebarAnimation) {
+    if (!isSidebarSlideEnabled(settings)) {
       sidebar?.removeAttribute('data-mui-rs-suppress');
       return;
     }

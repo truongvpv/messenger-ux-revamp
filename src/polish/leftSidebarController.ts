@@ -8,6 +8,8 @@ import { createLeftSearchOverlayManager } from './leftSearchOverlay';
 
 export interface LeftSidebarControllerOptions {
   isCollapsed: () => boolean;
+  /** When it returns false the rail snaps to its new width instead of running the glide. Default: true. */
+  isAnimated?: () => boolean;
   onToggleCollapse: (nextCollapsed: boolean) => void;
 }
 
@@ -247,6 +249,8 @@ export function createLeftSidebarController(
   let cachedGridBasePaddingTop = 0;
   let animTimer: ReturnType<typeof setTimeout> | null = null;
 
+  const isAnimated = (): boolean => options.isAnimated?.() ?? true;
+
   const clearAnimTimers = (): void => {
     if (animTimer !== null) {
       clearTimeout(animTimer);
@@ -318,6 +322,15 @@ export function createLeftSidebarController(
       //    (clipped cleanly by overflow: hidden so text renders immediately with zero reflow!)
       doc.documentElement?.style.setProperty('--mui-ls-expanded-width', `${cachedExpandedWidth}px`);
       doc.documentElement?.setAttribute('data-mui-left-collapsed', 'false');
+      if (!isAnimated()) {
+        // Animations off: land on the expanded layout now and measure it straight away
+        setAnimPhase('idle');
+        if (trackedNav && trackedNav.isConnected) {
+          syncLeftSurfaceMetrics(trackedNav);
+          syncExpandedComponentMetrics(trackedNav);
+        }
+        return;
+      }
       setAnimPhase('pre-expand');
       if (trackedNav) {
         void trackedNav.offsetWidth;
@@ -342,6 +355,16 @@ export function createLeftSidebarController(
       }
       // 1. Capture exact current expanded width & pin 1 frame with transition: none
       updateCachedExpandedWidth();
+      if (!isAnimated()) {
+        // Animations off: land on the collapsed rail now and measure it straight away
+        doc.documentElement?.setAttribute('data-mui-left-collapsed', 'true');
+        setAnimPhase('idle');
+        if (trackedNav && trackedNav.isConnected) {
+          syncLeftSurfaceMetrics(trackedNav);
+          syncCollapsedGridYCompensation(trackedNav);
+        }
+        return;
+      }
       doc.documentElement?.setAttribute('data-mui-left-collapsed', 'false');
       setAnimPhase('pre-collapse');
       if (trackedNav) {

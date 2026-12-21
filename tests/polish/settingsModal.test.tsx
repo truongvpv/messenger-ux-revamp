@@ -172,6 +172,37 @@ describe('polish/settingsModalController (Shadow DOM floating rounded menu)', ()
     modal.destroy();
   });
 
+  it('opens and closes without a glide when More animation is off, and animates when it is on', async () => {
+    installChromeMock();
+    const modal = createSettingsModalController(document);
+    modal.start();
+
+    // Off: shown at once, flagged static, and removed at once on close (no 155ms close timer)
+    document.documentElement.setAttribute('data-mui-more-anim', 'off');
+    modal.open();
+    const staticBackdrop = document
+      .getElementById(SETTINGS_MODAL_HOST_ID)!
+      .shadowRoot!.querySelector('.mui-settings-backdrop')!;
+    expect(staticBackdrop.classList.contains('is-static')).toBe(true);
+    expect(staticBackdrop.classList.contains('is-open')).toBe(true);
+    modal.close();
+    expect(document.getElementById(SETTINGS_MODAL_HOST_ID)).toBeNull();
+
+    // On: keeps the glide, so the closing class is applied and the host stays until it ends
+    document.documentElement.setAttribute('data-mui-more-anim', 'on');
+    modal.open();
+    const animatedBackdrop = document
+      .getElementById(SETTINGS_MODAL_HOST_ID)!
+      .shadowRoot!.querySelector('.mui-settings-backdrop')!;
+    expect(animatedBackdrop.classList.contains('is-static')).toBe(false);
+    modal.close();
+    expect(document.getElementById(SETTINGS_MODAL_HOST_ID)).not.toBeNull();
+    expect(animatedBackdrop.classList.contains('is-closing')).toBe(true);
+
+    modal.destroy();
+    document.documentElement.removeAttribute('data-mui-more-anim');
+  });
+
   it('auto-opens when background worker saved a fresh pending open flag and clears it', async () => {
     const { store } = installChromeMock();
     store[PENDING_SETTINGS_OPEN_KEY] = Date.now();

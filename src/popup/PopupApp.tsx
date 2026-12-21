@@ -4,10 +4,12 @@ import {
   clearLeftSidebarBg,
   clearRightSidebarBg,
   DEFAULT_SETTINGS,
+  getDefaultSettings,
   getLeftSidebarBg,
   getRightSidebarBg,
   getSettings,
   normalizeIdleSeconds,
+  prefersReducedMotion,
   saveLeftSidebarBg,
   saveRightSidebarBg,
   saveSettings,
@@ -25,6 +27,7 @@ import {
 } from '../shared/settings';
 import { MSG_OPEN_MESSAGES_TAB } from '../shared/messages';
 import { BrandLogo } from './BrandLogo';
+import { ConfirmMotionModal } from './ConfirmMotionModal';
 import { ImageCropModal } from './ImageCropModal';
 
 type SidebarSide = 'left' | 'right';
@@ -32,6 +35,14 @@ type SidebarSide = 'left' | 'right';
 interface PendingCrop {
   side: SidebarSide;
   src: string;
+}
+
+/** Switches that add movement and need a confirmation for people whose system reduces motion. */
+type MotionKey = 'chatRowHover' | 'chatRowPress' | 'moreAnimation';
+
+interface PendingMotion {
+  key: MotionKey;
+  label: string;
 }
 
 interface HoverTooltipState {
@@ -109,7 +120,8 @@ export const PopupApp: FunctionComponent<PopupAppProps> = ({
   const rightFileInputRef = useRef<HTMLInputElement | null>(null);
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const [settings, setSettings] = useState<PolishSettings>({ ...DEFAULT_SETTINGS });
+  const [settings, setSettings] = useState<PolishSettings>(getDefaultSettings);
+  const [pendingMotion, setPendingMotion] = useState<PendingMotion | null>(null);
   const [leftBg, setLeftBg] = useState<SidebarBackground | null>(null);
   const [rightBg, setRightBg] = useState<SidebarBackground | null>(null);
   const [pendingCrop, setPendingCrop] = useState<PendingCrop | null>(null);
@@ -210,6 +222,26 @@ export const PopupApp: FunctionComponent<PopupAppProps> = ({
   const update = (patch: Partial<PolishSettings>): void => {
     setSettings((prev) => ({ ...prev, ...patch }));
     void saveSettings(patch);
+  };
+
+  /** Turning motion ON with the system set to reduce motion waits for the user's confirmation. */
+  const changeMotion = (key: MotionKey, label: string, next: boolean): void => {
+    if (next && prefersReducedMotion()) {
+      clearHoverTip();
+      setPendingMotion({ key, label });
+      return;
+    }
+    const patch: Partial<PolishSettings> = {};
+    patch[key] = next;
+    update(patch);
+  };
+
+  const confirmMotion = (): void => {
+    if (!pendingMotion) return;
+    const patch: Partial<PolishSettings> = {};
+    patch[pendingMotion.key] = true;
+    setPendingMotion(null);
+    update(patch);
   };
 
   const commitIdleSeconds = (raw: string): void => {
@@ -720,10 +752,20 @@ export const PopupApp: FunctionComponent<PopupAppProps> = ({
             />
 
             <MiniToggleRow
-              label="Right sidebar slide"
-              description="Animate opening and closing the right info panel when clicking the 'i' button."
-              checked={settings.sidebarAnimation}
+              label="More animation"
+              description="Slide, fade and pop animations for the sidebars, menus, like button and image viewer. Hover motion and Tactile press have their own switches."
+              checked={settings.moreAnimation}
               disabled={controlsDisabled}
+              onChange={(next) => changeMotion('moreAnimation', 'More animation', next)}
+              onHoverStart={startHoverTip}
+              onHoverEnd={clearHoverTip}
+            />
+
+            <MiniToggleRow
+              label="Right sidebar slide"
+              description="Animate opening and closing the right info panel when clicking the 'i' button. Needs More animation."
+              checked={settings.sidebarAnimation}
+              disabled={controlsDisabled || !settings.moreAnimation}
               onChange={(sidebarAnimation) => update({ sidebarAnimation })}
               onHoverStart={startHoverTip}
               onHoverEnd={clearHoverTip}
@@ -735,7 +777,7 @@ export const PopupApp: FunctionComponent<PopupAppProps> = ({
               checked={settings.chatRowHover}
               disabled={controlsDisabled}
               noDivider={settings.chatRowHover}
-              onChange={(chatRowHover) => update({ chatRowHover })}
+              onChange={(next) => changeMotion('chatRowHover', 'Hover motion', next)}
               onHoverStart={startHoverTip}
               onHoverEnd={clearHoverTip}
             />
@@ -774,7 +816,7 @@ export const PopupApp: FunctionComponent<PopupAppProps> = ({
               description="Add subtle spring press feedback when clicking chat rows and sidebar buttons."
               checked={settings.chatRowPress}
               disabled={controlsDisabled}
-              onChange={(chatRowPress) => update({ chatRowPress })}
+              onChange={(next) => changeMotion('chatRowPress', 'Tactile press', next)}
               onHoverStart={startHoverTip}
               onHoverEnd={clearHoverTip}
             />
@@ -857,6 +899,14 @@ export const PopupApp: FunctionComponent<PopupAppProps> = ({
           </section>
         </div>
       </div>
+
+      {pendingMotion && (
+        <ConfirmMotionModal
+          label={pendingMotion.label}
+          onConfirm={confirmMotion}
+          onCancel={() => setPendingMotion(null)}
+        />
+      )}
 
       {hoverTip && (
         <div

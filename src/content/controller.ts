@@ -46,10 +46,11 @@ import {
 } from '../polish/threadShortcutController';
 import { createTopBarController, type TopBarController } from '../polish/topBarController';
 import {
-  DEFAULT_SETTINGS,
+  getDefaultSettings,
   getLeftSidebarBg,
   getRightSidebarBg,
   getSettings,
+  isSidebarSlideEnabled,
   saveSettings,
   subscribeLeftSidebarBg,
   subscribeRightSidebarBg,
@@ -70,6 +71,7 @@ const ROOT_ATTRS = [
   'data-mui-hover',
   'data-mui-intensity',
   'data-mui-press',
+  'data-mui-more-anim',
   'data-mui-sidebar-anim',
   'data-mui-left-collapsed',
   'data-mui-left-anim',
@@ -86,7 +88,7 @@ const ROOT_ATTRS = [
 ] as const;
 
 export function createPolishController(doc: Document = document): PolishController {
-  let settings: PolishSettings = { ...DEFAULT_SETTINGS };
+  let settings: PolishSettings = getDefaultSettings();
   let rightSidebarBg: SidebarBackground | null = null;
   let leftSidebarBg: SidebarBackground | null = null;
   let routeGuard: RouteGuard | null = null;
@@ -226,7 +228,8 @@ export function createPolishController(doc: Document = document): PolishControll
     root.setAttribute('data-mui-hover', settings.chatRowHover ? 'on' : 'off');
     root.setAttribute('data-mui-intensity', settings.hoverIntensity);
     root.setAttribute('data-mui-press', settings.chatRowPress ? 'on' : 'off');
-    root.setAttribute('data-mui-sidebar-anim', settings.sidebarAnimation ? 'on' : 'off');
+    root.setAttribute('data-mui-more-anim', settings.moreAnimation ? 'on' : 'off');
+    root.setAttribute('data-mui-sidebar-anim', isSidebarSlideEnabled(settings) ? 'on' : 'off');
     root.setAttribute('data-mui-native-polish', settings.nativePolish ? 'on' : 'off');
     root.setAttribute('data-mui-reading-width', settings.readingWidth);
     applyBackgroundStyles();
@@ -354,6 +357,7 @@ export function createPolishController(doc: Document = document): PolishControll
 
     leftSidebarController = createLeftSidebarController(doc, {
       isCollapsed: () => settings.leftSidebarCollapsed,
+      isAnimated: () => settings.moreAnimation,
       onToggleCollapse: (next) => {
         settings = { ...settings, leftSidebarCollapsed: next };
         void saveSettings({ leftSidebarCollapsed: next });

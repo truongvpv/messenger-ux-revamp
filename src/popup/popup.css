@@ -832,6 +832,69 @@ label.sub-row {
   animation: popup-tip-in 140ms ease-out both;
 }
 
+/* Confirmation shown before motion is turned on for someone whose system reduces motion.
+   Deliberately has no transition or animation. Fixed to the viewport in the toolbar popup, and to
+   the transformed settings card (which clips it) inside the in-page dialog. */
+.confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.confirm-dialog {
+  /* Unitless px so the buttons' radius below is valid calc(). The buttons sit d = border + padding
+     = 15px in from the dialog corner, past half its radius, so their radius eases from that half
+     towards their own 9px instead of dropping to 13 - 15 < 0. */
+  --cd-radius: 13;
+  --cd-border: 1;
+  --cd-pad: 14;
+  width: min(100%, 360px);
+  padding: calc(var(--cd-pad) * 1px);
+  border: calc(var(--cd-border) * 1px) solid rgba(255, 255, 255, 0.12);
+  border-radius: calc(var(--cd-radius) * 1px);
+  background: #141417;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.confirm-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: #fafafa;
+}
+
+.confirm-text {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #a1a1aa;
+}
+
+.confirm-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.confirm-actions .secondary-btn,
+.confirm-actions .primary-btn {
+  border-radius: calc(
+    (
+        var(--cd-radius) / 2 + (9 - var(--cd-radius) / 2) *
+          (var(--cd-border) + var(--cd-pad) - var(--cd-radius) / 2) / (var(--cd-radius) * 1.5)
+      ) *
+      1px
+  );
+}
+
 .popup-hover-tip.is-above {
   transform: translateY(-100%);
 }

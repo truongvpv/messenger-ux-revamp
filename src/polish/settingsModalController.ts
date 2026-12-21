@@ -122,11 +122,11 @@ const MODAL_SHELL_CSS = `
   background: transparent;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .mui-settings-backdrop,
-  .mui-settings-card {
-    transition: none !important;
-  }
+/* Added when "More animation" is off. The page's html attribute cannot be reached from inside this
+   shadow root, so the controller reads it and sets this class instead. */
+.mui-settings-backdrop.is-static,
+.mui-settings-backdrop.is-static .mui-settings-card {
+  transition: none !important;
 }
 `;
 
@@ -149,6 +149,9 @@ export function createSettingsModalController(doc: Document = document): Setting
   let openRaf: number | null = null;
   let pointerDownOnBackdrop = false;
   let returnFocusEl: HTMLElement | null = null;
+
+  /** True when "More animation" is off, so the dialog should appear and vanish without a glide. */
+  const isStatic = (): boolean => doc.documentElement?.getAttribute('data-mui-more-anim') === 'off';
 
   /** Gives focus back to what had it before the dialog opened, unless the user moved it elsewhere. */
   const restoreFocus = (): void => {
@@ -193,7 +196,7 @@ export function createSettingsModalController(doc: Document = document): Setting
     openState = false;
     restoreFocus();
 
-    if (immediate || !backdropEl) {
+    if (immediate || !backdropEl || isStatic()) {
       unmountDom();
       return;
     }
@@ -314,7 +317,9 @@ export function createSettingsModalController(doc: Document = document): Setting
 
     card.focus({ preventScroll: true });
 
-    if (typeof requestAnimationFrame === 'function') {
+    if (isStatic()) {
+      backdrop.classList.add('is-static', 'is-open');
+    } else if (typeof requestAnimationFrame === 'function') {
       openRaf = requestAnimationFrame(() => {
         openRaf = null;
         backdrop.classList.add('is-open');

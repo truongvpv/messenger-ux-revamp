@@ -848,29 +848,6 @@ html[data-mui-plus="on"][data-mui-ls-bg="on"][data-mui-theme="light"] [data-mui-
   --primary-icon: #f9fafb;
 }
 
-/* Reduced motion respect */
-@media (prefers-reduced-motion: reduce) {
-  html[data-mui-plus="on"] [data-mui-chat-card="true"],
-  html[data-mui-plus="on"] [data-mui-chat-card="true"] img,
-  html[data-mui-plus="on"] [data-mui-info-btn="true"],
-  html[data-mui-plus="on"] [data-mui-left-column="true"],
-  html[data-mui-plus="on"] [data-mui-right-sidebar="true"] [data-mui-rs-item],
-  html[data-mui-plus="on"][data-mui-topbar="auto-hide"] [role="banner"],
-  #mui-rail-tooltip {
-    transition-duration: 0.01ms !important;
-  }
-  html[data-mui-plus="on"] [data-mui-chat-card="true"]:hover,
-  html[data-mui-plus="on"] [data-mui-chat-card="true"]:active,
-  html[data-mui-plus="on"] [data-mui-chat-card="true"][data-mui-pressing="true"],
-  html[data-mui-plus="on"] [data-mui-right-sidebar="true"] [data-mui-rs-item]:hover,
-  html[data-mui-plus="on"] [data-mui-right-sidebar="true"] [data-mui-rs-item]:active {
-    transform: none !important;
-  }
-  html[data-mui-plus="on"] [data-mui-right-sidebar="true"] {
-    animation: none !important;
-  }
-}
-
 /* ==========================================================================
    Symmetrical Floating Left Sidebar Card + Collapsible Rail
    Reshapes left sidebar into a floating rounded card matching the center & right cards,
@@ -2176,6 +2153,52 @@ html[data-mui-plus="on"][data-mui-skin]:not([data-mui-skin="native-plus"]) #mui-
   height: 1px;
   background: rgba(255, 255, 255, 0.16);
   margin: 3px 0;
+}
+
+/* ==========================================================================
+   "More animation" switched off (the default when the system asks for reduced motion).
+   Turns off slide, fade and pop animations: left rail, top bar, tooltips, popovers, like pill,
+   privacy toast and the image viewer. Hover motion and tactile press have their own switches
+   (data-mui-hover / data-mui-press), so chat cards, the info button and right-sidebar tabs are
+   deliberately NOT listed here. The right sidebar slide is gated by data-mui-sidebar-anim, and the
+   left rail phases (data-mui-left-anim) are skipped in JS. The lightbox zoom/rotate transition is
+   set inline from JS (applyTransform), so !important is required to beat it.
+   ========================================================================== */
+html[data-mui-plus="on"][data-mui-more-anim="off"] [data-mui-left-column="true"],
+html[data-mui-plus="on"][data-mui-more-anim="off"] [data-mui-left-surface="true"]::before,
+html[data-mui-plus="on"][data-mui-more-anim="off"] [data-mui-left-surface="true"]::after,
+html[data-mui-plus="on"][data-mui-more-anim="off"] [data-mui-left-hide-collapsed="true"],
+html[data-mui-plus="on"][data-mui-more-anim="off"] [data-mui-left-fade-collapsed="true"],
+html[data-mui-plus="on"][data-mui-more-anim="off"] [data-mui-chats-heading="true"],
+html[data-mui-plus="on"][data-mui-more-anim="off"] [data-mui-chats-heading="true"] > *,
+html[data-mui-plus="on"][data-mui-more-anim="off"] [data-mui-chats-heading="true"]::before,
+html[data-mui-plus="on"][data-mui-more-anim="off"] [data-mui-chats-heading="true"]::after,
+html[data-mui-plus="on"][data-mui-more-anim="off"] [data-mui-left-search-wrap="true"],
+html[data-mui-plus="on"][data-mui-more-anim="off"] [data-mui-left-search-wrap="true"] svg,
+html[data-mui-plus="on"][data-mui-more-anim="off"] [data-mui-left-search-wrap="true"] input,
+html[data-mui-plus="on"][data-mui-more-anim="off"][data-mui-topbar="auto-hide"] [role="banner"],
+html[data-mui-plus="on"][data-mui-more-anim="off"] #mui-rail-tooltip,
+html[data-mui-plus="on"][data-mui-more-anim="off"] #mui-like-confirm-pill,
+html[data-mui-plus="on"][data-mui-more-anim="off"] #mui-privacy-toast,
+html[data-mui-plus="on"][data-mui-more-anim="off"] [data-mui-like-armed="true"],
+html[data-mui-plus="on"][data-mui-more-anim="off"] [role="menu"],
+html[data-mui-plus="on"][data-mui-more-anim="off"] [data-mui-emote-popover="true"],
+html[data-mui-plus="on"][data-mui-more-anim="off"] [data-mui-popover-ghost="true"],
+html[data-mui-plus="on"][data-mui-more-anim="off"] #mui-lightbox-modal,
+html[data-mui-plus="on"][data-mui-more-anim="off"] #mui-lightbox-modal .mui-lb-img,
+html[data-mui-plus="on"][data-mui-more-anim="off"] #mui-lightbox-modal .mui-lb-pill-btn,
+html[data-mui-plus="on"][data-mui-more-anim="off"] #mui-lightbox-modal .mui-lb-icon-btn,
+html[data-mui-plus="on"][data-mui-more-anim="off"] #mui-lightbox-modal .mui-lb-nav-btn,
+html[data-mui-plus="on"][data-mui-more-anim="off"] [data-mui-lightbox-img="true"],
+html[data-mui-plus="on"][data-mui-more-anim="off"] #mui-media-controls .mui-ml-btn {
+  transition: none !important;
+  animation: none !important;
+}
+
+html[data-mui-plus="on"][data-mui-more-anim="off"] #mui-media-controls .mui-ml-btn:active:not(:disabled),
+html[data-mui-plus="on"][data-mui-more-anim="off"] #mui-lightbox-modal .mui-lb-pill-btn:active,
+html[data-mui-plus="on"][data-mui-more-anim="off"] #mui-lightbox-modal .mui-lb-icon-btn:active {
+  transform: none !important;
 }
 `;
 

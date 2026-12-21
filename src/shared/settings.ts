@@ -30,6 +30,8 @@ export interface PolishSettings {
   chatRowHover: boolean;
   hoverIntensity: HoverIntensity;
   chatRowPress: boolean;
+  /** Master switch for slide, fade and pop animations. Hover motion and tactile press are separate. */
+  moreAnimation: boolean;
   sidebarAnimation: boolean;
   leftSidebarCollapsed: boolean;
   instantType: boolean;
@@ -53,6 +55,7 @@ export const DEFAULT_SETTINGS: PolishSettings = {
   chatRowHover: true,
   hoverIntensity: 'medium',
   chatRowPress: true,
+  moreAnimation: true,
   sidebarAnimation: true,
   leftSidebarCollapsed: false,
   instantType: true,
@@ -64,6 +67,32 @@ export const DEFAULT_SETTINGS: PolishSettings = {
   nativePolish: true,
   threadShortcuts: true,
 };
+
+/** True when the operating system asks apps to reduce motion (reads the live media query). */
+export function prefersReducedMotion(): boolean {
+  try {
+    return (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Settings used when nothing is stored yet. People who asked their system for less motion start with all motion off. */
+export function getDefaultSettings(): PolishSettings {
+  if (!prefersReducedMotion()) return { ...DEFAULT_SETTINGS };
+  return { ...DEFAULT_SETTINGS, chatRowHover: false, chatRowPress: false, moreAnimation: false };
+}
+
+/** The right sidebar slide needs its own switch and the master animation switch both on. */
+export function isSidebarSlideEnabled(
+  s: Pick<PolishSettings, 'sidebarAnimation' | 'moreAnimation'>,
+): boolean {
+  return s.sidebarAnimation && s.moreAnimation;
+}
 
 export interface SidebarBackground {
   dataUrl: string;
@@ -94,85 +123,87 @@ function getStorage(): chrome.storage.LocalStorageArea | null {
 }
 
 function mergeSettings(raw: unknown): PolishSettings {
-  if (!raw || typeof raw !== 'object') return { ...DEFAULT_SETTINGS };
+  const defaults = getDefaultSettings();
+  if (!raw || typeof raw !== 'object') return defaults;
   const obj = raw as Partial<PolishSettings>;
+  // Settings saved before the master animation switch existed have no `moreAnimation` key. For people
+  // who ask their system for less motion, the old CSS already suppressed hover and press movement, so
+  // their stored `true` values were never an explicit choice; keep them off until they opt in.
+  const legacyReducedMotion = prefersReducedMotion() && typeof obj.moreAnimation !== 'boolean';
   return {
-    enabled: typeof obj.enabled === 'boolean' ? obj.enabled : DEFAULT_SETTINGS.enabled,
-    skin: SKIN_IDS.find((id) => id === obj.skin) ?? DEFAULT_SETTINGS.skin,
+    enabled: typeof obj.enabled === 'boolean' ? obj.enabled : defaults.enabled,
+    skin: SKIN_IDS.find((id) => id === obj.skin) ?? defaults.skin,
     topBarMode:
       obj.topBarMode === 'visible' || obj.topBarMode === 'auto-hide' || obj.topBarMode === 'hidden'
         ? obj.topBarMode
-        : DEFAULT_SETTINGS.topBarMode,
+        : defaults.topBarMode,
     privacyMode:
       obj.privacyMode === 'off' || obj.privacyMode === 'auto' || obj.privacyMode === 'on'
         ? obj.privacyMode
-        : DEFAULT_SETTINGS.privacyMode,
+        : defaults.privacyMode,
     privacyBlurOnFocusLoss:
       typeof obj.privacyBlurOnFocusLoss === 'boolean'
         ? obj.privacyBlurOnFocusLoss
-        : DEFAULT_SETTINGS.privacyBlurOnFocusLoss,
+        : defaults.privacyBlurOnFocusLoss,
     privacyIdleSeconds: normalizeIdleSeconds(obj.privacyIdleSeconds),
     readingWidth:
       obj.readingWidth === 'full' ||
       obj.readingWidth === 'comfortable' ||
       obj.readingWidth === 'compact'
         ? obj.readingWidth
-        : DEFAULT_SETTINGS.readingWidth,
-    chatRowHover:
-      typeof obj.chatRowHover === 'boolean' ? obj.chatRowHover : DEFAULT_SETTINGS.chatRowHover,
+        : defaults.readingWidth,
+    chatRowHover: legacyReducedMotion
+      ? false
+      : typeof obj.chatRowHover === 'boolean'
+        ? obj.chatRowHover
+        : defaults.chatRowHover,
     hoverIntensity:
       obj.hoverIntensity === 'subtle' ||
       obj.hoverIntensity === 'medium' ||
       obj.hoverIntensity === 'snappy'
         ? obj.hoverIntensity
-        : DEFAULT_SETTINGS.hoverIntensity,
-    chatRowPress:
-      typeof obj.chatRowPress === 'boolean' ? obj.chatRowPress : DEFAULT_SETTINGS.chatRowPress,
+        : defaults.hoverIntensity,
+    chatRowPress: legacyReducedMotion
+      ? false
+      : typeof obj.chatRowPress === 'boolean'
+        ? obj.chatRowPress
+        : defaults.chatRowPress,
+    moreAnimation:
+      typeof obj.moreAnimation === 'boolean' ? obj.moreAnimation : defaults.moreAnimation,
     sidebarAnimation:
-      typeof obj.sidebarAnimation === 'boolean'
-        ? obj.sidebarAnimation
-        : DEFAULT_SETTINGS.sidebarAnimation,
+      typeof obj.sidebarAnimation === 'boolean' ? obj.sidebarAnimation : defaults.sidebarAnimation,
     leftSidebarCollapsed:
       typeof obj.leftSidebarCollapsed === 'boolean'
         ? obj.leftSidebarCollapsed
-        : DEFAULT_SETTINGS.leftSidebarCollapsed,
-    instantType:
-      typeof obj.instantType === 'boolean' ? obj.instantType : DEFAULT_SETTINGS.instantType,
+        : defaults.leftSidebarCollapsed,
+    instantType: typeof obj.instantType === 'boolean' ? obj.instantType : defaults.instantType,
     enterForNewline:
-      typeof obj.enterForNewline === 'boolean'
-        ? obj.enterForNewline
-        : DEFAULT_SETTINGS.enterForNewline,
-    likeConfirm:
-      typeof obj.likeConfirm === 'boolean' ? obj.likeConfirm : DEFAULT_SETTINGS.likeConfirm,
+      typeof obj.enterForNewline === 'boolean' ? obj.enterForNewline : defaults.enterForNewline,
+    likeConfirm: typeof obj.likeConfirm === 'boolean' ? obj.likeConfirm : defaults.likeConfirm,
     mediaLightbox:
-      typeof obj.mediaLightbox === 'boolean' ? obj.mediaLightbox : DEFAULT_SETTINGS.mediaLightbox,
+      typeof obj.mediaLightbox === 'boolean' ? obj.mediaLightbox : defaults.mediaLightbox,
     rightSidebarPreferredOpen:
       typeof obj.rightSidebarPreferredOpen === 'boolean'
         ? obj.rightSidebarPreferredOpen
         : obj.rightSidebarPreferredOpen === null
           ? null
-          : DEFAULT_SETTINGS.rightSidebarPreferredOpen,
+          : defaults.rightSidebarPreferredOpen,
     rightClickMenus:
-      typeof obj.rightClickMenus === 'boolean'
-        ? obj.rightClickMenus
-        : DEFAULT_SETTINGS.rightClickMenus,
-    nativePolish:
-      typeof obj.nativePolish === 'boolean' ? obj.nativePolish : DEFAULT_SETTINGS.nativePolish,
+      typeof obj.rightClickMenus === 'boolean' ? obj.rightClickMenus : defaults.rightClickMenus,
+    nativePolish: typeof obj.nativePolish === 'boolean' ? obj.nativePolish : defaults.nativePolish,
     threadShortcuts:
-      typeof obj.threadShortcuts === 'boolean'
-        ? obj.threadShortcuts
-        : DEFAULT_SETTINGS.threadShortcuts,
+      typeof obj.threadShortcuts === 'boolean' ? obj.threadShortcuts : defaults.threadShortcuts,
   };
 }
 
 export async function getSettings(): Promise<PolishSettings> {
   const storage = getStorage();
-  if (!storage) return { ...DEFAULT_SETTINGS };
+  if (!storage) return getDefaultSettings();
   try {
     const result = await storage.get(STORAGE_KEYS.SETTINGS);
     return mergeSettings(result[STORAGE_KEYS.SETTINGS]);
   } catch {
-    return { ...DEFAULT_SETTINGS };
+    return getDefaultSettings();
   }
 }
 
@@ -189,7 +220,7 @@ async function applySettingsPatch(patch: Partial<PolishSettings>): Promise<Polis
       // written: saving the patch on top of defaults would wipe every other setting.
     }
   }
-  return mergeSettings({ ...DEFAULT_SETTINGS, ...patch });
+  return mergeSettings({ ...getDefaultSettings(), ...patch });
 }
 
 let saveQueue: Promise<unknown> = Promise.resolve();

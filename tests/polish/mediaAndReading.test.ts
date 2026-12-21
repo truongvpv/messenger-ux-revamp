@@ -796,4 +796,16 @@ describe('settings & CSS for reading width and hybrid media lightbox', () => {
     expect(POLISH_STYLES).toContain('flex-direction: column;');
     expect(POLISH_STYLES).toContain('right: 18px;');
   });
+
+  it('turns off every lightbox animation and the inline zoom transition when More animation is off', () => {
+    const prefix = 'html[data-mui-plus="on"][data-mui-more-anim="off"]';
+    const start = POLISH_STYLES.indexOf(`${prefix} #mui-lightbox-modal,`);
+    expect(start).toBeGreaterThan(-1);
+    const block = POLISH_STYLES.slice(start);
+    expect(block).toContain(`${prefix} #mui-lightbox-modal .mui-lb-img`);
+    expect(block).toMatch(/animation: none !important;/);
+    // Native /messenger_media image gets its transform transition inline, so it must be overridden too.
+    expect(block).toContain(`${prefix} [data-mui-lightbox-img="true"]`);
+    expect(block).toMatch(/transition: none !important;/);
+  });
 });

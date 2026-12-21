@@ -79,16 +79,25 @@ export const STICKER_STYLES = `
   position: relative;
   display: inline-flex;
   flex: 0 0 auto;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
+  vertical-align: top;
   box-sizing: border-box;
-  min-width: 56px;
-  min-height: 48px;
-  padding: 0 12px;
+  /* Measured from a real pack tab when the tab is mounted; these are the fallbacks. */
+  width: var(--mui-st-w, 40px);
+  height: var(--mui-st-h, 40px);
+  padding: 0;
   cursor: pointer;
-  color: var(--secondary-icon, #8a8d91);
+  color: var(--secondary-icon, #b0b3b8);
   outline: none;
   transition: color 0.12s ease;
+}
+[${STICKER_TAB_ATTR}] .mui-st-tabicon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: var(--mui-st-vh, 100%);
 }
 [${STICKER_TAB_ATTR}]:hover { color: var(--primary-icon, #e4e6eb); }
 [${STICKER_TAB_ATTR}]:focus-visible { box-shadow: inset 0 0 0 2px var(--accent, #0866ff); border-radius: 8px; }
@@ -96,9 +105,9 @@ export const STICKER_STYLES = `
 [${STICKER_TAB_ATTR}][aria-selected="true"]::after {
   content: "";
   position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: 0;
+  left: 0;
+  right: 0;
+  top: calc(var(--mui-st-vh, 100%) - 3px);
   height: 3px;
   border-radius: 3px 3px 0 0;
   background: var(--accent, #0866ff);
@@ -310,6 +319,41 @@ function createPasteEvent(win: Window & typeof globalThis, transfer: DataTransfe
   const event = new win.Event('paste', { bubbles: true, cancelable: true });
   Object.defineProperty(event, 'clipboardData', { value: transfer });
   return event;
+}
+
+/** Rounded whole pixels of a measured box, or null when the element is not laid out. */
+function measure(el: Element | null | undefined): { w: number; h: number } | null {
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0 ? { w: Math.round(r.width), h: Math.round(r.height) } : null;
+}
+
+const ICON_SIZE_DEFAULT = 20;
+
+/** The icon holder: sized like the pictures on the neighbouring pack tabs. */
+function buildTabIcon(tablist: HTMLElement): HTMLElement {
+  const sample = nativeTabs(tablist).find((t) => t.querySelector('img'));
+  const img = measure(sample?.querySelector('img'));
+  const size = img ? Math.min(28, Math.max(16, Math.max(img.w, img.h))) : ICON_SIZE_DEFAULT;
+  const holder = tablist.ownerDocument.createElement('span');
+  holder.className = 'mui-st-tabicon';
+  holder.innerHTML = stickerLibraryIconSvg(size);
+  return holder;
+}
+
+/**
+ * Messenger lays its pack tabs out itself (absolutely positioned, taller than the row it shows), so
+ * copy the size of a real tab and the height of the visible row instead of guessing.
+ */
+function sizeTabLikeNeighbours(tab: HTMLElement, tablist: HTMLElement): void {
+  const tabs = nativeTabs(tablist);
+  const sample = tabs.find((t) => t.querySelector('img')) ?? tabs[0];
+  const box = measure(sample);
+  if (!box) return;
+  const row = measure(tablist);
+  tab.style.setProperty('--mui-st-w', `${box.w}px`);
+  tab.style.setProperty('--mui-st-h', `${box.h}px`);
+  tab.style.setProperty('--mui-st-vh', `${row ? Math.min(box.h, row.h) : box.h}px`);
 }
 
 interface Mount {
@@ -668,13 +712,8 @@ export function createStickerPickerController(
     tab.setAttribute('aria-label', t.tab);
     tab.title = t.tab;
     tab.tabIndex = 0;
-    tab.innerHTML = stickerLibraryIconSvg(28);
-
-    const firstRect = nativeTabs(spot.tablist)[0]?.getBoundingClientRect();
-    if (firstRect && firstRect.width > 0 && firstRect.height > 0) {
-      tab.style.minWidth = `${Math.round(firstRect.width)}px`;
-      tab.style.minHeight = `${Math.round(firstRect.height)}px`;
-    }
+    tab.append(buildTabIcon(spot.tablist));
+    sizeTabLikeNeighbours(tab, spot.tablist);
 
     const m: Mount = {
       tablist: spot.tablist,

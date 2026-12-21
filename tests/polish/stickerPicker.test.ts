@@ -376,6 +376,35 @@ describe('polish/stickerPickerController', () => {
     expect(document.getElementById(STICKER_STYLE_ID)).toBeNull();
   });
 
+  it('copies the size of the neighbouring pack tabs and the height of the visible row', async () => {
+    const box = (w: number, h: number): DOMRect =>
+      ({ width: w, height: h, x: 0, y: 0, top: 0, left: 0, right: w, bottom: h }) as DOMRect;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      if (this.id === 'packs') return box(239, 39);
+      if (this.getAttribute('role') === 'tab' && !this.hasAttribute(STICKER_TAB_ATTR)) {
+        return box(39, 60);
+      }
+      if (this.tagName === 'IMG' && this.closest('[role="tab"]')) return box(22, 22);
+      return box(0, 0);
+    });
+    boot();
+    await openPopup();
+    const tab = q(`[${STICKER_TAB_ATTR}]`);
+    expect(tab.style.getPropertyValue('--mui-st-w')).toBe('39px');
+    expect(tab.style.getPropertyValue('--mui-st-h')).toBe('60px');
+    // the row shows 39px of a 60px tab, so the icon is centred and the underline sits in those 39px
+    expect(tab.style.getPropertyValue('--mui-st-vh')).toBe('39px');
+    expect(tab.querySelector('svg')?.getAttribute('width')).toBe('22');
+  });
+
+  it('falls back to a small icon when nothing can be measured', async () => {
+    boot();
+    await openPopup();
+    expect(q(`[${STICKER_TAB_ATTR}] svg`).getAttribute('width')).toBe('20');
+  });
+
   it('uses English labels on an English page', async () => {
     document.documentElement.lang = 'en';
     boot();

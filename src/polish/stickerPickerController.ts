@@ -5,7 +5,7 @@ import {
 } from '../shared/stickerStore';
 import { findChatComposer } from './instantTypeController';
 import { armStickerSwap } from '../content/stickerBridge';
-import type { EncodedSticker } from '../shared/stickerImage';
+import { encodeChatPicture, type EncodedSticker } from '../shared/stickerImage';
 import {
   createDefaultEditorDeps,
   createStickerEditor,
@@ -21,6 +21,8 @@ export interface StickerPickerOptions {
   store?: StickerStore;
   /** In encrypted chats, send as a real sticker instead of a picture. Defaults to on. */
   isRealStickerEnabled?: () => boolean;
+  /** Makes the small picture that goes out in chats without real stickers. Tests pass a stub. */
+  encodeChatPicture?: (source: Blob) => Promise<Blob | null>;
   /** Decoding, encoding and drawing for the editor. Tests pass stubs because jsdom has no canvas. */
   editor?: StickerEditorDeps;
 }
@@ -63,6 +65,7 @@ const TEXT = {
     unsupported: 'Trình duyệt này không cho gửi ảnh vào ô soạn tin.',
     storageFailed: 'Không lưu được sticker.',
     stickerFailed: 'Không gửi được sticker.',
+    pictureChat: 'Cuộc trò chuyện này không mã hóa đầu cuối nên sticker được gửi dạng ảnh.',
   },
   en: {
     tab: 'Your stickers',
@@ -77,6 +80,7 @@ const TEXT = {
     unsupported: "This browser can't put pictures in the message box.",
     storageFailed: "Couldn't save the sticker.",
     stickerFailed: "Couldn't send the sticker.",
+    pictureChat: 'This chat is not end-to-end encrypted, so stickers are sent as pictures.',
   },
 } as const;
 
@@ -203,6 +207,13 @@ export const STICKER_STYLES = `
 .mui-st-cell:hover .mui-st-del,
 .mui-st-cell:focus-within .mui-st-del { display: inline-flex; }
 .mui-st-del[data-armed="true"] { padding: 0 8px; background: #e41e3f; }
+.mui-st-hint {
+  margin: 10px 0 0;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--secondary-text, #8a8d91);
+}
 .mui-st-empty,
 .mui-st-status {
   margin: 12px 0 0;
@@ -554,6 +565,18 @@ export function createStickerPickerController(
     return true;
   };
 
+  /** A small WebP keeps its transparency in chats; the original PNG is the fallback. */
+  const makeChatPicture = async (blob: Blob): Promise<{ blob: Blob; ext: string }> => {
+    try {
+      const encode = options.encodeChatPicture ?? ((b: Blob) => encodeChatPicture(b, doc));
+      const small = await encode(blob);
+      if (small) return { blob: small, ext: 'webp' };
+    } catch (error) {
+      console.warn('[mui-plus] could not make the chat picture', error);
+    }
+    return { blob, ext: 'png' };
+  };
+
   const sendSticker = async (record: StickerRecord): Promise<void> => {
     if (sending) return;
     const t = strings(doc);
@@ -563,18 +586,19 @@ export function createStickerPickerController(
       return;
     }
     const hadText = composerHasText(composer);
-    const file = new win.File([record.blob], `sticker-${record.id}.png`, {
-      type: record.blob.type || 'image/png',
-      lastModified: Date.now(),
-    });
-    const transfer = createFileTransfer(win, file);
-    if (!transfer) {
-      setStatus(t.unsupported);
-      return;
-    }
     sending = true;
     try {
       if (await sendAsRealSticker(record)) return;
+      const picture = await makeChatPicture(record.blob);
+      const file = new win.File([picture.blob], `sticker-${record.id}.${picture.ext}`, {
+        type: picture.blob.type || 'image/png',
+        lastModified: Date.now(),
+      });
+      const transfer = createFileTransfer(win, file);
+      if (!transfer) {
+        setStatus(t.unsupported);
+        return;
+      }
       composer.focus();
       composer.dispatchEvent(createPasteEvent(win, transfer));
       // Never send somebody's half-typed sentence along with the sticker.
@@ -779,6 +803,12 @@ export function createStickerPickerController(
 
     m.panel.appendChild(grid);
     m.panel.appendChild(input);
+    if (!isEncryptedThread()) {
+      const hint = doc.createElement('p');
+      hint.className = 'mui-st-hint';
+      hint.textContent = t.pictureChat;
+      m.panel.appendChild(hint);
+    }
     if (records.length === 0) {
       const empty = doc.createElement('p');
       empty.className = 'mui-st-empty';

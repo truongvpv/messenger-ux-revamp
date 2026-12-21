@@ -7,6 +7,7 @@ import {
   STICKER_STYLE_ID,
   STICKER_TAB_ATTR,
   type StickerPickerController,
+  type StickerPickerOptions,
 } from '../../src/polish/stickerPickerController';
 import { STICKER_BRIDGE_TAG } from '../../src/content/stickerBridge';
 import type { StickerEditorDeps } from '../../src/polish/stickerEditor';
@@ -117,11 +118,13 @@ describe('polish/stickerPickerController', () => {
     await flush();
   };
 
-  const boot = (): void => {
+  const boot = (extra: Partial<StickerPickerOptions> = {}): void => {
     ctrl = createStickerPickerController(document, {
       isEnabled: () => enabled,
       store,
       editor: editorDeps,
+      encodeChatPicture: async () => new Blob(['w'], { type: 'image/webp' }),
+      ...extra,
     });
     ctrl.start();
   };
@@ -349,13 +352,60 @@ describe('polish/stickerPickerController', () => {
   });
 
   describe('with a sticker in the library', () => {
-    const openLibrary = async (): Promise<void> => {
+    const openLibrary = async (extra: Partial<StickerPickerOptions> = {}): Promise<void> => {
       await store.add({ blob: new Blob(['x'], { type: 'image/png' }), width: 64, height: 64 });
-      boot();
+      boot(extra);
       await openPopup();
       q(`[${STICKER_TAB_ATTR}]`).click();
       await flush();
     };
+
+    const pasteOnce = async (): Promise<File[]> => {
+      const pasted: File[] = [];
+      q('#composer').addEventListener('paste', (event) => {
+        const data = (event as unknown as { clipboardData: FakeDataTransfer }).clipboardData;
+        pasted.push(...data.files);
+      });
+      q('.mui-st-item').click();
+      await vi.advanceTimersByTimeAsync(10);
+      return pasted;
+    };
+
+    it('sends the original picture when it cannot be turned into a WebP', async () => {
+      await openLibrary({ encodeChatPicture: async () => null });
+      const pasted = await pasteOnce();
+      expect(pasted).toHaveLength(1);
+      expect(pasted[0].type).toBe('image/png');
+      expect(pasted[0].name).toMatch(/\.png$/);
+    });
+
+    it('sends the original picture when making the WebP fails', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      await openLibrary({
+        encodeChatPicture: async () => {
+          throw new Error('no canvas');
+        },
+      });
+      const pasted = await pasteOnce();
+      expect(pasted).toHaveLength(1);
+      expect(pasted[0].name).toMatch(/\.png$/);
+      expect(warn).toHaveBeenCalled();
+    });
+
+    it('says stickers go out as pictures in a chat that is not encrypted', async () => {
+      await openLibrary();
+      expect(q('.mui-st-hint').textContent).toContain('không mã hóa đầu cuối');
+    });
+
+    it('does not say that in an encrypted chat', async () => {
+      window.history.pushState({}, '', '/messages/e2ee/t/1/');
+      try {
+        await openLibrary();
+        expect(document.querySelector('.mui-st-hint')).toBeNull();
+      } finally {
+        window.history.pushState({}, '', '/');
+      }
+    });
 
     it('pastes the sticker into the composer and presses send', async () => {
       await openLibrary();
@@ -375,8 +425,9 @@ describe('polish/stickerPickerController', () => {
       q('.mui-st-item').click();
       await vi.advanceTimersByTimeAsync(10);
       expect(pasted).toHaveLength(1);
-      expect(pasted[0].type).toBe('image/png');
-      expect(pasted[0].name).toMatch(/\.png$/);
+      // a small WebP, so Messenger keeps the transparent background
+      expect(pasted[0].type).toBe('image/webp');
+      expect(pasted[0].name).toMatch(/\.webp$/);
 
       q('.composer-bar').addEventListener('click', sendClick);
       await vi.advanceTimersByTimeAsync(400);

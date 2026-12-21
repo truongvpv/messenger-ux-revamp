@@ -543,8 +543,11 @@ test.describe('custom stickers', () => {
       () => (window as unknown as { __pasted: Array<{ type: string; size: number }> }).__pasted,
     );
     expect(pasted).toHaveLength(1);
-    expect(pasted[0].type).toBe('image/png');
-    expect(pasted[0].size).toBeGreaterThan(100);
+    // A chat that is not encrypted gets a small WebP, which Messenger shows with its transparency.
+    expect(pasted[0].type).toBe('image/webp');
+    expect(pasted[0].size).toBeGreaterThan(50);
+    // and says why, in the panel
+    await expect(page.locator('.mui-st-hint')).toContainText(/end-to-end|đầu cuối/);
   });
 
   test('the editor offers Original, No outline and Outlined, rotate and a crop box', async () => {

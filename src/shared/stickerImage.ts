@@ -418,3 +418,36 @@ export async function encodePng(
   if (!blob) throw new Error('Could not encode the sticker');
   return { blob, width, height };
 }
+
+/**
+ * The size a sticker is shown at in a chat that cannot send real stickers. Messenger draws a
+ * picture at its own pixel size up to about 177, and a real sticker at 128, so 128 matches.
+ */
+export const CHAT_PICTURE_MAX = 128;
+
+/**
+ * Re-encodes a sticker as a small WebP for chats that only take pictures. Messenger keeps the
+ * transparent background of a WebP and shows it without a bubble, at its own size. Returns null when
+ * the browser cannot encode WebP, so the caller sends the original.
+ */
+export async function encodeChatPicture(
+  source: Blob,
+  doc: Document = document,
+  maxSide: number = CHAT_PICTURE_MAX,
+): Promise<Blob | null> {
+  const pixels = await decodeToPixels(source, doc, maxSide);
+  const canvas = doc.createElement('canvas');
+  canvas.width = pixels.width;
+  canvas.height = pixels.height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.putImageData(
+    new ImageData(new Uint8ClampedArray(pixels.data), pixels.width, pixels.height),
+    0,
+    0,
+  );
+  const blob = await new Promise<Blob | null>((resolve) =>
+    canvas.toBlob(resolve, 'image/webp', 0.95),
+  );
+  return blob && blob.type === 'image/webp' ? blob : null;
+}

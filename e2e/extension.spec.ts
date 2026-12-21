@@ -106,22 +106,71 @@ const mainBackground = (page: Page) =>
   page.evaluate(() => getComputedStyle(document.querySelector('[role="main"]')!).backgroundColor);
 
 test.describe('page scope', () => {
-  test('adds its styles on Messenger and removes them when the route leaves it', async () => {
+  /** A Facebook page with no Messenger on it: a top bar and a feed. */
+  const FEED_HTML =
+    '<!doctype html><html lang="en"><body><div role="banner"><div role="navigation" aria-label="Facebook"><a href="/">Home</a></div></div><div role="main"><p>Feed</p></div></body></html>';
+  /** The Messenger workspace of the test page: its chat list and its conversation pane. */
+  const WORKSPACE_HTML =
+    '<div role="navigation" aria-label="Chats" style="width:300px;height:400px"><div role="grid"><div role="row"><a href="/messages/t/1/">Alice</a></div></div></div><div role="main" style="width:600px;height:400px"><div role="textbox" contenteditable="true"></div></div>';
+
+  async function openFeed(route = '/'): Promise<Page> {
+    const page = await context.newPage();
+    await page.route('https://www.facebook.com/**', (r) =>
+      r.fulfill({ contentType: 'text/html', body: FEED_HTML }),
+    );
+    await page.goto(`https://www.facebook.com${route}`);
+    return page;
+  }
+
+  test('adds its styles on Messenger', async () => {
     const page = await openMessenger();
     await expect(root(page)).toHaveAttribute('data-mui-plus', 'on');
     // The test page lists two chats
     await expect(page.locator('[data-mui-chat-card="true"]')).toHaveCount(2);
+  });
 
-    await page.evaluate(() => history.pushState({}, '', '/'));
+  test('keeps every change on Messenger while a post or photo dialog changes the address over it', async () => {
+    const page = await openMessenger();
+    await expect(root(page)).toHaveAttribute('data-mui-plus', 'on');
+    await expect(page.locator('[data-mui-chat-card="true"]')).toHaveCount(2);
+
+    // Facebook opens a post over the conversation: the address names the post, Messenger stays under it
+    await page.evaluate(() => history.pushState({}, '', '/groups/1/posts/2/'));
+    await page.waitForTimeout(900);
+    await expect(root(page)).toHaveAttribute('data-mui-plus', 'on');
+    await expect(page.locator('[data-mui-chat-card="true"]')).toHaveCount(2);
+
+    // and back to the conversation
+    await page.evaluate(() => history.pushState({}, '', '/messages/t/2/'));
+    await expect(root(page)).toHaveAttribute('data-mui-plus', 'on');
+    await expect(page.locator('[data-mui-chat-card="true"]')).toHaveCount(2);
+  });
+
+  test('lets go when the address leaves Messenger and Messenger is no longer on the page', async () => {
+    const page = await openMessenger();
+    await expect(root(page)).toHaveAttribute('data-mui-plus', 'on');
+    await page.evaluate(() => {
+      document.querySelectorAll('[role="navigation"], [role="main"]').forEach((e) => e.remove());
+      history.pushState({}, '', '/');
+    });
+    await expect(root(page)).not.toHaveAttribute('data-mui-plus', 'on');
+  });
+
+  test('turns on for Messenger that shows up at an address that is not a Messenger one', async () => {
+    const page = await openFeed('/marketplace/inbox/');
+    await page.waitForTimeout(600);
     await expect(root(page)).not.toHaveAttribute('data-mui-plus', 'on');
 
-    await page.evaluate(() => history.pushState({}, '', '/messages/t/2/'));
+    await page.evaluate((html) => {
+      document.querySelector('[role="main"]')!.remove();
+      document.body.insertAdjacentHTML('beforeend', html);
+    }, WORKSPACE_HTML);
     await expect(root(page)).toHaveAttribute('data-mui-plus', 'on');
   });
 
   test('does nothing on a Facebook page that is not Messenger', async () => {
-    const page = await openMessenger('/');
-    await page.waitForTimeout(600);
+    const page = await openFeed('/');
+    await page.waitForTimeout(900);
     await expect(root(page)).not.toHaveAttribute('data-mui-plus', 'on');
   });
 });

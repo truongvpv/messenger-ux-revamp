@@ -1,4 +1,4 @@
-import { isMessengerMediaRoute } from '../core/routeGuard';
+import { isMessagesRoute, isMessengerMediaRoute } from '../core/routeGuard';
 import {
   findActiveMainContainer,
   findInfoButton,
@@ -638,6 +638,8 @@ export function createSidebarController(
   const handleThreadSwitch = (): void => {
     const currentPath = getNormalizedPath();
     if (isMessengerMediaRoute(currentPath)) return;
+    // A post or photo dialog over Messenger changes the address without changing the conversation
+    if (!isMessagesRoute(currentPath)) return;
     if (currentPath === lastKnownPath) return;
     lastKnownPath = currentPath;
     enforceAttempts = 0;
@@ -758,7 +760,11 @@ export function createSidebarController(
 
   const sync = (): { infoButtonFound: boolean; rightSidebarOpen: boolean } => {
     const currentPath = getNormalizedPath();
-    if (!isMessengerMediaRoute(currentPath) && currentPath !== lastKnownPath) {
+    if (
+      !isMessengerMediaRoute(currentPath) &&
+      isMessagesRoute(currentPath) &&
+      currentPath !== lastKnownPath
+    ) {
       handleThreadSwitch();
     }
 

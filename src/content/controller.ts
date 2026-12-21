@@ -1,8 +1,9 @@
 import { createBackgroundRemoval } from '../bgremoval/client';
-import { createRouteGuard, type RouteGuard } from '../core/routeGuard';
+import { createRouteGuard, isMessagesRoute, type RouteGuard } from '../core/routeGuard';
 import {
   findActiveMainContainer,
   findRightSidebarContainer,
+  hasMessengerWorkspace,
   isDarkTheme,
 } from '../messenger/domDetector';
 import { createChatRowEnhancer, type ChatRowEnhancer } from '../polish/chatRowEnhancer';
@@ -503,12 +504,18 @@ export function createPolishController(doc: Document = document): PolishControll
       settingsModalController.start();
 
       routeGuard = createRouteGuard({
+        // The workspace counts wherever the address points: Facebook keeps Messenger under a post or
+        // photo dialog it opens over it, and the extension's changes must stay on it.
+        isWorkspacePresent: () => hasMessengerWorkspace(doc),
         onEnter: () => mountSession(),
-        onRouteChange: () => {
+        onRouteChange: (pathname) => {
           if (mounted) {
-            sidebarController?.onRouteChange();
-            likeConfirmController?.onRouteChange();
-            instantTypeController?.onRouteChange();
+            // A dialog over Messenger changes the address, but that is not another conversation
+            if (isMessagesRoute(pathname)) {
+              sidebarController?.onRouteChange();
+              likeConfirmController?.onRouteChange();
+              instantTypeController?.onRouteChange();
+            }
             runSync();
           }
         },

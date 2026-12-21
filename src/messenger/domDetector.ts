@@ -584,3 +584,34 @@ export function isDarkTheme(doc: Document): boolean {
   }
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? true;
 }
+
+const THREAD_LINK_SELECTOR =
+  'a[href*="/messages/t/"], a[href*="/messages/e2ee/t/"], a[href*="/messages/c/"]';
+
+function isShown(el: Element): boolean {
+  if (isElementCssOrAttrHidden(el)) return false;
+  const rect = el.getBoundingClientRect();
+  return rect.width > 0 && rect.height > 0;
+}
+
+/**
+ * True while Messenger's own workspace is on screen: the list of chats and the conversation pane
+ * next to it. It does not depend on the address, because Facebook keeps the workspace under a post,
+ * photo or notification dialog it opens on top of it (the address then names the post), and shows
+ * the same workspace on other pages such as the Marketplace inbox. The chat pop-ups and the chat
+ * list in the top bar are not it.
+ */
+export function hasMessengerWorkspace(doc: Document): boolean {
+  const navs = Array.from(doc.querySelectorAll<HTMLElement>('[role="navigation"]'));
+  const list = navs.find(
+    (nav) =>
+      !nav.closest('[role="banner"], [role="main"]') &&
+      (nav.querySelector(THREAD_LINK_SELECTOR) ||
+        CHAT_NAV_LABEL_RX.test((nav.getAttribute('aria-label') ?? '').trim())) &&
+      isShown(nav),
+  );
+  if (!list) return false;
+  return Array.from(doc.querySelectorAll<HTMLElement>('[role="main"]')).some(
+    (main) => !list.contains(main) && isShown(main),
+  );
+}

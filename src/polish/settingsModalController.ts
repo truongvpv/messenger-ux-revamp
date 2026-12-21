@@ -1,5 +1,6 @@
 import { h, render } from 'preact';
 import { isMessagesRoute } from '../core/routeGuard';
+import { hasMessengerWorkspace } from '../messenger/domDetector';
 import { PopupApp } from '../popup/PopupApp';
 import popupCss from '../popup/popup.css?inline';
 import {
@@ -309,7 +310,7 @@ export function createSettingsModalController(doc: Document = document): Setting
     render(
       h(PopupApp, {
         mode: 'modal',
-        showOpenMessages: !isMessagesRoute(window.location.pathname),
+        showOpenMessages: !isMessagesRoute(window.location.pathname) && !hasMessengerWorkspace(doc),
         onClose: () => close(false),
       }),
       mount,

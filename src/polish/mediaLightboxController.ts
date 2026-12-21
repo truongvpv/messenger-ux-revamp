@@ -1,4 +1,4 @@
-import { isMessagesRoute, isMessengerMediaRoute, ROUTE_BRIDGE_EVENT } from '../core/routeGuard';
+import { isMessengerMediaRoute, ROUTE_BRIDGE_EVENT } from '../core/routeGuard';
 import { findActiveMainContainer, isElementCssOrAttrHidden } from '../messenger/domDetector';
 
 export interface MediaLightboxOptions {
@@ -1226,12 +1226,7 @@ export function createMediaLightboxController(
     if (!options.isEnabled() || bypassNextNativeClick || modalOpen) return;
     if (event.button !== 0) return;
     if (event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return;
-    if (
-      !isMessagesRoute(window.location.pathname) ||
-      isMessengerMediaRoute(window.location.pathname)
-    ) {
-      return;
-    }
+    if (isMessengerMediaRoute(window.location.pathname)) return;
 
     const target = event.target instanceof Element ? event.target : null;
     if (!target) return;
@@ -1440,7 +1435,7 @@ export function createMediaLightboxController(
   };
 
   const sync = (): void => {
-    if (!options.isEnabled() || !isMessagesRoute(window.location.pathname)) {
+    if (!options.isEnabled()) {
       clearNativeRetries();
       if (modalOpen) closeModal();
       releaseNativeImage();

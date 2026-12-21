@@ -19,6 +19,11 @@ export interface RouteGuardCallbacks {
   onEnter: (pathname: string) => void;
   onLeave: () => void;
   onRouteChange?: (pathname: string) => void;
+  /**
+   * True while Messenger's workspace is on screen. The extension then stays on whatever the address
+   * says, because Facebook keeps Messenger under a post or photo dialog it opens over it.
+   */
+  isWorkspacePresent?: () => boolean;
 }
 
 export interface RouteGuard {
@@ -26,6 +31,9 @@ export interface RouteGuard {
   stop: () => void;
   isActive: () => boolean;
 }
+
+/** Polls in a row without the workspace before an extension that stayed on for it lets go. */
+const LEAVE_AFTER_MISSES = 3;
 
 export function createRouteGuard(callbacks: RouteGuardCallbacks, pollMs = 250): RouteGuard {
   let started = false;
@@ -35,19 +43,41 @@ export function createRouteGuard(callbacks: RouteGuardCallbacks, pollMs = 250): 
   let origReplaceState: History['replaceState'] | null = null;
   let pollTimer: ReturnType<typeof setInterval> | null = null;
 
+  let misses = 0;
+  let lastOnRoute = false;
+
   const evaluate = (): void => {
     const currentPath = window.location.pathname;
-    if (currentPath === lastPath && started) return;
+    const pathChanged = currentPath !== lastPath || !started;
     lastPath = currentPath;
 
-    const shouldBeActive = isMessagesRoute(currentPath);
+    const onRoute = isMessagesRoute(currentPath);
+    let shouldBeActive = onRoute;
+    if (!shouldBeActive && callbacks.isWorkspacePresent) {
+      if (callbacks.isWorkspacePresent()) {
+        misses = 0;
+        shouldBeActive = true;
+      } else if (active && !lastOnRoute && misses + 1 < LEAVE_AFTER_MISSES) {
+        // Kept on only because the workspace was there. Facebook swaps parts of the page now and
+        // then, so a moment's gap is not the end. Leaving a Messenger address is, at once.
+        misses += 1;
+        shouldBeActive = true;
+      } else {
+        misses = 0;
+      }
+    } else {
+      misses = 0;
+    }
+
+    lastOnRoute = onRoute;
+
     if (shouldBeActive && !active) {
       active = true;
       callbacks.onEnter(currentPath);
     } else if (!shouldBeActive && active) {
       active = false;
       callbacks.onLeave();
-    } else if (shouldBeActive && active) {
+    } else if (shouldBeActive && active && pathChanged) {
       callbacks.onRouteChange?.(currentPath);
     }
   };
@@ -100,6 +130,8 @@ export function createRouteGuard(callbacks: RouteGuardCallbacks, pollMs = 250): 
       }
       started = false;
       active = false;
+      misses = 0;
+      lastOnRoute = false;
     },
 
     isActive() {

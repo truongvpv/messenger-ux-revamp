@@ -43,6 +43,24 @@ const POPUP = `
   </div>
 `;
 
+/** The real picker keeps its pack tabs and the "+" button in one flex row. */
+const ROW_POPUP = `
+  <div id="popup" role="dialog">
+    <div class="picker-head" style="display:flex">
+      <div id="wrap">
+        <div role="tablist" id="packs">
+          <div role="tab" id="pack-a" aria-selected="true"><img alt="a" /></div>
+          <div role="tab" id="pack-b" aria-selected="false"><img alt="b" /></div>
+        </div>
+      </div>
+      <button type="button" aria-label="Thêm">+</button>
+    </div>
+    <div id="native-grid">
+      <img alt="1" /><img alt="2" /><img alt="3" /><img alt="4" />
+    </div>
+  </div>
+`;
+
 const png = (name = 'a.png'): File =>
   new File([new Uint8Array([1, 2, 3])], name, { type: 'image/png' });
 
@@ -374,6 +392,128 @@ describe('polish/stickerPickerController', () => {
     ctrl?.destroy();
     ctrl = null;
     expect(document.getElementById(STICKER_STYLE_ID)).toBeNull();
+  });
+
+  describe('placing the tab first in the row', () => {
+    const openRowPopup = async (): Promise<void> => {
+      q('#sticker-btn').click();
+      document.body.insertAdjacentHTML('beforeend', ROW_POPUP);
+      await flush();
+    };
+
+    it('goes before the pack tabs, as the first thing in the row', async () => {
+      boot();
+      await openRowPopup();
+      const tab = q(`[${STICKER_TAB_ATTR}]`);
+      expect(tab.parentElement).toBe(q('.picker-head'));
+      expect(tab.nextElementSibling).toBe(q('#wrap'));
+      expect(q('.picker-head').firstElementChild).toBe(tab);
+    });
+
+    it('still opens its panel and gives the native grid back', async () => {
+      boot();
+      await openRowPopup();
+      q(`[${STICKER_TAB_ATTR}]`).click();
+      await flush();
+      expect(q('#native-grid').hasAttribute(STICKER_HIDDEN_ATTR)).toBe(true);
+      q('#pack-b').click();
+      await flush();
+      expect(q('#native-grid').hasAttribute(STICKER_HIDDEN_ATTR)).toBe(false);
+    });
+
+    it('is put back after a redraw of the row', async () => {
+      boot();
+      await openRowPopup();
+      q(`[${STICKER_TAB_ATTR}]`).remove();
+      await flush();
+      expect(q('.picker-head').firstElementChild).toBe(q(`[${STICKER_TAB_ATTR}]`));
+    });
+
+    it('moves back into the tab list when the row would overflow the picker', async () => {
+      const rect = (left: number, width: number): DOMRect =>
+        ({
+          left,
+          x: left,
+          right: left + width,
+          width,
+          height: width > 0 ? 39 : 0,
+          top: 0,
+          y: 0,
+          bottom: width > 0 ? 39 : 0,
+        }) as DOMRect;
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: Element,
+      ) {
+        if (this.id === 'popup' || this.classList.contains('picker-head')) return rect(0, 278);
+        if (this.hasAttribute(STICKER_TAB_ATTR)) return rect(250, 39); // ends at 289, past 278
+        return rect(0, 0);
+      });
+      boot();
+      await openRowPopup();
+      expect(q(`[${STICKER_TAB_ATTR}]`).parentElement).toBe(q('.picker-head'));
+      await vi.advanceTimersByTimeAsync(200);
+      expect(q(`[${STICKER_TAB_ATTR}]`).parentElement).toBe(q('#packs'));
+    });
+
+    it('narrows a fixed-width tab list by its own width before giving up on the first slot', async () => {
+      const rect = (left: number, width: number): DOMRect =>
+        ({
+          left,
+          x: left,
+          right: left + width,
+          width,
+          height: width > 0 ? 39 : 0,
+          top: 0,
+          y: 0,
+          bottom: width > 0 ? 39 : 0,
+        }) as DOMRect;
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: Element,
+      ) {
+        const wrap = document.getElementById('wrap');
+        const narrowed = Boolean(wrap?.style.getPropertyValue('width'));
+        if (this.id === 'popup' || this.classList.contains('picker-head')) return rect(0, 278);
+        if (this.hasAttribute(STICKER_TAB_ATTR)) return narrowed ? rect(0, 39) : rect(250, 39);
+        if (this.id === 'wrap') return narrowed ? rect(39, 200) : rect(39, 239);
+        if (this.getAttribute('role') === 'tab') return rect(0, 39);
+        return rect(0, 0);
+      });
+      boot();
+      await openRowPopup();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(q(`[${STICKER_TAB_ATTR}]`).parentElement).toBe(q('.picker-head'));
+      expect(q('#wrap').style.getPropertyValue('width')).toBe('200px');
+
+      ctrl?.destroy();
+      ctrl = null;
+      expect(q('#wrap').style.getPropertyValue('width')).toBe('');
+    });
+
+    it('stays in the row when everything fits', async () => {
+      const rect = (left: number, width: number): DOMRect =>
+        ({
+          left,
+          x: left,
+          right: left + width,
+          width,
+          height: width > 0 ? 39 : 0,
+          top: 0,
+          y: 0,
+          bottom: width > 0 ? 39 : 0,
+        }) as DOMRect;
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: Element,
+      ) {
+        if (this.id === 'popup' || this.classList.contains('picker-head')) return rect(0, 278);
+        if (this.hasAttribute(STICKER_TAB_ATTR)) return rect(0, 39);
+        if (this.id === 'wrap') return rect(39, 200);
+        return rect(0, 0);
+      });
+      boot();
+      await openRowPopup();
+      await vi.advanceTimersByTimeAsync(800);
+      expect(q(`[${STICKER_TAB_ATTR}]`).parentElement).toBe(q('.picker-head'));
+    });
   });
 
   it('copies the size of the neighbouring pack tabs and the height of the visible row', async () => {

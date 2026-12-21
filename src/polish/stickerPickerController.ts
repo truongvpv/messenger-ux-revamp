@@ -341,19 +341,72 @@ function buildTabIcon(tablist: HTMLElement): HTMLElement {
   return holder;
 }
 
+interface TabSize {
+  w: number;
+  /** Height of a real pack tab (taller than the row shows). */
+  h: number;
+  /** Height of the part of the row that is actually visible. */
+  vh: number;
+}
+
 /**
  * Messenger lays its pack tabs out itself (absolutely positioned, taller than the row it shows), so
- * copy the size of a real tab and the height of the visible row instead of guessing.
+ * measure a real tab and the visible row instead of guessing.
  */
-function sizeTabLikeNeighbours(tab: HTMLElement, tablist: HTMLElement): void {
+function measureNeighbourTab(tablist: HTMLElement): TabSize | null {
   const tabs = nativeTabs(tablist);
   const sample = tabs.find((t) => t.querySelector('img')) ?? tabs[0];
   const box = measure(sample);
-  if (!box) return;
+  if (!box) return null;
   const row = measure(tablist);
-  tab.style.setProperty('--mui-st-w', `${box.w}px`);
-  tab.style.setProperty('--mui-st-h', `${box.h}px`);
-  tab.style.setProperty('--mui-st-vh', `${row ? Math.min(box.h, row.h) : box.h}px`);
+  return { w: box.w, h: box.h, vh: row ? Math.min(box.h, row.h) : box.h };
+}
+
+interface RowSpot {
+  parent: HTMLElement;
+  /** The child of `parent` that holds the pack tabs; the sticker tab goes right before it. */
+  before: HTMLElement;
+}
+
+/**
+ * The flex row that holds the pack tabs next to other controls (the "+" button). A tab placed in
+ * that row before the pack tabs is the first one on screen, and Messenger re-flows its own tabs
+ * around it. Null when the row cannot be recognised.
+ */
+function findRowSpot(doc: Document, tablist: HTMLElement, header: HTMLElement): RowSpot | null {
+  const view = doc.defaultView;
+  if (!view) return null;
+  let node: HTMLElement = tablist;
+  for (let depth = 0; depth < 6; depth++) {
+    const parent = node.parentElement;
+    if (!parent || parent === doc.body || !header.contains(parent)) return null;
+    if (parent.children.length >= 2) {
+      const style = view.getComputedStyle(parent);
+      if (
+        style.display.includes('flex') &&
+        (!style.flexDirection || style.flexDirection.startsWith('row'))
+      ) {
+        return { parent, before: node };
+      }
+    }
+    node = parent;
+  }
+  return null;
+}
+
+/** True when something in the tab's row sticks out past the row or past the picker. */
+function rowOverflows(m: { tab: HTMLElement; header: HTMLElement }): boolean {
+  const row = m.tab.parentElement;
+  if (!row) return false;
+  const rowBox = row.getBoundingClientRect();
+  if (rowBox.width <= 0) return false;
+  const popup = (m.header.closest('[role="dialog"]') ?? m.header).getBoundingClientRect();
+  const limit = Math.min(rowBox.right, popup.width > 0 ? popup.right : rowBox.right) + 1;
+  for (const child of Array.from(row.children)) {
+    const box = child.getBoundingClientRect();
+    if (box.width > 0 && box.right > limit) return true;
+  }
+  return false;
 }
 
 interface Mount {
@@ -367,6 +420,11 @@ interface Mount {
   renderToken: number;
   removeArmed: { id: string; timer: ReturnType<typeof setTimeout> } | null;
   onListClick: (event: Event) => void;
+  size: TabSize | null;
+  rowSpot: RowSpot | null;
+  /** The pack tabs' wrapper, narrowed by our tab's width, with what to put back. */
+  shrunk: { el: HTMLElement; width: string; priority: string; flex: string } | null;
+  timers: Array<ReturnType<typeof setTimeout>>;
 }
 
 export function createStickerPickerController(
@@ -688,10 +746,61 @@ export function createStickerPickerController(
     }
   };
 
+  /** Writes the measured size on the tab. In the row it is as tall as the visible row. */
+  const applySize = (m: Mount): void => {
+    if (!m.size) return;
+    const inRow = m.rowSpot !== null;
+    m.tab.style.setProperty('--mui-st-w', `${m.size.w}px`);
+    m.tab.style.setProperty('--mui-st-h', `${inRow ? m.size.vh : m.size.h}px`);
+    m.tab.style.setProperty('--mui-st-vh', `${m.size.vh}px`);
+  };
+
   const insertTab = (m: Mount): void => {
+    const spot = m.rowSpot;
+    if (spot && spot.before.isConnected && spot.before.parentElement === spot.parent) {
+      spot.parent.insertBefore(m.tab, spot.before);
+      return;
+    }
     const first = nativeTabs(m.tablist)[0];
     const parent = first?.parentElement ?? m.tablist;
     parent.insertBefore(m.tab, first ?? null);
+  };
+
+  const restoreShrunk = (m: Mount): void => {
+    const shrunk = m.shrunk;
+    if (!shrunk) return;
+    if (shrunk.width) shrunk.el.style.setProperty('width', shrunk.width, shrunk.priority);
+    else shrunk.el.style.removeProperty('width');
+    if (shrunk.flex) shrunk.el.style.setProperty('flex', shrunk.flex);
+    else shrunk.el.style.removeProperty('flex');
+    m.shrunk = null;
+  };
+
+  /**
+   * If putting the tab first made the row overflow, first narrow the pack tabs by our tab's width (a
+   * fixed-width list has a free slot we are taking), and if that is not enough go back to the free
+   * slot inside the tab list.
+   */
+  const verifyPlacement = (m: Mount): void => {
+    if (mount !== m || !m.rowSpot || !m.tab.isConnected) return;
+    if (!rowOverflows(m)) return;
+    const wrapper = m.rowSpot.before;
+    const width = wrapper.getBoundingClientRect().width;
+    if (!m.shrunk && m.size && width > m.size.w) {
+      m.shrunk = {
+        el: wrapper,
+        width: wrapper.style.getPropertyValue('width'),
+        priority: wrapper.style.getPropertyPriority('width'),
+        flex: wrapper.style.getPropertyValue('flex'),
+      };
+      wrapper.style.setProperty('width', `${Math.round(width - m.size.w)}px`, 'important');
+      wrapper.style.setProperty('flex', '0 0 auto');
+      return;
+    }
+    restoreShrunk(m);
+    m.rowSpot = null;
+    applySize(m);
+    insertTab(m);
   };
 
   const teardownMount = (): void => {
@@ -699,6 +808,8 @@ export function createStickerPickerController(
     if (!m) return;
     deactivate(m);
     m.tablist.removeEventListener('click', m.onListClick, true);
+    for (const timer of m.timers) clearTimeout(timer);
+    restoreShrunk(m);
     m.tab.remove();
     mount = null;
   };
@@ -713,8 +824,6 @@ export function createStickerPickerController(
     tab.title = t.tab;
     tab.tabIndex = 0;
     tab.append(buildTabIcon(spot.tablist));
-    sizeTabLikeNeighbours(tab, spot.tablist);
-
     const m: Mount = {
       tablist: spot.tablist,
       header: spot.header,
@@ -730,9 +839,16 @@ export function createStickerPickerController(
         if (!target || tab.contains(target)) return;
         if (target.closest('[role="tab"]')) deactivate(m);
       },
+      size: measureNeighbourTab(spot.tablist),
+      rowSpot: findRowSpot(doc, spot.tablist, spot.header),
+      shrunk: null,
+      timers: [],
     };
     mount = m;
+    applySize(m);
     insertTab(m);
+    // Messenger re-flows its tabs a moment after the new neighbour appears; check the result then.
+    for (const delay of [150, 450, 900]) m.timers.push(setTimeout(() => verifyPlacement(m), delay));
     tab.addEventListener('click', () => (m.active ? deactivate(m) : activate(m)));
     tab.addEventListener('keydown', (event) => {
       if (event.key !== 'Enter' && event.key !== ' ') return;

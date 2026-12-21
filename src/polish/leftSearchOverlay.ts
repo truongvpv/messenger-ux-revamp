@@ -255,6 +255,16 @@ function resolveSearchPanelShell(
   return shell;
 }
 
+/** True when the box is a scroll container (overflow hidden, auto or scroll) on either axis. */
+function canScroll(el: HTMLElement): boolean {
+  const style = el.ownerDocument.defaultView?.getComputedStyle(el);
+  if (!style) return false;
+  const scrolls = (value: string): boolean =>
+    value === 'hidden' || value === 'auto' || value === 'scroll';
+  const values = [style.overflowX, style.overflowY, ...(style.overflow || '').split(/\s+/)];
+  return values.some(scrolls);
+}
+
 function findWorkspaceLockAncestors(
   doc: Document,
   nav: HTMLElement,
@@ -342,6 +352,14 @@ export function createLeftSearchOverlayManager(): LeftSearchOverlayManager {
     const banner = doc.querySelector<HTMLElement>('[role="banner"]');
     const topBarMode = doc.documentElement?.getAttribute('data-mui-topbar');
     const topBarCollapsed = topBarMode === 'hidden' || topBarMode === 'auto-hide';
+
+    // Only a box that can scroll needs locking. Facebook leaves the boxes around its workspace at
+    // overflow: visible and lets the page below the top bar spill out of them (they are 100vh minus
+    // the bar tall, and what sits inside starts under the bar). Clipping those cuts off the bottom
+    // of the chat, composer included.
+    for (const el of Array.from(nextLocked)) {
+      if (!el.hasAttribute('data-mui-workspace-lock') && !canScroll(el)) nextLocked.delete(el);
+    }
 
     for (const el of nextLocked) {
       const containsBanner = Boolean(banner && (el === banner || el.contains(banner)));

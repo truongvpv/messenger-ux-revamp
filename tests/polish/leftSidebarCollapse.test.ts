@@ -639,11 +639,11 @@ describe('polish/leftSidebarController', () => {
     };
 
     document.body.innerHTML = `
-      <div id="mount_0_0_fb">
+      <div id="mount_0_0_fb" style="overflow: hidden;">
         <div id="banner" role="banner">
           <div role="listbox" id="fb-global-search-lb">Global search</div>
         </div>
-        <div id="workspace-below-banner">
+        <div id="workspace-below-banner" style="overflow: hidden;">
           <div id="col-wrap">
             <div id="nav" role="navigation" aria-label="Đoạn chat">
               <div class="left-header"><h1>Đoạn chat</h1></div>
@@ -747,9 +747,105 @@ describe('polish/leftSidebarController', () => {
     expect(workspace.getAttribute('data-mui-workspace-lock')).toBeNull();
   });
 
-  it('automatically exits Messenger search mode (clicks Back button, sends Escape, blurs input) when collapsing the left sidebar', () => {
+  it('leaves the boxes Facebook lets the workspace spill out of alone, so the bottom of the chat is not cut off', () => {
+    // Facebook's own layout with the top bar shown: the outer boxes are 100vh - 56 tall at the very top
+    // of the page (overflow: visible) and the workspace inside them starts 56px down, so it runs
+    // 56px past their bottom edge. Clipping those boxes hides the composer.
     document.body.innerHTML = `
       <div id="mount_0_0_fb">
+        <div id="outer-a"><div id="outer-b">
+          <div id="banner" role="banner">Nav</div>
+          <div id="shell" style="overflow: hidden;">
+            <div id="col"><div id="nav" role="navigation" aria-label="Đoạn chat">
+              <div class="left-header"><h1>Đoạn chat</h1></div>
+              <div role="grid"><div role="row"><a href="/messages/t/1/"><img width="56" height="56" /><span>Alice</span></a></div></div>
+            </div></div>
+            <div id="main" role="main"><div id="composer">Message</div></div>
+          </div>
+        </div></div>
+      </div>
+    `;
+    Object.defineProperty(document.documentElement, 'clientHeight', {
+      value: 802,
+      configurable: true,
+    });
+    const rect = (el: Element, top: number, height: number): void => {
+      (el as HTMLElement).getBoundingClientRect = () =>
+        ({
+          x: 0,
+          y: top,
+          left: 0,
+          top,
+          width: 1000,
+          height,
+          right: 1000,
+          bottom: top + height,
+          toJSON: () => ({}),
+        }) as DOMRect;
+    };
+    const el = (id: string): HTMLElement => document.getElementById(id)!;
+    rect(el('mount_0_0_fb'), 0, 746);
+    rect(el('outer-a'), 0, 746);
+    rect(el('outer-b'), 0, 746);
+    rect(el('banner'), 0, 56);
+    rect(el('shell'), 56, 746); // 56 + 746 = 802, past the 746 of the boxes around it
+    rect(el('nav'), 72, 714);
+    rect(el('main'), 56, 746);
+
+    const ctrl = createLeftSidebarController(document, {
+      isCollapsed: () => false,
+      onToggleCollapse: vi.fn(),
+    });
+    ctrl.start();
+
+    // the boxes that never scroll are not locked, so nothing clips the 56px that spill out of them
+    expect(el('mount_0_0_fb').hasAttribute('data-mui-workspace-lock')).toBe(false);
+    expect(el('outer-a').hasAttribute('data-mui-workspace-lock')).toBe(false);
+    expect(el('outer-b').hasAttribute('data-mui-workspace-lock')).toBe(false);
+    // the box that does scroll (Facebook gives it overflow: hidden) is still locked
+    expect(el('shell').getAttribute('data-mui-workspace-lock')).toBe('below-banner');
+    ctrl.destroy();
+  });
+
+  it('locks a box that starts to scroll after the first pass, and keeps it locked', () => {
+    document.body.innerHTML = `
+      <div id="mount_0_0_fb">
+        <div id="outer">
+          <div id="banner" role="banner">Nav</div>
+          <div id="col"><div id="nav" role="navigation" aria-label="Đoạn chat">
+            <div class="left-header"><h1>Đoạn chat</h1></div>
+            <div role="grid"><div role="row"><a href="/messages/t/1/"><img width="56" height="56" /><span>Alice</span></a></div></div>
+          </div></div>
+          <div id="main" role="main">Chat</div>
+        </div>
+      </div>
+    `;
+    Object.defineProperty(document.documentElement, 'clientHeight', {
+      value: 802,
+      configurable: true,
+    });
+    const outer = document.getElementById('outer')!;
+    const ctrl = createLeftSidebarController(document, {
+      isCollapsed: () => false,
+      onToggleCollapse: vi.fn(),
+    });
+    ctrl.start();
+    expect(outer.hasAttribute('data-mui-workspace-lock')).toBe(false);
+
+    outer.style.overflow = 'hidden';
+    ctrl.sync();
+    expect(outer.getAttribute('data-mui-workspace-lock')).toBe('full');
+
+    // once locked it stays locked: its own overflow now reads as clip, which must not undo the lock
+    outer.style.overflow = 'clip';
+    ctrl.sync();
+    expect(outer.getAttribute('data-mui-workspace-lock')).toBe('full');
+    ctrl.destroy();
+  });
+
+  it('automatically exits Messenger search mode (clicks Back button, sends Escape, blurs input) when collapsing the left sidebar', () => {
+    document.body.innerHTML = `
+      <div id="mount_0_0_fb" style="overflow: hidden;">
         <div id="workspace">
           <div id="nav" role="navigation" aria-label="Đoạn chat">
             <div class="left-header"><h1>Đoạn chat</h1></div>

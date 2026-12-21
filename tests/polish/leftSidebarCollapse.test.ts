@@ -807,7 +807,7 @@ describe('polish/leftSidebarController', () => {
     ctrl.destroy();
   });
 
-  it('locks a box that starts to scroll after the first pass, and keeps it locked', () => {
+  it('locks a box while it scrolls and lifts the lock when it stops (a post dialog was opened and closed)', () => {
     document.body.innerHTML = `
       <div id="mount_0_0_fb">
         <div id="outer">
@@ -836,8 +836,14 @@ describe('polish/leftSidebarController', () => {
     ctrl.sync();
     expect(outer.getAttribute('data-mui-workspace-lock')).toBe('full');
 
-    // once locked it stays locked: its own overflow now reads as clip, which must not undo the lock
-    outer.style.overflow = 'clip';
+    // Facebook gives the box overflow: visible again (a post dialog it opened was closed): the lock
+    // must come off, or it would clip the 56px that spill out of it and cut off the bottom of the chat
+    outer.style.overflow = 'visible';
+    ctrl.sync();
+    expect(outer.hasAttribute('data-mui-workspace-lock')).toBe(false);
+
+    // and it comes back when the box scrolls again
+    outer.style.overflow = 'hidden';
     ctrl.sync();
     expect(outer.getAttribute('data-mui-workspace-lock')).toBe('full');
     ctrl.destroy();

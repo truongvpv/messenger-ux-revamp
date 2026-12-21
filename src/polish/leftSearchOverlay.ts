@@ -357,8 +357,24 @@ export function createLeftSearchOverlayManager(): LeftSearchOverlayManager {
     // overflow: visible and lets the page below the top bar spill out of them (they are 100vh minus
     // the bar tall, and what sits inside starts under the bar). Clipping those cuts off the bottom
     // of the chat, composer included.
+    // Facebook switches some of these boxes to overflow: hidden while a post dialog is open and back
+    // to visible when it closes, so the answer is asked again every time. A box that is locked reads
+    // as clipped through our own rule, so its lock is lifted for the moment it takes to look.
+    const wasLocked = new Map<HTMLElement, string>();
+    for (const el of nextLocked) {
+      const lock = el.getAttribute('data-mui-workspace-lock');
+      if (lock !== null) {
+        wasLocked.set(el, lock);
+        el.removeAttribute('data-mui-workspace-lock');
+      }
+    }
+    const scrollable = new Set<HTMLElement>();
+    for (const el of nextLocked) if (canScroll(el)) scrollable.add(el);
+    for (const [el, lock] of wasLocked) {
+      if (scrollable.has(el)) el.setAttribute('data-mui-workspace-lock', lock);
+    }
     for (const el of Array.from(nextLocked)) {
-      if (!el.hasAttribute('data-mui-workspace-lock') && !canScroll(el)) nextLocked.delete(el);
+      if (!scrollable.has(el)) nextLocked.delete(el);
     }
 
     for (const el of nextLocked) {

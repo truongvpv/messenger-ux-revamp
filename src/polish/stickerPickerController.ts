@@ -4,6 +4,7 @@ import {
   type StickerStore,
 } from '../shared/stickerStore';
 import { findChatComposer } from './instantTypeController';
+import { armStickerSwap } from '../content/stickerBridge';
 import type { EncodedSticker } from '../shared/stickerImage';
 import {
   createDefaultEditorDeps,
@@ -18,6 +19,8 @@ export interface StickerPickerOptions {
   isEnabled: () => boolean;
   /** Defaults to the IndexedDB store. Tests pass the in-memory one. */
   store?: StickerStore;
+  /** In encrypted chats, send as a real sticker instead of a picture. Defaults to on. */
+  isRealStickerEnabled?: () => boolean;
   /** Decoding, encoding and drawing for the editor. Tests pass stubs because jsdom has no canvas. */
   editor?: StickerEditorDeps;
 }
@@ -59,6 +62,7 @@ const TEXT = {
     staged: 'Sticker đã vào ô soạn tin, nhấn Enter để gửi.',
     unsupported: 'Trình duyệt này không cho gửi ảnh vào ô soạn tin.',
     storageFailed: 'Không lưu được sticker.',
+    stickerFailed: 'Không gửi được sticker.',
   },
   en: {
     tab: 'Your stickers',
@@ -72,6 +76,7 @@ const TEXT = {
     staged: 'Sticker is in the message box, press Enter to send.',
     unsupported: "This browser can't put pictures in the message box.",
     storageFailed: "Couldn't save the sticker.",
+    stickerFailed: "Couldn't send the sticker.",
   },
 } as const;
 
@@ -513,6 +518,42 @@ export function createStickerPickerController(
       setTimeout(tick, SEND_POLL_MS);
     });
 
+  const isEncryptedThread = (): boolean => win.location.pathname.includes('/messages/e2ee/');
+
+  /** A sticker tile of the pack Messenger shows under ours: still in the page, only hidden. */
+  const findNativeStickerTile = (m: Mount): HTMLElement | null => {
+    for (const body of m.hidden) {
+      for (const el of body.querySelectorAll<HTMLElement>('[role="button"][aria-label]')) {
+        if (el.querySelector('img')) return el;
+      }
+    }
+    return null;
+  };
+
+  /**
+   * Sends the picture as a real sticker in an encrypted chat: arms the bridge so Messenger's own
+   * download of a sticker is answered with our picture, then taps a native sticker. Returns true when
+   * it took over the send, false when the caller should send a plain picture instead.
+   */
+  const sendAsRealSticker = async (record: StickerRecord): Promise<boolean> => {
+    const m = mount;
+    if (!m?.active) return false;
+    if (!(options.isRealStickerEnabled?.() ?? true) || !isEncryptedThread()) return false;
+    const tile = findNativeStickerTile(m);
+    if (!tile) return false;
+    const swap = await armStickerSwap(win, record.blob);
+    if (!swap) return false;
+    tile.click();
+    if (await swap.swapped) {
+      setStatus('');
+    } else {
+      swap.cancel();
+      setStatus(strings(doc).stickerFailed);
+    }
+    // The tap has happened, so never also paste the picture: that could send it twice.
+    return true;
+  };
+
   const sendSticker = async (record: StickerRecord): Promise<void> => {
     if (sending) return;
     const t = strings(doc);
@@ -533,6 +574,7 @@ export function createStickerPickerController(
     }
     sending = true;
     try {
+      if (await sendAsRealSticker(record)) return;
       composer.focus();
       composer.dispatchEvent(createPasteEvent(win, transfer));
       // Never send somebody's half-typed sentence along with the sticker.

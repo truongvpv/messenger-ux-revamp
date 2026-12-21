@@ -39,6 +39,8 @@ export interface PolishSettings {
   likeConfirm: boolean;
   /** Adds a "your stickers" tab to Messenger's sticker picker. */
   customStickers: boolean;
+  /** In encrypted chats, custom stickers go out as real stickers rather than pictures. */
+  realStickers: boolean;
   mediaLightbox: boolean;
   rightSidebarPreferredOpen: boolean | null;
   rightClickMenus: boolean;
@@ -64,6 +66,7 @@ export const DEFAULT_SETTINGS: PolishSettings = {
   enterForNewline: false,
   likeConfirm: true,
   customStickers: true,
+  realStickers: true,
   mediaLightbox: true,
   rightSidebarPreferredOpen: null,
   rightClickMenus: true,
@@ -185,6 +188,7 @@ function mergeSettings(raw: unknown): PolishSettings {
     likeConfirm: typeof obj.likeConfirm === 'boolean' ? obj.likeConfirm : defaults.likeConfirm,
     customStickers:
       typeof obj.customStickers === 'boolean' ? obj.customStickers : defaults.customStickers,
+    realStickers: typeof obj.realStickers === 'boolean' ? obj.realStickers : defaults.realStickers,
     mediaLightbox:
       typeof obj.mediaLightbox === 'boolean' ? obj.mediaLightbox : defaults.mediaLightbox,
     rightSidebarPreferredOpen:

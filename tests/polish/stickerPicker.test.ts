@@ -8,6 +8,7 @@ import {
   STICKER_TAB_ATTR,
   type StickerPickerController,
 } from '../../src/polish/stickerPickerController';
+import { STICKER_BRIDGE_TAG } from '../../src/content/stickerBridge';
 import type { StickerEditorDeps } from '../../src/polish/stickerEditor';
 import { stickerLibraryIconSvg } from '../../src/polish/stickerIcon';
 import { createPixelImage, type PixelImage } from '../../src/shared/stickerImage';
@@ -430,6 +431,168 @@ describe('polish/stickerPickerController', () => {
       q('.mui-st-del').click();
       await flush();
       expect(await store.list()).toHaveLength(1);
+    });
+  });
+
+  describe('real stickers in encrypted chats', () => {
+    let armMessages: Array<{ id: string; blob: Blob }>;
+    let disarmed: string[];
+    let nativeClicks: number;
+    let bridge: { ok: boolean; swapOnClick: boolean };
+
+    const post = (data: Record<string, unknown>): void => {
+      setTimeout(() => {
+        const event = new MessageEvent('message', {
+          data: { [STICKER_BRIDGE_TAG]: true, ...data },
+        });
+        Object.defineProperty(event, 'source', { value: window });
+        window.dispatchEvent(event);
+      }, 0);
+    };
+
+    const openEncrypted = async (
+      start: (c: StickerPickerController) => void = (c) => c.start(),
+      withTile = true,
+    ): Promise<void> => {
+      await store.add({ blob: new Blob(['x'], { type: 'image/png' }), width: 64, height: 64 });
+      ctrl = createStickerPickerController(document, {
+        isEnabled: () => enabled,
+        store,
+        editor: editorDeps,
+        ...(realEnabled === null ? {} : { isRealStickerEnabled: () => realEnabled! }),
+      });
+      start(ctrl);
+      await openPopup();
+      if (withTile) {
+        q('#native-grid').insertAdjacentHTML(
+          'beforeend',
+          '<div role="button" tabindex="0" id="native-tile" aria-label="Wave sticker"><img alt="" /></div>',
+        );
+        q('#native-tile').addEventListener('click', () => {
+          nativeClicks += 1;
+          if (bridge.swapOnClick)
+            post({ type: 'swapped', id: armMessages[armMessages.length - 1].id });
+        });
+      }
+      q(`[${STICKER_TAB_ATTR}]`).click();
+      await flush();
+    };
+
+    let realEnabled: boolean | null;
+
+    beforeEach(() => {
+      armMessages = [];
+      disarmed = [];
+      nativeClicks = 0;
+      realEnabled = null;
+      bridge = { ok: true, swapOnClick: true };
+      window.history.pushState({}, '', '/messages/e2ee/t/1/');
+      vi.spyOn(window, 'postMessage').mockImplementation(((data: Record<string, unknown>) => {
+        if (data?.[STICKER_BRIDGE_TAG] !== true) return;
+        if (data.type === 'arm') {
+          armMessages.push({ id: String(data.id), blob: data.blob as Blob });
+          post({ type: 'armed', id: data.id, ok: bridge.ok });
+        } else if (data.type === 'disarm') {
+          disarmed.push(String(data.id));
+        }
+      }) as typeof window.postMessage);
+    });
+
+    afterEach(() => {
+      window.history.pushState({}, '', '/');
+    });
+
+    it('answers the download of a native sticker with our picture instead of pasting a photo', async () => {
+      await openEncrypted();
+      let pastes = 0;
+      q('#composer').addEventListener('paste', () => (pastes += 1));
+
+      q('.mui-st-item').click();
+      await vi.advanceTimersByTimeAsync(50);
+
+      expect(armMessages).toHaveLength(1);
+      expect(armMessages[0].blob.type).toBe('image/png');
+      expect(nativeClicks).toBe(1);
+      expect(pastes).toBe(0);
+      expect(q('.mui-st-status').textContent).toBe('');
+      expect(disarmed).toHaveLength(0);
+    });
+
+    it('falls back to a pasted picture when the page cannot do the swap', async () => {
+      bridge.ok = false;
+      await openEncrypted();
+      let pastes = 0;
+      q('#composer').addEventListener('paste', () => (pastes += 1));
+
+      q('.mui-st-item').click();
+      await vi.advanceTimersByTimeAsync(50);
+
+      expect(nativeClicks).toBe(0);
+      expect(pastes).toBe(1);
+    });
+
+    it('sends a picture in chats that are not encrypted', async () => {
+      window.history.pushState({}, '', '/messages/t/1/');
+      await openEncrypted();
+      let pastes = 0;
+      q('#composer').addEventListener('paste', () => (pastes += 1));
+
+      q('.mui-st-item').click();
+      await vi.advanceTimersByTimeAsync(50);
+
+      expect(armMessages).toHaveLength(0);
+      expect(nativeClicks).toBe(0);
+      expect(pastes).toBe(1);
+    });
+
+    it('sends a picture when the real-sticker setting is off', async () => {
+      realEnabled = false;
+      await openEncrypted();
+      let pastes = 0;
+      q('#composer').addEventListener('paste', () => (pastes += 1));
+
+      q('.mui-st-item').click();
+      await vi.advanceTimersByTimeAsync(50);
+
+      expect(armMessages).toHaveLength(0);
+      expect(pastes).toBe(1);
+    });
+
+    it('sends a picture when there is no native sticker to tap', async () => {
+      await openEncrypted((c) => c.start(), false);
+      let pastes = 0;
+      q('#composer').addEventListener('paste', () => (pastes += 1));
+
+      q('.mui-st-item').click();
+      await vi.advanceTimersByTimeAsync(50);
+
+      expect(armMessages).toHaveLength(0);
+      expect(pastes).toBe(1);
+    });
+
+    it('does not paste a second copy when the swap never happens', async () => {
+      bridge.swapOnClick = false;
+      await openEncrypted();
+      let pastes = 0;
+      q('#composer').addEventListener('paste', () => (pastes += 1));
+
+      q('.mui-st-item').click();
+      await vi.advanceTimersByTimeAsync(4600);
+
+      expect(nativeClicks).toBe(1);
+      expect(pastes).toBe(0);
+      expect(disarmed).toHaveLength(1);
+      expect(q('.mui-st-status').textContent).toContain('Không gửi được sticker');
+    });
+
+    it('can send again after a swap', async () => {
+      await openEncrypted();
+      q('.mui-st-item').click();
+      await vi.advanceTimersByTimeAsync(50);
+      q('.mui-st-item').click();
+      await vi.advanceTimersByTimeAsync(50);
+      expect(nativeClicks).toBe(2);
+      expect(armMessages).toHaveLength(2);
     });
   });
 

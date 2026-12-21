@@ -418,6 +418,7 @@ export function createPolishController(doc: Document = document): PolishControll
 
     stickerPickerController = createStickerPickerController(doc, {
       isEnabled: () => settings.enabled && settings.customStickers,
+      isRealStickerEnabled: () => settings.realStickers,
     });
     stickerPickerController.start();
 

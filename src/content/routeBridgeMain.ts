@@ -1,3 +1,5 @@
+import { installStickerBridge } from './stickerBridge';
+
 (function installRouteBridge() {
   const EVENT_NAME = 'mui-plus:route-change';
   const FLAG = '__muiPlusRouteBridgeInstalled';
@@ -29,3 +31,5 @@
     nav.addEventListener('navigatesuccess', notify);
   }
 })();
+
+installStickerBridge();

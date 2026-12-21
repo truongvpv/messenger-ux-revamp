@@ -888,6 +888,16 @@ export const PopupApp: FunctionComponent<PopupAppProps> = ({
             />
 
             <MiniToggleRow
+              label="Real stickers in encrypted chats"
+              description="Send your stickers as real stickers in end-to-end encrypted chats. Other chats get a picture."
+              checked={settings.realStickers}
+              disabled={controlsDisabled || !settings.customStickers}
+              onChange={(realStickers) => update({ realStickers })}
+              onHoverStart={startHoverTip}
+              onHoverEnd={clearHoverTip}
+            />
+
+            <MiniToggleRow
               label="Right-click menus"
               description="Right-click chats for '...' menu or messages for reactions (Shift+Right-Click for browser menu)."
               checked={settings.rightClickMenus}

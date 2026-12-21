@@ -452,13 +452,29 @@ test.describe('custom stickers', () => {
         send.addEventListener('click', () => (w.__sent += 1));
         main.appendChild(send);
       });
+      // What Messenger does when a sticker is tapped in an encrypted chat: download its picture.
+      document.addEventListener('click', (event) => {
+        if (!(event.target as Element).closest('#native-tile')) return;
+        const w2 = window as unknown as { __got?: unknown; __gotError?: string };
+        window
+          .fetch('https://scontent.test.fbcdn.net/v/t39/sticker.webp', {})
+          .then(async (r) => {
+            const b = await r.blob();
+            w2.__got = {
+              type: b.type,
+              size: b.size,
+              head: Array.from(new Uint8Array(await b.arrayBuffer()).slice(0, 4)),
+            };
+          })
+          .catch((e) => (w2.__gotError = String(e)));
+      });
       document.getElementById('sticker-btn')!.addEventListener('click', () => {
         if (document.getElementById('popup')) return;
         document.body.insertAdjacentHTML(
           'beforeend',
           `<div id="popup" role="dialog" style="position:fixed;left:20px;bottom:80px;width:360px;background:#242526;color:#fff">
             <div class="head"><div role="tablist"><div role="tab" aria-selected="true">A</div><div role="tab">B</div></div></div>
-            <div id="native-grid" style="height:480px"><img alt="" src="data:," /><img alt="" src="data:," /><img alt="" src="data:," /></div>
+            <div id="native-grid" style="height:480px"><div role="button" tabindex="0" id="native-tile" aria-label="Wave sticker"><img alt="" src="data:," /></div><img alt="" src="data:," /><img alt="" src="data:," /><img alt="" src="data:," /></div>
           </div>`,
         );
       });
@@ -587,6 +603,83 @@ test.describe('custom stickers', () => {
     expect(size.h).toBeLessThan(200);
     expect(size.w).toBeGreaterThan(60);
     expect(size.corner).toEqual([255, 255, 255, 255]); // Original keeps the white background
+  });
+
+  /** Makes one sticker through the editor, then taps it in the library. */
+  async function addOneAndTap(page: Page): Promise<void> {
+    await page.click('#sticker-btn');
+    await page.locator('[data-mui-sticker-tab]').click();
+    await page.setInputFiles('[data-mui-sticker-input]', {
+      name: 'photo.png',
+      mimeType: 'image/png',
+      buffer: await photo(page),
+    });
+    await page.locator('[data-mode="cutout"]').click();
+    await page.locator('.mui-se [data-act="done"]').click();
+    await expect(page.locator('.mui-st-item')).toHaveCount(1);
+    await page.locator('.mui-st-item').click();
+  }
+
+  async function openEncryptedChat(withGate: boolean): Promise<Page> {
+    const page = await context.newPage();
+    await page.addInitScript((gate) => {
+      // What Messenger's page offers: its module loader, asked for the "receiver fetches" switch.
+      if (gate) {
+        (window as unknown as { require: unknown }).require = (name: string) =>
+          name === 'gkx' ? () => false : undefined;
+      }
+    }, withGate);
+    await page.goto('https://www.facebook.com/messages/e2ee/t/1/');
+    await expect(root(page)).toHaveAttribute('data-mui-plus', 'on');
+    await addStickerPicker(page);
+    return page;
+  }
+
+  test('in an encrypted chat the picture is handed to Messenger as the sticker it downloads', async () => {
+    const page = await openEncryptedChat(true);
+    await addOneAndTap(page);
+
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { __got?: unknown }).__got))
+      .toBeTruthy();
+    const got = await page.evaluate(
+      () => (window as unknown as { __got: { type: string; size: number; head: number[] } }).__got,
+    );
+    expect(got.type).toBe('image/png');
+    expect(got.head).toEqual([137, 80, 78, 71]); // our PNG, not the sticker from the CDN
+    expect(got.size).toBeGreaterThan(100);
+    // and nothing was pasted into the composer as a photo
+    expect(
+      await page.evaluate(() => (window as unknown as { __pasted: unknown[] }).__pasted.length),
+    ).toBe(0);
+  });
+
+  test('the same tap only swaps once: the next download is left alone', async () => {
+    const page = await openEncryptedChat(true);
+    await addOneAndTap(page);
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { __got?: unknown }).__got))
+      .toBeTruthy();
+    const error = await page.evaluate(() =>
+      window
+        .fetch('https://scontent.test.fbcdn.net/v/t39/other.webp', {})
+        .then(() => 'answered')
+        .catch(() => 'real network call'),
+    );
+    expect(error).toBe('real network call'); // not answered with our picture
+  });
+
+  test('without the switch Messenger exposes, the picture is pasted as a photo instead', async () => {
+    const page = await openEncryptedChat(false);
+    await addOneAndTap(page);
+    await expect
+      .poll(() =>
+        page.evaluate(() => (window as unknown as { __pasted: unknown[] }).__pasted.length),
+      )
+      .toBe(1);
+    expect(
+      await page.evaluate(() => (window as unknown as { __got?: unknown }).__got),
+    ).toBeUndefined();
   });
 
   test('Cancel leaves the library empty', async () => {

@@ -395,3 +395,131 @@ test.describe('settings dialog', () => {
     await expect(root(page)).toHaveAttribute('data-mui-privacy', 'on', { timeout: 6_000 });
   });
 });
+
+test.describe('custom stickers', () => {
+  /** A white photo with a red square, as a PNG: the plain background should be cut away. */
+  const photo = async (page: Page): Promise<Buffer> => {
+    const base64 = await page.evaluate(() => {
+      const c = document.createElement('canvas');
+      c.width = 200;
+      c.height = 160;
+      const ctx = c.getContext('2d')!;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, 200, 160);
+      ctx.fillStyle = '#d81e1e';
+      ctx.fillRect(60, 40, 80, 80);
+      return c.toDataURL('image/png').split(',')[1];
+    });
+    return Buffer.from(base64, 'base64');
+  };
+
+  /** Adds what Messenger has around a sticker: the composer button, the picker and a paste target. */
+  async function addStickerPicker(page: Page): Promise<void> {
+    await page.evaluate(() => {
+      document.documentElement.lang = 'en';
+      const main = document.querySelector('[role="main"]')!;
+      main.insertAdjacentHTML(
+        'beforeend',
+        '<div role="button" tabindex="0" id="sticker-btn" aria-label="Choose a sticker">S</div>',
+      );
+      const w = window as unknown as {
+        __pasted: Array<{ type: string; size: number }>;
+        __sent: number;
+      };
+      w.__pasted = [];
+      w.__sent = 0;
+      document.querySelector('[role="textbox"]')!.addEventListener('paste', (event) => {
+        for (const f of (event as ClipboardEvent).clipboardData?.files ?? []) {
+          w.__pasted.push({ type: f.type, size: f.size });
+        }
+        const send = document.createElement('div');
+        send.setAttribute('role', 'button');
+        send.setAttribute('aria-label', 'Press enter to send');
+        send.addEventListener('click', () => (w.__sent += 1));
+        main.appendChild(send);
+      });
+      document.getElementById('sticker-btn')!.addEventListener('click', () => {
+        if (document.getElementById('popup')) return;
+        document.body.insertAdjacentHTML(
+          'beforeend',
+          `<div id="popup" role="dialog" style="position:fixed;left:20px;bottom:80px;width:360px;background:#242526;color:#fff">
+            <div class="head"><div role="tablist"><div role="tab" aria-selected="true">A</div><div role="tab">B</div></div></div>
+            <div id="native-grid"><img alt="" src="data:," /><img alt="" src="data:," /><img alt="" src="data:," /></div>
+          </div>`,
+        );
+      });
+    });
+  }
+
+  test('adds a sticker from a photo, keeps it, and sends it into the composer', async () => {
+    const page = await openMessenger();
+    await expect(root(page)).toHaveAttribute('data-mui-plus', 'on');
+    await addStickerPicker(page);
+
+    await page.click('#sticker-btn');
+    const tab = page.locator('[data-mui-sticker-tab]');
+    await expect(tab).toBeVisible();
+    await expect(page.locator('#packs, [role="tablist"]').first()).toContainText('A');
+    await tab.click();
+    await expect(page.locator('#native-grid')).toBeHidden();
+    await expect(page.locator('.mui-st-add')).toBeVisible();
+
+    await page.setInputFiles('[data-mui-sticker-input]', {
+      name: 'photo.png',
+      mimeType: 'image/png',
+      buffer: await photo(page),
+    });
+    const item = page.locator('.mui-st-item img');
+    await expect(item).toHaveCount(1);
+    await expect
+      .poll(() => item.evaluate((img: HTMLImageElement) => img.naturalWidth))
+      .toBeGreaterThan(80);
+
+    // The cut-out has a see-through corner and a white outline right next to the red square.
+    const pixels = await item.evaluate((img: HTMLImageElement) => {
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth;
+      c.height = img.naturalHeight;
+      const ctx = c.getContext('2d')!;
+      ctx.drawImage(img, 0, 0);
+      const at = (x: number, y: number) => Array.from(ctx.getImageData(x, y, 1, 1).data);
+      return {
+        corner: at(0, 0),
+        centre: at(Math.floor(c.width / 2), Math.floor(c.height / 2)),
+        w: c.width,
+        h: c.height,
+      };
+    });
+    expect(pixels.corner[3]).toBe(0);
+    expect(pixels.centre.slice(0, 3)).toEqual([216, 30, 30]);
+    expect(pixels.w).toBeLessThan(120); // trimmed from 200px wide down to the square plus its outline
+
+    // Closing and reopening the picker reads the sticker back from IndexedDB.
+    await page.evaluate(() => document.getElementById('popup')?.remove());
+    await page.click('#sticker-btn');
+    await page.locator('[data-mui-sticker-tab]').click();
+    await expect(page.locator('.mui-st-item img')).toHaveCount(1);
+
+    await page.locator('.mui-st-item').click();
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { __sent: number }).__sent))
+      .toBe(1);
+    const pasted = await page.evaluate(
+      () => (window as unknown as { __pasted: Array<{ type: string; size: number }> }).__pasted,
+    );
+    expect(pasted).toHaveLength(1);
+    expect(pasted[0].type).toBe('image/png');
+    expect(pasted[0].size).toBeGreaterThan(100);
+  });
+
+  test('does not add the tab when the setting is off', async () => {
+    await saveSettings({ customStickers: false });
+    const page = await openMessenger();
+    await expect(root(page)).toHaveAttribute('data-mui-plus', 'on');
+    await addStickerPicker(page);
+    await page.click('#sticker-btn');
+    await expect(page.locator('#popup')).toBeVisible();
+    await page.waitForTimeout(400);
+    await expect(page.locator('[data-mui-sticker-tab]')).toHaveCount(0);
+  });
+});

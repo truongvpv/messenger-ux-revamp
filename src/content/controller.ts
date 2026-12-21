@@ -41,6 +41,10 @@ import {
 } from '../polish/settingsModalController';
 import { createSidebarController, type SidebarController } from '../polish/sidebarController';
 import {
+  createStickerPickerController,
+  type StickerPickerController,
+} from '../polish/stickerPickerController';
+import {
   createThreadShortcutController,
   type ThreadShortcutController,
 } from '../polish/threadShortcutController';
@@ -103,6 +107,7 @@ export function createPolishController(doc: Document = document): PolishControll
   let likeConfirmController: LikeConfirmController | null = null;
   let mediaLightboxController: MediaLightboxController | null = null;
   let privacyShieldController: PrivacyShieldController | null = null;
+  let stickerPickerController: StickerPickerController | null = null;
   let sidebarController: SidebarController | null = null;
   let settingsModalController: SettingsModalController | null = null;
   let observer: MutationObserver | null = null;
@@ -271,6 +276,7 @@ export function createPolishController(doc: Document = document): PolishControll
     topBarController?.sync();
     privacyShieldController?.sync();
     mediaLightboxController?.sync();
+    stickerPickerController?.sync();
     chatRowEnhancer?.sync();
     leftSidebarController?.sync();
     railTooltipController?.sync();
@@ -314,6 +320,8 @@ export function createPolishController(doc: Document = document): PolishControll
     mediaLightboxController = null;
     privacyShieldController?.destroy();
     privacyShieldController = null;
+    stickerPickerController?.destroy();
+    stickerPickerController = null;
     sidebarController?.destroy();
     sidebarController = null;
     if (taggedMsgStream) {
@@ -407,6 +415,11 @@ export function createPolishController(doc: Document = document): PolishControll
       },
     });
     privacyShieldController.start();
+
+    stickerPickerController = createStickerPickerController(doc, {
+      isEnabled: () => settings.enabled && settings.customStickers,
+    });
+    stickerPickerController.start();
 
     sidebarController = createSidebarController(doc, () => settings, {
       getPreferredOpen: () => settings.rightSidebarPreferredOpen,

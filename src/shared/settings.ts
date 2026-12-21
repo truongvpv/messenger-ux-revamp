@@ -37,6 +37,8 @@ export interface PolishSettings {
   instantType: boolean;
   enterForNewline: boolean;
   likeConfirm: boolean;
+  /** Adds a "your stickers" tab to Messenger's sticker picker. */
+  customStickers: boolean;
   mediaLightbox: boolean;
   rightSidebarPreferredOpen: boolean | null;
   rightClickMenus: boolean;
@@ -61,6 +63,7 @@ export const DEFAULT_SETTINGS: PolishSettings = {
   instantType: true,
   enterForNewline: false,
   likeConfirm: true,
+  customStickers: true,
   mediaLightbox: true,
   rightSidebarPreferredOpen: null,
   rightClickMenus: true,
@@ -180,6 +183,8 @@ function mergeSettings(raw: unknown): PolishSettings {
     enterForNewline:
       typeof obj.enterForNewline === 'boolean' ? obj.enterForNewline : defaults.enterForNewline,
     likeConfirm: typeof obj.likeConfirm === 'boolean' ? obj.likeConfirm : defaults.likeConfirm,
+    customStickers:
+      typeof obj.customStickers === 'boolean' ? obj.customStickers : defaults.customStickers,
     mediaLightbox:
       typeof obj.mediaLightbox === 'boolean' ? obj.mediaLightbox : defaults.mediaLightbox,
     rightSidebarPreferredOpen:

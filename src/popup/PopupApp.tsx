@@ -878,6 +878,16 @@ export const PopupApp: FunctionComponent<PopupAppProps> = ({
             />
 
             <MiniToggleRow
+              label="Custom stickers"
+              description="Adds a tab to Messenger's sticker picker with your own stickers. Add a picture with +, tap a sticker to send it."
+              checked={settings.customStickers}
+              disabled={controlsDisabled}
+              onChange={(customStickers) => update({ customStickers })}
+              onHoverStart={startHoverTip}
+              onHoverEnd={clearHoverTip}
+            />
+
+            <MiniToggleRow
               label="Right-click menus"
               description="Right-click chats for '...' menu or messages for reactions (Shift+Right-Click for browser menu)."
               checked={settings.rightClickMenus}

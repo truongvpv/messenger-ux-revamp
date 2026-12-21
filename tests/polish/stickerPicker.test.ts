@@ -1,0 +1,392 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import {
+  createStickerPickerController,
+  findStickerButtonFromTarget,
+  STICKER_HIDDEN_ATTR,
+  STICKER_PANEL_ATTR,
+  STICKER_STYLE_ID,
+  STICKER_TAB_ATTR,
+  type StickerPickerController,
+} from '../../src/polish/stickerPickerController';
+import { stickerLibraryIconSvg } from '../../src/polish/stickerIcon';
+import { createMemoryStickerStore, type StickerStore } from '../../src/shared/stickerStore';
+
+class FakeDataTransfer {
+  files: File[] = [];
+  items = { add: (file: File) => void this.files.push(file) };
+}
+
+const PAGE = `
+  <div role="main">
+    <div role="grid"><div role="row">Hello</div></div>
+    <div class="composer-bar">
+      <div role="textbox" contenteditable="true" id="composer"></div>
+      <div role="button" id="sticker-btn" aria-label="Chọn nhãn dán"><svg></svg></div>
+      <div role="button" id="gif-btn" aria-label="Chọn file GIF">GIF</div>
+    </div>
+  </div>
+`;
+
+const POPUP = `
+  <div id="popup" role="dialog">
+    <div class="picker-head">
+      <button type="button" aria-label="Tìm kiếm nhãn dán">s</button>
+      <div role="tablist" id="packs">
+        <div role="tab" id="pack-a" aria-selected="true"><img alt="a" /></div>
+        <div role="tab" id="pack-b" aria-selected="false"><img alt="b" /></div>
+      </div>
+      <button type="button" aria-label="Thêm">+</button>
+    </div>
+    <div id="native-grid">
+      <img alt="1" /><img alt="2" /><img alt="3" /><img alt="4" />
+    </div>
+  </div>
+`;
+
+const png = (name = 'a.png'): File =>
+  new File([new Uint8Array([1, 2, 3])], name, { type: 'image/png' });
+
+async function flush(): Promise<void> {
+  await vi.advanceTimersByTimeAsync(80);
+}
+
+describe('polish/stickerPickerController', () => {
+  let ctrl: StickerPickerController | null = null;
+  let enabled = true;
+  let store: StickerStore;
+  const processFile = vi.fn(async () => ({
+    blob: new Blob(['x'], { type: 'image/png' }),
+    width: 64,
+    height: 64,
+  }));
+
+  const q = <T extends HTMLElement = HTMLElement>(sel: string): T => {
+    const el = document.querySelector<T>(sel);
+    if (!el) throw new Error(`missing ${sel}`);
+    return el;
+  };
+
+  const openPopup = async (): Promise<void> => {
+    q('#sticker-btn').click();
+    document.body.insertAdjacentHTML('beforeend', POPUP);
+    await flush();
+  };
+
+  const boot = (): void => {
+    ctrl = createStickerPickerController(document, {
+      isEnabled: () => enabled,
+      store,
+      processFile,
+    });
+    ctrl.start();
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    enabled = true;
+    store = createMemoryStickerStore();
+    document.documentElement.lang = 'vi';
+    document.body.innerHTML = PAGE;
+    (window as unknown as { DataTransfer: unknown }).DataTransfer = FakeDataTransfer;
+    URL.createObjectURL = vi.fn(() => 'blob:sticker');
+    URL.revokeObjectURL = vi.fn();
+  });
+
+  afterEach(() => {
+    ctrl?.destroy();
+    ctrl = null;
+    delete (window as unknown as { DataTransfer?: unknown }).DataTransfer;
+    vi.useRealTimers();
+    document.body.innerHTML = '';
+  });
+
+  it('finds the composer sticker button but not the GIF button', () => {
+    expect(findStickerButtonFromTarget(document, q('#sticker-btn').querySelector('svg'))).toBe(
+      q('#sticker-btn'),
+    );
+    expect(findStickerButtonFromTarget(document, q('#gif-btn'))).toBeNull();
+  });
+
+  it('adds a tab as the first pack of the open sticker picker', async () => {
+    boot();
+    await openPopup();
+    const tab = q(`[${STICKER_TAB_ATTR}]`);
+    expect(tab.parentElement).toBe(q('#packs'));
+    expect(q('#packs').firstElementChild).toBe(tab);
+    expect(tab.getAttribute('role')).toBe('tab');
+    expect(tab.getAttribute('aria-selected')).toBe('false');
+    expect(tab.querySelector('svg')).not.toBeNull();
+    expect(document.getElementById(STICKER_STYLE_ID)).not.toBeNull();
+  });
+
+  it('adds nothing unless the sticker button was clicked first', async () => {
+    boot();
+    document.body.insertAdjacentHTML('beforeend', POPUP);
+    await flush();
+    expect(document.querySelector(`[${STICKER_TAB_ATTR}]`)).toBeNull();
+  });
+
+  it('ignores tab rows in the navigation column', async () => {
+    boot();
+    q('#sticker-btn').click();
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      `<div role="navigation"><div><div role="tablist"><div role="tab">Inbox</div></div></div>
+        <div><img /><img /><img /></div></div>`,
+    );
+    await flush();
+    expect(document.querySelector(`[${STICKER_TAB_ATTR}]`)).toBeNull();
+  });
+
+  it('does nothing while the setting is off', async () => {
+    enabled = false;
+    boot();
+    await openPopup();
+    expect(document.querySelector(`[${STICKER_TAB_ATTR}]`)).toBeNull();
+  });
+
+  it('opening the tab hides the native grid and shows an add tile first', async () => {
+    boot();
+    await openPopup();
+    q(`[${STICKER_TAB_ATTR}]`).click();
+    await flush();
+
+    expect(q('#native-grid').hasAttribute(STICKER_HIDDEN_ATTR)).toBe(true);
+    const panel = q(`[${STICKER_PANEL_ATTR}]`);
+    expect(panel.previousElementSibling).toBe(q('.picker-head'));
+    const grid = panel.querySelector('.mui-st-grid')!;
+    expect(grid.firstElementChild?.classList.contains('mui-st-add')).toBe(true);
+    expect(grid.children).toHaveLength(1);
+    expect(panel.textContent).toContain('Chưa có sticker nào');
+    expect(q(`[${STICKER_TAB_ATTR}]`).getAttribute('aria-selected')).toBe('true');
+    expect(q('#pack-a').hasAttribute('data-mui-sticker-dim')).toBe(true);
+  });
+
+  it('picking a native pack brings the native grid back', async () => {
+    boot();
+    await openPopup();
+    q(`[${STICKER_TAB_ATTR}]`).click();
+    await flush();
+    q('#pack-b').click();
+    await flush();
+
+    expect(q('#native-grid').hasAttribute(STICKER_HIDDEN_ATTR)).toBe(false);
+    expect(document.querySelector(`[${STICKER_PANEL_ATTR}]`)).toBeNull();
+    expect(q(`[${STICKER_TAB_ATTR}]`).getAttribute('aria-selected')).toBe('false');
+    expect(q('#pack-a').hasAttribute('data-mui-sticker-dim')).toBe(false);
+  });
+
+  it('clicking the custom tab again also gives the native grid back', async () => {
+    boot();
+    await openPopup();
+    const tab = q(`[${STICKER_TAB_ATTR}]`);
+    tab.click();
+    await flush();
+    tab.click();
+    await flush();
+    expect(q('#native-grid').hasAttribute(STICKER_HIDDEN_ATTR)).toBe(false);
+  });
+
+  it('adds a picked picture to the grid, newest right after the add tile', async () => {
+    boot();
+    await openPopup();
+    q(`[${STICKER_TAB_ATTR}]`).click();
+    await flush();
+
+    const input = q<HTMLInputElement>('[data-mui-sticker-input]');
+    Object.defineProperty(input, 'files', { value: [png('one.png')], configurable: true });
+    input.dispatchEvent(new Event('change'));
+    await flush();
+
+    expect(processFile).toHaveBeenCalledTimes(1);
+    expect(await store.list()).toHaveLength(1);
+    const grid = q('.mui-st-grid');
+    expect(grid.children).toHaveLength(2);
+    expect(grid.children[1].querySelector('img')?.getAttribute('src')).toBe('blob:sticker');
+    expect(document.querySelector('.mui-st-empty')).toBeNull();
+  });
+
+  it('skips files that are not pictures', async () => {
+    boot();
+    await openPopup();
+    q(`[${STICKER_TAB_ATTR}]`).click();
+    await flush();
+    const input = q<HTMLInputElement>('[data-mui-sticker-input]');
+    const text = new File(['hi'], 'a.txt', { type: 'text/plain' });
+    Object.defineProperty(input, 'files', { value: [text], configurable: true });
+    input.dispatchEvent(new Event('change'));
+    await flush();
+    expect(processFile).not.toHaveBeenCalled();
+  });
+
+  it('tells the user when a picture cannot be made into a sticker', async () => {
+    processFile.mockRejectedValueOnce(new Error('bad'));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    boot();
+    await openPopup();
+    q(`[${STICKER_TAB_ATTR}]`).click();
+    await flush();
+    const input = q<HTMLInputElement>('[data-mui-sticker-input]');
+    Object.defineProperty(input, 'files', { value: [png()], configurable: true });
+    input.dispatchEvent(new Event('change'));
+    await flush();
+    expect(q('.mui-st-status').textContent).toContain('Không tạo được sticker');
+    expect(await store.list()).toHaveLength(0);
+  });
+
+  describe('with a sticker in the library', () => {
+    const openLibrary = async (): Promise<void> => {
+      await store.add({ blob: new Blob(['x'], { type: 'image/png' }), width: 64, height: 64 });
+      boot();
+      await openPopup();
+      q(`[${STICKER_TAB_ATTR}]`).click();
+      await flush();
+    };
+
+    it('pastes the sticker into the composer and presses send', async () => {
+      await openLibrary();
+      const composer = q('#composer');
+      const pasted: File[] = [];
+      composer.addEventListener('paste', (event) => {
+        const data = (event as unknown as { clipboardData: FakeDataTransfer }).clipboardData;
+        pasted.push(...data.files);
+        // Messenger shows its send button once an attachment is staged.
+        q('.composer-bar').insertAdjacentHTML(
+          'beforeend',
+          '<div role="button" id="send-btn" aria-label="Nhấn Enter để gửi">➤</div>',
+        );
+      });
+      const sendClick = vi.fn();
+
+      q('.mui-st-item').click();
+      await vi.advanceTimersByTimeAsync(10);
+      expect(pasted).toHaveLength(1);
+      expect(pasted[0].type).toBe('image/png');
+      expect(pasted[0].name).toMatch(/\.png$/);
+
+      q('.composer-bar').addEventListener('click', sendClick);
+      await vi.advanceTimersByTimeAsync(400);
+      expect(sendClick).toHaveBeenCalledTimes(1);
+      expect(q('.mui-st-status').textContent).toBe('');
+    });
+
+    it('leaves the sticker staged when the user had typed a message', async () => {
+      await openLibrary();
+      const composer = q('#composer');
+      composer.textContent = 'đang gõ dở';
+      const sendClick = vi.fn();
+      composer.addEventListener('paste', () => {
+        q('.composer-bar').insertAdjacentHTML(
+          'beforeend',
+          '<div role="button" id="send-btn" aria-label="Nhấn Enter để gửi">➤</div>',
+        );
+      });
+      q('.composer-bar').addEventListener('click', sendClick);
+
+      q('.mui-st-item').click();
+      await vi.advanceTimersByTimeAsync(600);
+      expect(sendClick).not.toHaveBeenCalled();
+      expect(q('.mui-st-status').textContent).toContain('nhấn Enter để gửi');
+    });
+
+    it('says so when the send button never appears', async () => {
+      await openLibrary();
+      q('.mui-st-item').click();
+      await vi.advanceTimersByTimeAsync(6000);
+      expect(q('.mui-st-status').textContent).toContain('nhấn Enter để gửi');
+    });
+
+    it('needs two taps on the cross to delete a sticker', async () => {
+      await openLibrary();
+      q('.mui-st-del').click();
+      await flush();
+      expect(await store.list()).toHaveLength(1);
+      expect(q('.mui-st-del').getAttribute('data-armed')).toBe('true');
+
+      q('.mui-st-del').click();
+      await flush();
+      expect(await store.list()).toHaveLength(0);
+      expect(document.querySelector('.mui-st-item')).toBeNull();
+    });
+
+    it('does not delete when the second tap comes too late', async () => {
+      await openLibrary();
+      q('.mui-st-del').click();
+      await vi.advanceTimersByTimeAsync(2500);
+      expect(q('.mui-st-del').hasAttribute('data-armed')).toBe(false);
+      q('.mui-st-del').click();
+      await flush();
+      expect(await store.list()).toHaveLength(1);
+    });
+  });
+
+  it('says it cannot send when no chat is open', async () => {
+    await store.add({ blob: new Blob(['x'], { type: 'image/png' }), width: 1, height: 1 });
+    document.querySelector('#composer')?.remove();
+    boot();
+    await openPopup();
+    q(`[${STICKER_TAB_ATTR}]`).click();
+    await flush();
+    q('.mui-st-item').click();
+    await flush();
+    expect(q('.mui-st-status').textContent).toContain('mở một cuộc trò chuyện');
+  });
+
+  it('puts the tab back when the picker redraws its row', async () => {
+    boot();
+    await openPopup();
+    q(`[${STICKER_TAB_ATTR}]`).remove();
+    await flush();
+    expect(document.querySelectorAll(`[${STICKER_TAB_ATTR}]`)).toHaveLength(1);
+  });
+
+  it('cleans up when the picker closes', async () => {
+    boot();
+    await openPopup();
+    q(`[${STICKER_TAB_ATTR}]`).click();
+    await flush();
+    q('#popup').remove();
+    await flush();
+    expect(document.querySelector(`[${STICKER_TAB_ATTR}]`)).toBeNull();
+    expect(document.querySelector(`[${STICKER_PANEL_ATTR}]`)).toBeNull();
+  });
+
+  it('adds the tab again the next time the picker opens', async () => {
+    boot();
+    await openPopup();
+    q('#popup').remove();
+    await flush();
+    await openPopup();
+    expect(document.querySelectorAll(`[${STICKER_TAB_ATTR}]`)).toHaveLength(1);
+  });
+
+  it('removes its tab and styles when switched off, and when destroyed', async () => {
+    boot();
+    await openPopup();
+    q(`[${STICKER_TAB_ATTR}]`).click();
+    await flush();
+
+    enabled = false;
+    ctrl?.sync();
+    expect(document.querySelector(`[${STICKER_TAB_ATTR}]`)).toBeNull();
+    expect(q('#native-grid').hasAttribute(STICKER_HIDDEN_ATTR)).toBe(false);
+
+    ctrl?.destroy();
+    ctrl = null;
+    expect(document.getElementById(STICKER_STYLE_ID)).toBeNull();
+  });
+
+  it('uses English labels on an English page', async () => {
+    document.documentElement.lang = 'en';
+    boot();
+    await openPopup();
+    expect(q(`[${STICKER_TAB_ATTR}]`).getAttribute('aria-label')).toBe('Your stickers');
+  });
+
+  it('draws the library icon in the current text colour', () => {
+    const svg = stickerLibraryIconSvg(28);
+    expect(svg).toContain('currentColor');
+    expect(svg).toContain('<mask');
+    expect(stickerLibraryIconSvg()).not.toBe(svg); // every copy gets its own mask id
+  });
+});

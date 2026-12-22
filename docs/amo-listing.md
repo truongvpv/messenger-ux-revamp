@@ -12,7 +12,7 @@
 ## Name
 
 ```text
-Messenger UX Revamp
+Messenger UX Revamp: Themes, Stickers, Wallpapers
 ```
 
 ## Summary

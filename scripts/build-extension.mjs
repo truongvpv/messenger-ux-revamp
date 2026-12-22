@@ -33,6 +33,21 @@ function pureNdarray() {
 }
 
 /**
+ * The background-removal library carries a copy of lodash, which falls back to
+ * `Function("return this")` to find the global object. It never gets that far here, but the store's
+ * checker reads it as eval.
+ */
+function plainGlobal() {
+  return {
+    name: 'mui-plain-global',
+    transform(code, id) {
+      if (!id.includes('@imgly/background-removal')) return null;
+      return code.replace(/Function\((['"])return this\1\)\(\)/g, 'globalThis');
+    },
+  };
+}
+
+/**
  * resources.json for the background-removal library: where it finds the model. The pieces of the
  * model are downloaded from the library's own host the first time they are needed (see
  * src/bgremoval/modelStore.ts). The two onnxruntime files it also lists are shipped in ort/ and
@@ -73,7 +88,7 @@ async function buildModelHost(name, entry) {
   await build({
     configFile: false,
     root: rootDir,
-    plugins: [pureNdarray()],
+    plugins: [pureNdarray(), plainGlobal()],
     resolve: {
       // The library asks for onnxruntime-web (and its WebGPU build). Both become the plain
       // WebAssembly build that keeps its worker and .wasm in separate files, which the extension

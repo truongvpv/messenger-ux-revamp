@@ -17,7 +17,8 @@ export function createPasteEvent(win: Win, transfer: DataTransfer): Event {
   if (Clip) {
     try {
       const event = new Clip('paste', { bubbles: true, cancelable: true, clipboardData: transfer });
-      if (event.clipboardData) return event;
+      // Firefox ignores the option and hands back an empty clipboard, so look for the file in it
+      if (event.clipboardData?.files.length) return event;
     } catch {
       // fall through to the plain event
     }

@@ -12,6 +12,7 @@ import {
 } from '../shared/stickerCrop';
 import {
   decodeToPixels,
+  putPixels,
   encodePng,
   prepareLayers,
   renderSticker,
@@ -52,11 +53,7 @@ export function createDefaultEditorDeps(doc: Document): StickerEditorDeps {
       canvas.width = image.width;
       canvas.height = image.height;
       const ctx = canvas.getContext('2d');
-      ctx?.putImageData(
-        new ImageData(new Uint8ClampedArray(image.data), image.width, image.height),
-        0,
-        0,
-      );
+      if (ctx) putPixels(ctx, image);
     },
   };
 }

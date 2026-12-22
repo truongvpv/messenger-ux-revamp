@@ -341,6 +341,17 @@ export function renderSticker(
 
 // ---- browser only ------------------------------------------------------------------------------
 
+/**
+ * Draws pixels onto a canvas. The canvas makes the ImageData itself: Firefox refuses one built from
+ * an array of the content script's own ("security check failed").
+ */
+export function putPixels(ctx: CanvasRenderingContext2D, image: PixelImage): void {
+  const target = ctx.createImageData(image.width, image.height);
+  // Firefox only: the canvas's array is the page's, which cannot read ours until it is cloned over
+  target.data.set(typeof cloneInto === 'function' ? cloneInto(image.data, window) : image.data);
+  ctx.putImageData(target, 0, 0);
+}
+
 /** Decodes a picked file into pixels no larger than `maxSide` on the longest side. */
 export async function decodeToPixels(
   file: Blob,
@@ -377,7 +388,10 @@ export async function decodeToPixels(
   if (!ctx) throw new Error('Canvas is not available');
   ctx.drawImage(source, 0, 0, w, h);
   const raw = ctx.getImageData(0, 0, w, h);
-  return { data: raw.data, width: w, height: h };
+  // Copied out of the page's array, which Firefox lets an extension read but not slice or pass on
+  const data = new Uint8ClampedArray(w * h * 4);
+  data.set(raw.data);
+  return { data, width: w, height: h };
 }
 
 export interface EncodedSticker {
@@ -396,11 +410,7 @@ export async function encodePng(
   canvas.height = image.height;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas is not available');
-  ctx.putImageData(
-    new ImageData(new Uint8ClampedArray(image.data), image.width, image.height),
-    0,
-    0,
-  );
+  putPixels(ctx, image);
   let out = canvas;
   let [width, height] = [image.width, image.height];
   if (Math.max(width, height) > STICKER_OUTPUT_MAX) {
@@ -441,11 +451,7 @@ export async function encodeChatPicture(
   canvas.height = pixels.height;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
-  ctx.putImageData(
-    new ImageData(new Uint8ClampedArray(pixels.data), pixels.width, pixels.height),
-    0,
-    0,
-  );
+  putPixels(ctx, pixels);
   const blob = await new Promise<Blob | null>((resolve) =>
     canvas.toBlob(resolve, 'image/webp', 0.95),
   );

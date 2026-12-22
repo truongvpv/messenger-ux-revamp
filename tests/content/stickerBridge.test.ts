@@ -247,6 +247,27 @@ describe('content/stickerBridge paste', () => {
     expect(composer.hasAttribute(PASTE_TARGET_ATTR)).toBe(false);
   });
 
+  it("still carries the file where the browser's ClipboardEvent ignores it, as Firefox does", async () => {
+    document.body.innerHTML = '<div id="composer"></div>';
+    const composer = document.getElementById('composer')!;
+    const pasted: File[] = [];
+    composer.addEventListener('paste', (event) => {
+      pasted.push(...(event as ClipboardEvent).clipboardData!.files);
+    });
+    const win = pageWindow();
+    (win as unknown as Record<string, unknown>).ClipboardEvent = class extends Event {
+      clipboardData = { files: [] as File[] };
+    };
+    installStickerBridge(win);
+
+    const file = new File(['x'], 'sticker.webp', { type: 'image/webp' });
+    const done = pasteThroughPage(win, composer, file);
+    await tick();
+
+    expect(await done).toBe(true);
+    expect(pasted).toEqual([file]);
+  });
+
   it('gives up when nothing in the page answers', async () => {
     const win = pageWindow();
     const composer = document.createElement('div');

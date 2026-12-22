@@ -7,3 +7,6 @@ declare module '*.css?inline' {
 declare module 'onnxruntime-web' {
   export const env: { wasm: object };
 }
+
+/** Firefox content scripts only: copies a value so that the page's own code can read it. */
+declare const cloneInto: (<T>(value: T, scope: object) => T) | undefined;

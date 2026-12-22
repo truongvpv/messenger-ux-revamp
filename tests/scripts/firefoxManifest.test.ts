@@ -19,6 +19,11 @@ describe('the Firefox manifest', () => {
     expect(manifest.minimum_chrome_version).toBeUndefined();
   });
 
+  it('has a name Firefox accepts, which the Chrome title is too long for', () => {
+    expect(manifest.name).toBe('Messenger UX Revamp');
+    expect(manifest.name.length).toBeLessThanOrEqual(45);
+  });
+
   it('keeps the content scripts, and leaves the Chrome manifest as it was', () => {
     expect(manifest.content_scripts).toEqual(chromeManifest.content_scripts);
     expect(chromeManifest.permissions).toContain('offscreen');

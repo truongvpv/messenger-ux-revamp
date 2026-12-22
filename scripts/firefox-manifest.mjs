@@ -6,9 +6,12 @@
 export const FIREFOX_ID = 'messenger-ux-revamp@truongvpv';
 /** 140 is the current ESR, and the first to understand the data collection declaration. */
 export const FIREFOX_MIN_VERSION = '140.0';
+/** Firefox takes 45 characters here; the longer title goes on the addons.mozilla.org listing. */
+export const FIREFOX_NAME = 'Messenger UX Revamp';
 
 export function toFirefoxManifest(chromeManifest) {
   const manifest = structuredClone(chromeManifest);
+  manifest.name = FIREFOX_NAME;
   delete manifest.minimum_chrome_version;
   delete manifest.cross_origin_embedder_policy;
   delete manifest.cross_origin_opener_policy;

@@ -2,7 +2,7 @@
 
 Chromium Manifest V3 extension that upgrades `https://www.facebook.com/messages/*` (and `/messenger_media/*`) in-place while preserving Facebook Messenger's native layout and 100% of its chat features.
 
-## Features (v1.2.3)
+## Features (v1.2.4)
 
 - **Themes (`Native+`, `OLED Black`, `Midnight`, `Graphite`, `Mocha`):** Keep Facebook's own colors, or switch the entire Messenger workspace to a dark palette: true `#000000` OLED black, deep navy, graphite or warm mocha, with crisp hairline dividers, dark popovers, and zero unused root page scrollbar.
 - **Focus / Zen Mode (`Show` | `Auto` | `Hide` Top Bar):** Reclaim full 100% viewport height by hiding Facebook's top navigation bar or using `Auto` mode — hover the top edge of the window to smoothly slide the top bar down as a floating overlay without shifting layout.

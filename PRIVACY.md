@@ -1,6 +1,6 @@
 # Privacy Policy — Messenger UX Revamp
 
-**Last updated:** 21 December 2026
+**Last updated:** 22 December 2026
 
 **Messenger UX Revamp** respects your privacy. This extension runs 100% locally in your browser and does **not** collect, transmit, sell, or share any personal data.
 
@@ -8,6 +8,7 @@
 
 - **UI Preferences:** Settings such as theme (`Native+`, `OLED Black`, `Midnight`, `Graphite` or `Mocha`), privacy mode, hover intensity, and sidebar toggles are stored locally on your device using `chrome.storage.local`.
 - **Custom Sidebar Wallpapers:** Images you optionally upload and crop for the left or right sidebar are processed locally in your browser via `<canvas>` and stored only in your browser's local `chrome.storage.local`. They are never uploaded to any external server.
+- **Custom Stickers:** Pictures you add to your sticker library are processed on your device and kept in your browser's storage for facebook.com (IndexedDB); clearing that site's data removes them. A sticker leaves your device only when you tap it to send it, and then Messenger sends it like any other sticker or picture.
 
 ## Privacy Shield Auto Mode
 

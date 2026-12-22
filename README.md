@@ -20,6 +20,16 @@ Chromium Manifest V3 extension that upgrades `https://www.facebook.com/messages/
 - **Single-Menu Right-Click Shortcuts & Animations:** Right-click any conversation for its native `"..."` menu or any message for its reaction picker (`Shift + Right-Click` preserves the browser menu), with smooth enter/exit animations and reliable click-outside dismissal for all popovers (including message 3-dots menus).
 - **Floating Settings Panel with 0.5s Feature Tooltips:** Click the extension icon for a clean monochrome control panel with delayed hover descriptions and strict Messenger-only route scoping (`/messages*`, `/messenger_media*`, `/messenger_video*`).
 
+## Firefox (140 or newer)
+
+```bash
+npm run build:firefox
+```
+
+Open `about:debugging#/runtime/this-firefox`, press **Load Temporary Add-on** and pick `dist-firefox/manifest.json`. A temporary add-on is removed when Firefox closes. `npm run pack:firefox` makes the zip for addons.mozilla.org, which also asks for the source code.
+
+The differences from the Chrome build: the background page runs the background-removal model (Firefox has no offscreen documents), and stickers that go out as pictures are pasted from the page's side.
+
 ## Third-party code
 
 The AI background removal uses [`@imgly/background-removal`](https://github.com/imgly/background-removal-js), which is licensed under **AGPL-3.0**, with `onnxruntime-web` (MIT). An extension build that includes it is therefore distributed under the AGPL-3.0, and its complete source is this repository. The model weights are downloaded from the library's own host the first time you use the feature (see [PRIVACY.md](PRIVACY.md)); all code ships inside the extension.

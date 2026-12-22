@@ -13,6 +13,8 @@ export const MODEL_DOWNLOAD_MB = 44;
 
 export type BgRequest =
   | { op: 'status' }
+  /** Sent while waiting: Firefox suspends a background page that hears nothing for a while. */
+  | { op: 'ping' }
   | {
       op: 'run';
       /** The picture as base64 PNG: ports carry JSON, not binary. */

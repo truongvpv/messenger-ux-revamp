@@ -2,10 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
+import { toFirefoxManifest } from './firefox-manifest.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
-const distDir = path.join(rootDir, 'dist');
+const firefox = process.argv.includes('--firefox');
+const distDir = path.join(rootDir, firefox ? 'dist-firefox' : 'dist');
 
 /**
  * The background-removal library builds array accessors with `new Function`, which an extension
@@ -66,26 +68,57 @@ function writeModelResources() {
   fs.writeFileSync(path.join(dir, 'empty.bin'), '');
 }
 
+/** An ES module that carries the background-removal library and onnxruntime. */
+async function buildModelHost(name, entry) {
+  await build({
+    configFile: false,
+    root: rootDir,
+    plugins: [pureNdarray()],
+    resolve: {
+      // The library asks for onnxruntime-web (and its WebGPU build). Both become the plain
+      // WebAssembly build that keeps its worker and .wasm in separate files, which the extension
+      // ships and a blob URL is never needed for.
+      alias: [
+        {
+          find: /^onnxruntime-web(\/webgpu|\/wasm)?$/,
+          replacement: path.join(rootDir, 'node_modules/onnxruntime-web/dist/ort.wasm.min.mjs'),
+        },
+      ],
+    },
+    build: {
+      outDir: distDir,
+      emptyOutDir: false,
+      target: 'es2022',
+      rollupOptions: {
+        input: { [name]: path.join(rootDir, entry) },
+        output: { format: 'es', inlineDynamicImports: true, entryFileNames: `${name}.js` },
+      },
+    },
+  });
+}
+
 async function buildExtension() {
   fs.rmSync(distDir, { recursive: true, force: true });
   fs.mkdirSync(distDir, { recursive: true });
 
-  // 1. Background service worker (toggles floating settings modal on action click)
-  await build({
-    configFile: false,
-    root: rootDir,
-    build: {
-      outDir: distDir,
-      emptyOutDir: false,
-      lib: {
-        entry: path.join(rootDir, 'src/background/index.ts'),
-        name: 'MessengerUIPlusBackground',
-        formats: ['iife'],
-        fileName: () => 'background.js',
+  // 1. Chrome's background service worker (Firefox's background page is built in step 4)
+  if (!firefox) {
+    await build({
+      configFile: false,
+      root: rootDir,
+      build: {
+        outDir: distDir,
+        emptyOutDir: false,
+        lib: {
+          entry: path.join(rootDir, 'src/background/index.ts'),
+          name: 'MessengerUIPlusBackground',
+          formats: ['iife'],
+          fileName: () => 'background.js',
+        },
+        rollupOptions: { output: { extend: true } },
       },
-      rollupOptions: { output: { extend: true } },
-    },
-  });
+    });
+  }
 
   // 2. MAIN-world SPA route bridge (document_start)
   await build({
@@ -125,40 +158,17 @@ async function buildExtension() {
     },
   });
 
-  // 4. Offscreen page that runs the background-removal model (WebAssembly, so not in the tab)
-  await build({
-    configFile: false,
-    root: rootDir,
-    plugins: [pureNdarray()],
-    resolve: {
-      // The library asks for onnxruntime-web (and its WebGPU build). Both become the plain
-      // WebAssembly build that keeps its worker and .wasm in separate files, which the extension
-      // ships and a blob URL is never needed for.
-      alias: [
-        {
-          find: /^onnxruntime-web(\/webgpu|\/wasm)?$/,
-          replacement: path.join(rootDir, 'node_modules/onnxruntime-web/dist/ort.wasm.min.mjs'),
-        },
-      ],
-    },
-    build: {
-      outDir: distDir,
-      emptyOutDir: false,
-      target: 'es2022',
-      rollupOptions: {
-        input: { offscreen: path.join(rootDir, 'src/bgremoval/offscreen.ts') },
-        output: {
-          format: 'es',
-          inlineDynamicImports: true,
-          entryFileNames: 'offscreen.js',
-        },
-      },
-    },
-  });
-  fs.copyFileSync(
-    path.join(rootDir, 'public/offscreen.html'),
-    path.join(distDir, 'offscreen.html'),
-  );
+  // 4. The page that runs the background-removal model (WebAssembly, so not in the tab): an
+  // offscreen page in Chrome, the background page itself in Firefox
+  if (firefox) {
+    await buildModelHost('background', 'src/background/firefox.ts');
+  } else {
+    await buildModelHost('offscreen', 'src/bgremoval/offscreen.ts');
+    fs.copyFileSync(
+      path.join(rootDir, 'public/offscreen.html'),
+      path.join(distDir, 'offscreen.html'),
+    );
+  }
   const ortDist = path.join(rootDir, 'node_modules/onnxruntime-web/dist');
   fs.mkdirSync(path.join(distDir, 'ort'), { recursive: true });
   for (const file of ['ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm']) {
@@ -167,16 +177,21 @@ async function buildExtension() {
   writeModelResources();
 
   // 5. Copy manifest + icons
-  fs.copyFileSync(path.join(rootDir, 'public/manifest.json'), path.join(distDir, 'manifest.json'));
+  // Vite copies all of public/ along; Firefox has no offscreen page to open
+  if (firefox) fs.rmSync(path.join(distDir, 'offscreen.html'), { force: true });
+  const chromeManifest = JSON.parse(
+    fs.readFileSync(path.join(rootDir, 'public/manifest.json'), 'utf8'),
+  );
+  const manifest = firefox ? toFirefoxManifest(chromeManifest) : chromeManifest;
+  fs.writeFileSync(path.join(distDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   fs.cpSync(path.join(rootDir, 'public/icons'), path.join(distDir, 'icons'), {
     recursive: true,
   });
 
-  const manifest = JSON.parse(fs.readFileSync(path.join(distDir, 'manifest.json'), 'utf8'));
   const requiredFiles = [
-    manifest.background?.service_worker,
-    'offscreen.html',
-    'offscreen.js',
+    ...(firefox
+      ? manifest.background.scripts
+      : [manifest.background.service_worker, 'offscreen.html', 'offscreen.js']),
     'ort/ort-wasm-simd-threaded.wasm',
     'ort/ort-wasm-simd-threaded.mjs',
     'bg/resources.json',
@@ -189,7 +204,10 @@ async function buildExtension() {
     }
   }
 
-  console.log('\nBuilt Messenger UX Revamp extension to dist/:', requiredFiles);
+  console.log(
+    `\nBuilt Messenger UX Revamp extension to ${path.basename(distDir)}/:`,
+    requiredFiles,
+  );
 }
 
 buildExtension().catch((err) => {

@@ -20,7 +20,7 @@ The sticker editor can take the background off a picture with an AI model that r
 ## Permissions Used
 
 - **`storage`:** Required solely to persist your local UI preferences and custom sidebar wallpapers across browser sessions.
-- **`offscreen`:** Required to run the background-removal model (WebAssembly) in a hidden extension page, because Facebook's own page does not allow it. The page closes itself after two minutes without work.
+- **`offscreen`:** Required to run the background-removal model (WebAssembly) in a hidden extension page, because Facebook's own page does not allow it. The page closes itself after two minutes without work. The Firefox build does not ask for it: its background page does this work.
 - **Host access (`https://www.facebook.com/*`):** Required to detect navigation into `https://www.facebook.com/messages/*` and apply scoped visual and UX enhancements strictly on Messenger pages. The extension does not read, log, or send your messages, contacts, or Facebook credentials anywhere.
 
 ## Third-Party Services & Analytics

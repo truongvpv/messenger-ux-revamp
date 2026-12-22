@@ -1,10 +1,11 @@
+import { createFileTransfer, createPasteEvent } from '../content/pasteEvent';
 import {
   createIndexedDbStickerStore,
   type StickerRecord,
   type StickerStore,
 } from '../shared/stickerStore';
 import { findChatComposer } from './instantTypeController';
-import { armStickerSwap } from '../content/stickerBridge';
+import { pasteThroughPage, armStickerSwap } from '../content/stickerBridge';
 import { encodeChatPicture, type EncodedSticker } from '../shared/stickerImage';
 import {
   createDefaultEditorDeps,
@@ -320,33 +321,6 @@ export function findStickerPickerSpot(
   return null;
 }
 
-function createFileTransfer(win: Window & typeof globalThis, file: File): DataTransfer | null {
-  const Ctor = (win as unknown as { DataTransfer?: typeof DataTransfer }).DataTransfer;
-  if (!Ctor) return null;
-  try {
-    const transfer = new Ctor();
-    transfer.items.add(file);
-    return transfer;
-  } catch {
-    return null;
-  }
-}
-
-function createPasteEvent(win: Window & typeof globalThis, transfer: DataTransfer): Event {
-  const Clip = (win as unknown as { ClipboardEvent?: typeof ClipboardEvent }).ClipboardEvent;
-  if (Clip) {
-    try {
-      const event = new Clip('paste', { bubbles: true, cancelable: true, clipboardData: transfer });
-      if (event.clipboardData) return event;
-    } catch {
-      // fall through to the plain event
-    }
-  }
-  const event = new win.Event('paste', { bubbles: true, cancelable: true });
-  Object.defineProperty(event, 'clipboardData', { value: transfer });
-  return event;
-}
-
 /** Rounded whole pixels of a measured box, or null when the element is not laid out. */
 function measure(el: Element | null | undefined): { w: number; h: number } | null {
   if (!el) return null;
@@ -568,6 +542,19 @@ export function createStickerPickerController(
     return true;
   };
 
+  /**
+   * Pastes a file into the composer. Firefox keeps a content script's objects from the page, so
+   * there (it is the one with `wrappedJSObject`) the page's side of the bridge does the paste.
+   */
+  const pasteFile = async (composer: HTMLElement, file: File): Promise<boolean> => {
+    composer.focus();
+    if ('wrappedJSObject' in win) return pasteThroughPage(win, composer, file);
+    const transfer = createFileTransfer(win, file);
+    if (!transfer) return false;
+    composer.dispatchEvent(createPasteEvent(win, transfer));
+    return true;
+  };
+
   /** A small WebP keeps its transparency in chats; the original PNG is the fallback. */
   const makeChatPicture = async (blob: Blob): Promise<{ blob: Blob; ext: string }> => {
     try {
@@ -597,13 +584,10 @@ export function createStickerPickerController(
         type: picture.blob.type || 'image/png',
         lastModified: Date.now(),
       });
-      const transfer = createFileTransfer(win, file);
-      if (!transfer) {
+      if (!(await pasteFile(composer, file))) {
         setStatus(t.unsupported);
         return;
       }
-      composer.focus();
-      composer.dispatchEvent(createPasteEvent(win, transfer));
       // Never send somebody's half-typed sentence along with the sticker.
       const sent = hadText ? false : await waitAndClickSend();
       setStatus(sent ? '' : t.staged);

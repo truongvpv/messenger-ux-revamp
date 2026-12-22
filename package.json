@@ -8,6 +8,8 @@
   "scripts": {
     "build": "node scripts/build-extension.mjs",
     "pack": "node scripts/pack-extension.mjs",
+    "build:firefox": "node scripts/build-extension.mjs --firefox",
+    "pack:firefox": "node scripts/pack-extension.mjs --firefox",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from 'vitest';
-import { createBackgroundRemoval } from '../../src/bgremoval/client';
+import { createBackgroundRemoval, PING_MS } from '../../src/bgremoval/client';
 import { toBase64 } from '../../src/bgremoval/base64';
 import {
   BG_PORT_NAME,
@@ -107,5 +107,27 @@ describe('bgremoval/client', () => {
     await expect(
       createBackgroundRemoval(runtime).remove(new Blob(['x']), { download: true }),
     ).rejects.toMatchObject({ code: 'failed' });
+  });
+
+  it('keeps saying it is there while it waits, so Firefox does not suspend the remover', async () => {
+    vi.useFakeTimers();
+    try {
+      const sent: string[] = [];
+      let answer: (event: BgEvent) => void = () => undefined;
+      const { runtime } = fakeRuntime((request, emit) => {
+        sent.push(request.op);
+        answer = emit;
+      });
+      const ready = createBackgroundRemoval(runtime).isReady();
+      await vi.advanceTimersByTimeAsync(PING_MS * 2);
+      expect(sent).toEqual(['status', 'ping', 'ping']);
+
+      answer({ type: 'status', cached: true });
+      expect(await ready).toBe(true);
+      await vi.advanceTimersByTimeAsync(PING_MS * 3);
+      expect(sent).toHaveLength(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

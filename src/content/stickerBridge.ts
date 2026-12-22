@@ -12,9 +12,14 @@
  *   - `armStickerSwap` runs in the content script.
  */
 
+import { createFileTransfer, createPasteEvent } from './pasteEvent';
+
 export const STICKER_BRIDGE_TAG = 'mui-plus:sticker';
 
-type BridgeType = 'arm' | 'armed' | 'swapped' | 'disarm';
+type BridgeType = 'arm' | 'armed' | 'swapped' | 'disarm' | 'paste' | 'pasted';
+
+/** Marks the composer a paste is meant for: an element cannot go through postMessage. */
+export const PASTE_TARGET_ATTR = 'data-mui-paste-target';
 
 interface BridgeMessage {
   [STICKER_BRIDGE_TAG]: true;
@@ -103,6 +108,14 @@ export function installStickerBridge(win: Win = window as Win): void {
         ? { id: message.id, blob: message.blob, expiresAt: Date.now() + ARM_LIFETIME_MS }
         : null;
       send(win, { type: 'armed', id: message.id, ok });
+    } else if (message.type === 'paste' && message.blob instanceof Blob) {
+      const target = win.document.querySelector(
+        `[${PASTE_TARGET_ATTR}="${message.id.replace(/[^a-z0-9-]/g, '')}"]`,
+      );
+      const transfer = createFileTransfer(win, message.blob as File);
+      const ok = Boolean(target && transfer);
+      if (target && transfer) target.dispatchEvent(createPasteEvent(win, transfer));
+      send(win, { type: 'pasted', id: message.id, ok });
     } else if (message.type === 'disarm' && armed?.id === message.id) {
       armed = null;
     }
@@ -179,5 +192,35 @@ export function armStickerSwap(
 
     win.addEventListener('message', onMessage);
     send(win, { type: 'arm', id, blob });
+  });
+}
+
+/**
+ * Content script half: has the MAIN world paste `file` into `target`. Resolves false when nothing
+ * answered or the page could not do it.
+ */
+export function pasteThroughPage(
+  win: Win,
+  target: HTMLElement,
+  file: File,
+  timeoutMs = 1500,
+): Promise<boolean> {
+  const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  target.setAttribute(PASTE_TARGET_ATTR, id);
+
+  return new Promise((resolve) => {
+    const finish = (ok: boolean): void => {
+      clearTimeout(timer);
+      win.removeEventListener('message', onMessage);
+      target.removeAttribute(PASTE_TARGET_ATTR);
+      resolve(ok);
+    };
+    const timer = setTimeout(() => finish(false), timeoutMs);
+    function onMessage(event: MessageEvent): void {
+      const message = readMessage(event, win);
+      if (message?.id === id && message.type === 'pasted') finish(message.ok === true);
+    }
+    win.addEventListener('message', onMessage);
+    send(win, { type: 'paste', id, blob: file });
   });
 }

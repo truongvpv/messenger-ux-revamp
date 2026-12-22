@@ -5,13 +5,18 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
-const distDir = path.join(rootDir, 'dist');
+const firefox = process.argv.includes('--firefox');
+const distDir = path.join(rootDir, firefox ? 'dist-firefox' : 'dist');
 
 // 1. Run fresh production build
-execFileSync('node', [path.join(__dirname, 'build-extension.mjs')], {
-  cwd: rootDir,
-  stdio: 'inherit',
-});
+execFileSync(
+  'node',
+  [path.join(__dirname, 'build-extension.mjs'), ...(firefox ? ['--firefox'] : [])],
+  {
+    cwd: rootDir,
+    stdio: 'inherit',
+  },
+);
 
 // 2. Read and validate built manifest.json against Chrome Web Store limits
 const manifest = JSON.parse(fs.readFileSync(path.join(distDir, 'manifest.json'), 'utf8'));
@@ -23,7 +28,7 @@ if (!manifest.description || manifest.description.length > 132) {
     `manifest.description exceeds Chrome Web Store 132-char limit (got ${manifest.description?.length ?? 0})`,
   );
 }
-const zipName = `messenger-ux-revamp-v${manifest.version}.zip`;
+const zipName = `messenger-ux-revamp-${firefox ? 'firefox-' : ''}v${manifest.version}.zip`;
 const zipPath = path.join(rootDir, zipName);
 
 if (fs.existsSync(zipPath)) {
@@ -37,4 +42,6 @@ execFileSync('zip', ['-r', '-X', zipPath, '.', '-x', '*.DS_Store', '__MACOSX/*']
 });
 
 const sizeKb = (fs.statSync(zipPath).size / 1024).toFixed(1);
-console.log(`\nPacked Chrome Web Store archive: ${zipPath} (${sizeKb} KB)`);
+console.log(
+  `\nPacked ${firefox ? 'Firefox Add-ons' : 'Chrome Web Store'} archive: ${zipPath} (${sizeKb} KB)`,
+);

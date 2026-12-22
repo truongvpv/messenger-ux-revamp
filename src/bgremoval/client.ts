@@ -35,6 +35,9 @@ export interface BackgroundRemoval {
   ) => Promise<Blob>;
 }
 
+/** Well inside the 30 s of quiet after which Firefox suspends the page that runs the model. */
+export const PING_MS = 10_000;
+
 type Runtime = Pick<typeof chrome.runtime, 'sendMessage' | 'connect'>;
 
 export function createBackgroundRemoval(runtime: Runtime = chrome.runtime): BackgroundRemoval {
@@ -63,6 +66,7 @@ export function createBackgroundRemoval(runtime: Runtime = chrome.runtime): Back
       const finish = (action: () => void): void => {
         if (settled) return;
         settled = true;
+        clearInterval(ping);
         try {
           port.disconnect();
         } catch {
@@ -87,6 +91,13 @@ export function createBackgroundRemoval(runtime: Runtime = chrome.runtime): Back
           reject(new BackgroundRemovalFailure('failed', 'The background remover stopped')),
         ),
       );
+      const ping = setInterval(() => {
+        try {
+          port.postMessage({ op: 'ping' } satisfies BgRequest);
+        } catch {
+          // the port closed; onDisconnect reports it
+        }
+      }, PING_MS);
       port.postMessage(request);
     });
   };

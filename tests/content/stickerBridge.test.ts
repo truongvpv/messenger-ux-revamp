@@ -3,6 +3,8 @@ import {
   ARM_LIFETIME_MS,
   armStickerSwap,
   installStickerBridge,
+  PASTE_TARGET_ATTR,
+  pasteThroughPage,
   STICKER_BRIDGE_TAG,
 } from '../../src/content/stickerBridge';
 
@@ -203,5 +205,53 @@ describe('content/stickerBridge', () => {
     (fake.win as unknown as EventTarget).dispatchEvent(foreign);
     await tick();
     expect(replies).toHaveLength(0);
+  });
+});
+
+/** Firefox: the page cannot read a paste made by the content script, so the page makes it. */
+describe('content/stickerBridge paste', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    document.body.innerHTML = '';
+  });
+
+  function pageWindow(): Win {
+    const { win } = makeWindow();
+    const fake = win as unknown as Record<string, unknown>;
+    fake.document = document;
+    fake.Event = Event;
+    fake.DataTransfer = class {
+      files: File[] = [];
+      items = { add: (file: File) => this.files.push(file) };
+    };
+    return win;
+  }
+
+  it('pastes the file into the marked composer and takes the mark off', async () => {
+    document.body.innerHTML = '<div id="composer"></div>';
+    const composer = document.getElementById('composer')!;
+    const pasted: File[] = [];
+    composer.addEventListener('paste', (event) => {
+      pasted.push(...(event as ClipboardEvent).clipboardData!.files);
+    });
+    const win = pageWindow();
+    installStickerBridge(win);
+
+    const file = new File(['x'], 'sticker.webp', { type: 'image/webp' });
+    const done = pasteThroughPage(win, composer, file);
+    await tick();
+
+    expect(await done).toBe(true);
+    expect(pasted).toEqual([file]);
+    expect(composer.hasAttribute(PASTE_TARGET_ATTR)).toBe(false);
+  });
+
+  it('gives up when nothing in the page answers', async () => {
+    const win = pageWindow();
+    const composer = document.createElement('div');
+    const done = pasteThroughPage(win, composer, new File(['x'], 'a.png'), 100);
+    await tick(150);
+    expect(await done).toBe(false);
   });
 });

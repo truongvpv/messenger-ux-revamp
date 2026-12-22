@@ -1,7 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from 'vitest';
 import { createBackgroundRemoval, PING_MS } from '../../src/bgremoval/client';
-import { toBase64 } from '../../src/bgremoval/base64';
 import {
   BG_PORT_NAME,
   MSG_BG_ENSURE,
@@ -10,6 +9,21 @@ import {
 } from '../../src/bgremoval/shared';
 
 type Listener<T> = (value: T) => void;
+
+// Every browser has a FileReader; Node, which this file runs in for its Blob, does not.
+vi.stubGlobal(
+  'FileReader',
+  class {
+    result = '';
+    onload: (() => void) | null = null;
+    readAsDataURL(blob: Blob) {
+      void blob.arrayBuffer().then((bytes) => {
+        this.result = `data:;base64,${Buffer.from(bytes).toString('base64')}`;
+        this.onload?.();
+      });
+    }
+  },
+);
 
 /** A port whose far end is a function that gets each request and may answer through `emit`. */
 function fakeRuntime(
@@ -63,7 +77,7 @@ describe('bgremoval/client', () => {
   });
 
   it('sends the picture as base64, reports progress and returns the PNG that comes back', async () => {
-    const out = toBase64(new Uint8Array([137, 80, 78, 71]));
+    const out = Buffer.from([137, 80, 78, 71]).toString('base64');
     let sent: BgRequest | null = null;
     const { runtime, ports } = fakeRuntime((request, emit) => {
       sent = request;
@@ -76,7 +90,11 @@ describe('bgremoval/client', () => {
       new Blob([new Uint8Array([1, 2, 3])]),
       { download: true, onProgress: (p) => progress.push(p) },
     );
-    expect(sent).toEqual({ op: 'run', image: toBase64(new Uint8Array([1, 2, 3])), download: true });
+    expect(sent).toEqual({
+      op: 'run',
+      image: Buffer.from([1, 2, 3]).toString('base64'),
+      download: true,
+    });
     expect(Array.from(new Uint8Array(await result.arrayBuffer()))).toEqual([137, 80, 78, 71]);
     expect(result.type).toBe('image/png');
     expect(progress).toEqual([

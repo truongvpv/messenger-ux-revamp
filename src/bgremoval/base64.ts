@@ -1,13 +1,5 @@
 /** Ports carry JSON, so a picture travels as base64. Pictures here are 512 pixels at most. */
 
-export function toBase64(bytes: Uint8Array): string {
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  }
-  return btoa(binary);
-}
-
 export function fromBase64(text: string, type: string): Blob {
   const binary = atob(text);
   const bytes = new Uint8Array(binary.length);
@@ -15,6 +7,18 @@ export function fromBase64(text: string, type: string): Blob {
   return new Blob([bytes], { type });
 }
 
-export async function blobToBase64(blob: Blob): Promise<string> {
-  return toBase64(new Uint8Array(await blob.arrayBuffer()));
+/**
+ * Read as a data URL, which arrives as a string. Firefox gives a content script a canvas blob's bytes
+ * as the page's own array, and refuses to let it be sliced.
+ */
+export function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const url = String(reader.result);
+      resolve(url.slice(url.indexOf(',') + 1));
+    };
+    reader.onerror = () => reject(reader.error ?? new Error('Could not read the picture'));
+    reader.readAsDataURL(blob);
+  });
 }

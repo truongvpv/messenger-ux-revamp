@@ -1,3 +1,4 @@
+import { isMessengerCovered } from '../messenger/domDetector';
 export interface LeftSearchOverlayContext {
   doc: Document;
   nav: HTMLElement;
@@ -412,7 +413,7 @@ export function createLeftSearchOverlayManager(): LeftSearchOverlayManager {
       (searchInput !== null && doc.activeElement === searchInput) ||
       nav.getAttribute('data-mui-left-search-open') === 'true';
 
-    if (!isOpen) return false;
+    if (!isOpen || isMessengerCovered(doc)) return false;
 
     if (backBtn) {
       backBtn.click();

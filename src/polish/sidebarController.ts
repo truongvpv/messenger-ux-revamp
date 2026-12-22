@@ -1,5 +1,6 @@
 import { isMessagesRoute, isMessengerMediaRoute } from '../core/routeGuard';
 import {
+  isMessengerCovered,
   findActiveMainContainer,
   findInfoButton,
   findRightSidebarContainer,
@@ -595,6 +596,7 @@ export function createSidebarController(
   const runEnforceDesiredState = (): void => {
     enforceTimer = null;
     if (!started || closingInFlight || pendingUserOpenAnim) return;
+    if (isMessengerCovered(doc)) return;
 
     const btn = findInfoButton(doc);
     if (!btn || !btn.isConnected || btn.getAttribute('aria-disabled') === 'true') return;

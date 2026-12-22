@@ -1,4 +1,4 @@
-import { isElementCssOrAttrHidden } from '../messenger/domDetector';
+import { isMessengerCovered, isElementCssOrAttrHidden } from '../messenger/domDetector';
 import type { PolishSettings } from '../shared/settings';
 
 export interface ContextMenuController {
@@ -702,6 +702,8 @@ export function createContextMenuController(
   };
 
   const dispatchEscapeToClose = (popovers: HTMLElement[]): void => {
+    // Facebook's own outside click closes its menus there; our Escape would close the post too
+    if (isMessengerCovered(doc)) return;
     isSyntheticEscape = true;
     try {
       const escInit: KeyboardEventInit = {

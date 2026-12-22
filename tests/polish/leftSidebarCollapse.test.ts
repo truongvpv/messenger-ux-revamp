@@ -850,6 +850,7 @@ describe('polish/leftSidebarController', () => {
   });
 
   it('automatically exits Messenger search mode (clicks Back button, sends Escape, blurs input) when collapsing the left sidebar', () => {
+    window.history.replaceState({}, '', '/messages/t/1/');
     document.body.innerHTML = `
       <div id="mount_0_0_fb" style="overflow: hidden;">
         <div id="workspace">

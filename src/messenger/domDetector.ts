@@ -1,3 +1,4 @@
+import { isMessagesRoute } from '../core/routeGuard';
 export interface ChatRowCardRef {
   card: HTMLElement;
   anchor: HTMLAnchorElement;
@@ -306,6 +307,21 @@ export function isInfoButtonElement(el: Element | null): boolean {
   }
   const label = el.getAttribute('aria-label') ?? el.getAttribute('title') ?? '';
   return label.length > 0 && INFO_BUTTON_PATTERNS.some((rx) => rx.test(label));
+}
+
+/**
+ * True while something of Facebook's is over Messenger: a post or photo with its own address, or a
+ * large dialog. A button pressed or an Escape sent by the extension then would land on that instead,
+ * and Facebook would close it and go back to a conversation.
+ */
+export function isMessengerCovered(doc: Document): boolean {
+  if (!isMessagesRoute(window.location.pathname)) return true;
+  return Array.from(doc.querySelectorAll<HTMLElement>('[role="dialog"]')).some((dialog) => {
+    if (dialog.closest('[role="main"], [role="navigation"]')) return false;
+    if (isElementCssOrAttrHidden(dialog)) return false;
+    const rect = dialog.getBoundingClientRect();
+    return rect.width >= 400 && rect.height >= 300;
+  });
 }
 
 export function findInfoButton(doc: Document): HTMLElement | null {

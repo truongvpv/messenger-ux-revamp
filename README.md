@@ -30,6 +30,17 @@ Open `about:debugging#/runtime/this-firefox`, press **Load Temporary Add-on** an
 
 The differences from the Chrome build: the background page runs the background-removal model (Firefox has no offscreen documents), and stickers that go out as pictures are pasted from the page's side.
 
+### Building from source (for add-on review)
+
+Built with Node.js 20.20.2 and npm 10.8.2 on macOS; any Node in `package.json`'s `engines` range works. From the root of the source archive:
+
+```bash
+npm ci
+npm run pack:firefox
+```
+
+The add-on is then in `dist-firefox/`, and zipped as `messenger-ux-revamp-firefox-v<version>.zip`. Vite bundles and minifies the TypeScript in `src/`; `scripts/build-extension.mjs` is the whole build. Third-party code comes from npm at the versions pinned in `package-lock.json`, with two changes made at build time to the background-removal library: its `ndarray` package is replaced by `src/bgremoval/ndarray.ts`, and lodash's `Function("return this")` fallback by `globalThis`.
+
 ## Third-party code
 
 The AI background removal uses [`@imgly/background-removal`](https://github.com/imgly/background-removal-js), which is licensed under **AGPL-3.0**, with `onnxruntime-web` (MIT). An extension build that includes it is therefore distributed under the AGPL-3.0, and its complete source is this repository. The model weights are downloaded from the library's own host the first time you use the feature (see [PRIVACY.md](PRIVACY.md)); all code ships inside the extension.

@@ -90,6 +90,7 @@ const ROOT_ATTRS = [
   'data-mui-topbar',
   'data-mui-topbar-revealed',
   'data-mui-privacy',
+  'data-mui-privacy-auto',
   'data-mui-reading-width',
 ] as const;
 

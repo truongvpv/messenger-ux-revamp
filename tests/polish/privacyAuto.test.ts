@@ -63,6 +63,42 @@ describe('polish/privacyShieldController: auto mode', () => {
     document.documentElement.removeAttribute('data-mui-privacy');
   });
 
+  describe('hover reveal', () => {
+    const sealed = (): boolean => document.documentElement.hasAttribute('data-mui-privacy-auto');
+
+    it('is off while Auto blurs by itself', () => {
+      setup({ idleSeconds: 5 });
+      vi.advanceTimersByTime(5_000);
+      expect(sealed()).toBe(true);
+      moveMouse();
+      expect(sealed()).toBe(false);
+
+      window.dispatchEvent(new Event('blur'));
+      moveMouse();
+      expect(sealed()).toBe(true);
+    });
+
+    it('stays on for a shield switched on by hand, in Auto or On', () => {
+      const { config } = setup();
+      pressAltB();
+      expect(shield()).toBe('on');
+      expect(sealed()).toBe(false);
+
+      pressAltB();
+      config.mode = 'on';
+      ctrl!.sync();
+      expect(shield()).toBe('on');
+      expect(sealed()).toBe(false);
+    });
+
+    it('is not left behind when the shield is taken down', () => {
+      setup();
+      window.dispatchEvent(new Event('blur'));
+      ctrl!.destroy();
+      expect(sealed()).toBe(false);
+    });
+  });
+
   describe('window focus', () => {
     it('blurs when the window loses focus and clears when it comes back', () => {
       setup();

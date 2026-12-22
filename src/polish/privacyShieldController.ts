@@ -27,6 +27,8 @@ export interface PrivacyShieldController {
 }
 
 export const PRIVACY_TOAST_ID = 'mui-privacy-toast';
+/** On <html> while Auto's own blur is up: the hover rules stand down. */
+const AUTO_SEAL_ATTR = 'data-mui-privacy-auto';
 const TOAST_DURATION_MS = 1350;
 
 export function createPrivacyShieldController(
@@ -246,6 +248,12 @@ export function createPrivacyShieldController(
     } else {
       root.removeAttribute('data-mui-privacy');
     }
+    // Auto blurring by itself means nobody is looking, so the cursor reveals nothing. A shield put
+    // up by hand (On, or Alt+B) is for reading along, and does.
+    root.toggleAttribute(
+      AUTO_SEAL_ATTR,
+      active && mode === 'auto' && (autoReason === 'focus' || autoReason === 'idle'),
+    );
     syncPrivacyRegions(active);
   };
 
@@ -347,6 +355,7 @@ export function createPrivacyShieldController(
       toastEl?.remove();
       toastEl = null;
       doc.documentElement?.removeAttribute('data-mui-privacy');
+      doc.documentElement?.removeAttribute(AUTO_SEAL_ATTR);
     },
   };
 }

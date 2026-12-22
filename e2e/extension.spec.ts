@@ -291,6 +291,37 @@ test.describe('privacy auto mode: new messages while blurred', () => {
     return page;
   }
 
+  // Auto is nobody looking: a cursor left over a message must not keep it readable
+  test('leaves nothing readable under the cursor or in the focused composer', async () => {
+    const page = await openMessenger();
+    await saveSettings({
+      privacyMode: 'auto',
+      privacyIdleSeconds: 0,
+      privacyBlurOnFocusLoss: true,
+    });
+    await expect(root(page)).toHaveAttribute('data-mui-plus', 'on');
+    const row = '[role="main"] [role="row"]';
+    const composer = '[role="main"] [role="textbox"]';
+    await page.locator(composer).focus();
+    await page.locator(row).first().hover();
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await expect(root(page)).toHaveAttribute('data-mui-privacy', 'on');
+
+    await expect.poll(() => filterOf(page, row)).toBe('blur(8px)');
+    await expect.poll(() => filterOf(page, composer)).toBe('blur(5px)');
+    await page.locator('[role="navigation"] [role="row"] a').first().hover();
+    await expect.poll(() => filterOf(page, '[role="navigation"] [role="row"] a')).toBe('blur(8px)');
+  });
+
+  test('still lets the cursor reveal a row when the shield is On by hand', async () => {
+    const page = await openMessenger();
+    await saveSettings({ privacyMode: 'on' });
+    await expect(root(page)).toHaveAttribute('data-mui-privacy', 'on');
+    const row = '[role="main"] [role="row"]';
+    await page.locator(row).first().hover();
+    await expect.poll(() => filterOf(page, row)).toBe('none');
+  });
+
   test('blurs a new message row and keeps the shield on', async () => {
     const page = await openBlurred();
     await page.evaluate(() => {

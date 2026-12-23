@@ -332,8 +332,6 @@ export function createLeftSidebarController(
       // EXPANDING:
       // Reset any collapsed Y-compensation before expanding so grid returns cleanly to native flow
       trackedNav?.style.removeProperty('--mui-ls-grid-y-offset');
-      // 1. Pin start frame at 92px with inner content unlocked at full --mui-ls-expanded-width
-      //    (clipped cleanly by overflow: hidden so text renders immediately with zero reflow!)
       doc.documentElement?.style.setProperty('--mui-ls-expanded-width', `${cachedExpandedWidth}px`);
       doc.documentElement?.setAttribute('data-mui-left-collapsed', 'false');
       if (!isAnimated()) {
@@ -345,6 +343,17 @@ export function createLeftSidebarController(
         }
         return;
       }
+      // Lay the list out open once, before anything is painted, to learn where this opening ends:
+      // it may never have been open on this page, or the window changed since. Guessing made it
+      // run past its width and come back
+      doc.documentElement?.setAttribute('data-mui-left-anim', 'still');
+      if (trackedNav?.isConnected) {
+        animPhase = 'idle';
+        void trackedNav.offsetWidth;
+        syncExpandedComponentMetrics(trackedNav);
+      }
+      // 1. Pin start frame at 92px with inner content unlocked at full --mui-ls-expanded-width
+      //    (clipped cleanly by overflow: hidden so text renders immediately with zero reflow!)
       setAnimPhase('pre-expand');
       if (trackedNav) {
         void trackedNav.offsetWidth;
@@ -354,6 +363,10 @@ export function createLeftSidebarController(
 
       animTimer = setTimeout(() => {
         animTimer = null;
+        // Hand the width back to the page's own layout with transitions off. Left on, flex-basis
+        // and max-width each glide back by themselves, and the list swells and shrinks again
+        doc.documentElement?.setAttribute('data-mui-left-anim', 'still');
+        void trackedNav?.offsetWidth;
         setAnimPhase('idle');
         if (trackedNav && trackedNav.isConnected) {
           syncLeftSurfaceMetrics(trackedNav);

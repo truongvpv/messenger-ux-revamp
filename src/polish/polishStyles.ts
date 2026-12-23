@@ -339,21 +339,37 @@ html[data-mui-plus="on"][data-mui-press="on"] [data-mui-chat-card="true"][data-m
   transition-timing-function: ease-out;
 }
 
-/* messenger.com's icon column (Chats, Marketplace, Requests, Archive): the same lift and press */
-html[data-mui-plus="on"] [role="navigation"]:has(a[href^="/requests"]):has(a[href^="/archived"]) a {
+/* messenger.com's icon column (Chats, Marketplace, Requests, Archive): the open rows lift and press
+   like chat rows. Folded, a row is only 44px in a box that clips it, so its icon grows instead */
+html[data-mui-plus="on"] [data-mui-switcher] a,
+html[data-mui-plus="on"] [data-mui-switcher="collapsed"] a :is(svg, img) {
   transition-property: transform;
   transition-duration: 210ms;
   transition-timing-function: var(--mui-spring-ease);
 }
 
-html[data-mui-plus="on"][data-mui-hover="on"] [role="navigation"]:has(a[href^="/requests"]):has(a[href^="/archived"]) a:hover {
+html[data-mui-plus="on"][data-mui-hover="on"] [data-mui-switcher="expanded"] a:hover {
   transform: scale(var(--mui-hover-scale)) translateZ(0);
 }
 
-html[data-mui-plus="on"][data-mui-press="on"] [role="navigation"]:has(a[href^="/requests"]):has(a[href^="/archived"]) a:active {
+html[data-mui-plus="on"][data-mui-hover="on"] [data-mui-switcher="collapsed"] a:hover :is(svg, img) {
+  transform: scale(1.24);
+}
+
+html[data-mui-plus="on"][data-mui-press="on"] [data-mui-switcher="expanded"] a:active {
   transform: scale(var(--mui-press-scale)) translateZ(0);
   transition-duration: 85ms;
   transition-timing-function: ease-out;
+}
+
+html[data-mui-plus="on"][data-mui-press="on"] [data-mui-switcher="collapsed"] a:active :is(svg, img) {
+  transform: scale(0.88);
+  transition-duration: 85ms;
+  transition-timing-function: ease-out;
+}
+
+html[data-mui-plus="on"][data-mui-more-anim="off"] [data-mui-switcher="collapsed"] a :is(svg, img) {
+  transition: none !important;
 }
 
 /* "i" info button tactile polish */
@@ -877,6 +893,15 @@ html[data-mui-plus="on"] [data-mui-left-column="true"] {
   transition-timing-function: var(--mui-spring-ease);
 }
 
+/* One beat without transitions: to measure the open layout unseen, and to hand the width back to
+   the page at the end of an opening */
+html[data-mui-plus="on"][data-mui-left-anim="still"] [data-mui-left-column="true"],
+html[data-mui-plus="on"][data-mui-left-anim="still"] [data-mui-left-column="true"] *,
+html[data-mui-plus="on"][data-mui-left-anim="still"] [data-mui-left-surface="true"],
+html[data-mui-plus="on"][data-mui-left-anim="still"] [data-mui-left-surface="true"] * {
+  transition: none !important;
+}
+
 /* Explicit px-to-px start/end pinning so left sidebar NEVER snaps from auto! */
 html[data-mui-plus="on"][data-mui-left-anim="pre-expand"] [data-mui-left-column="true"]:not([data-mui-left-surface="true"]) {
   width: calc(92px + var(--mui-ls-card-left-gap, 12px)) !important;
@@ -1224,7 +1249,8 @@ html[data-mui-plus="on"][data-mui-left-anim="collapsing"] [data-mui-left-search-
 
 html[data-mui-plus="on"][data-mui-left-anim="collapsing"] [data-mui-left-search-wrap="true"] svg {
   position: absolute !important;
-  left: 50% !important;
+  /* Not 50%: of a pill that is still growing or shrinking, it would carry the icon out and back */
+  left: calc(var(--mui-ls-search-h, 36px) / 2) !important;
   top: 50% !important;
   transform: translate(-50%, -50%) !important;
   margin: 0 !important;
@@ -1274,7 +1300,8 @@ html[data-mui-plus="on"][data-mui-left-anim="pre-expand"] [data-mui-left-search-
 
 html[data-mui-plus="on"][data-mui-left-anim="pre-expand"] [data-mui-left-search-wrap="true"] svg {
   position: absolute !important;
-  left: 50% !important;
+  /* Not 50%: of a pill that is still growing or shrinking, it would carry the icon out and back */
+  left: calc(var(--mui-ls-search-h, 36px) / 2) !important;
   top: 50% !important;
   transform: translate(-50%, -50%) !important;
   margin: 0 !important;
@@ -1345,7 +1372,8 @@ html[data-mui-plus="on"][data-mui-left-collapsed="true"]:not([data-mui-left-anim
 
 html[data-mui-plus="on"][data-mui-left-collapsed="true"]:not([data-mui-left-anim="collapsing"]) [data-mui-left-search-wrap="true"] svg {
   position: absolute !important;
-  left: 50% !important;
+  /* Not 50%: of a pill that is still growing or shrinking, it would carry the icon out and back */
+  left: calc(var(--mui-ls-search-h, 36px) / 2) !important;
   top: 50% !important;
   transform: translate(-50%, -50%) !important;
   margin: 0 !important;

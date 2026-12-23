@@ -463,7 +463,11 @@ describe('polish/leftSidebarController', () => {
         'html[data-mui-plus="on"][data-mui-left-anim="expanding"] [data-mui-left-hide-collapsed="true"] {\n  display: none',
       );
       expect(POLISH_STYLES).toContain(
-        'html[data-mui-plus="on"][data-mui-left-anim="expanding"] [data-mui-left-surface="true"] > *',
+        'html[data-mui-plus="on"][data-mui-left-anim="expanding"] [data-mui-left-surface="true"] > :not([data-mui-left-header-row])',
+      );
+      // A header is held that wide by its margin, so that its height does not change
+      expect(POLISH_STYLES).toContain(
+        'html[data-mui-plus="on"][data-mui-left-anim="expanding"] [data-mui-left-surface="true"] > [data-mui-left-header-row]',
       );
       // Left fixed wallpaper must use clip-path (constant width) so background NEVER jumps or re-centers on expand
       expect(POLISH_STYLES).toContain('clip-path: inset(0');

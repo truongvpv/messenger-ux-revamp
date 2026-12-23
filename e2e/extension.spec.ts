@@ -1068,25 +1068,28 @@ test.describe("photo viewer in an encrypted chat (Messenger's own viewer)", () =
 
 test.describe('messenger.com', () => {
   const HTML = `<!doctype html><html lang="en"><body style="margin:0;display:flex">
-    <div id="left" style="display:flex;width:360px">
-      <div role="navigation" aria-label="Inbox switcher" style="width:52px">
-        <a href="/t/1/?mw=chats" style="display:block;width:44px;height:44px">C</a>
+    <div role="navigation" aria-label="Inbox switcher" style="width:52px;flex-shrink:0">
+        <a href="/t/1/?mw=chats" style="display:block;width:44px;height:44px"><svg width="20" height="20" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8"/></svg></a>
         <a href="/requests/">R</a><a href="/archived/">A</a>
+        <button id="widen" onclick="const n = this.parentElement; n.style.width = n.style.width === '240px' ? '52px' : '240px'">&gt;</button>
       </div>
-      <div id="list" style="width:316px">
-        <div role="navigation" aria-label="Thread list" style="width:300px;margin-left:16px">
-          <h1>Chats</h1><label><input type="search" placeholder="Search Messenger"></label>
+      <div role="navigation" aria-label="Thread list" style="flex:1 1 300px;min-width:300px;max-width:480px;margin-left:16px">
+          <h1>Chats</h1>
+          <div style="padding:0 16px">
+          <label style="display:flex;align-items:center;width:268px;height:36px;padding-left:12px">
+            <svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/></svg>
+            <input type="search" placeholder="Search Messenger">
+          </label>
+          </div>
           <div role="grid">
             <div role="row"><a href="/t/1/"><img alt="" width="48" height="48" src="data:,"><span>Alice</span></a></div>
             <div role="row"><a href="/e2ee/t/2/"><img alt="" width="48" height="48" src="data:,"><span>Bob</span></a></div>
           </div>
         </div>
-      </div>
-    </div>
-    <div role="main" style="flex:1"><div role="grid"><div role="row">hello</div></div>
+    <div role="main" style="flex:1 1 616px;min-width:0"><div role="grid"><div role="row">hello</div></div>
       <div role="textbox" contenteditable="true"></div></div></body></html>`;
 
-  test('gives the chat list the same height as the chat, and animates the icon column', async () => {
+  test('gives the chat list the same height as the chat', async () => {
     await saveSettings({ leftSidebarCollapsed: false });
     const page = await openStandalone();
     await expect(root(page)).toHaveAttribute('data-mui-plus', 'on');
@@ -1098,12 +1101,143 @@ test.describe('messenger.com', () => {
     // The page's own 16px between the icon column and the list stays
     const column = (await page.locator('[aria-label="Inbox switcher"]').boundingBox())!;
     expect((await list.boundingBox())!.x - (column.x + column.width)).toBe(16);
+  });
 
-    const link = page.locator('[aria-label="Inbox switcher"] a').first();
+  test('lifts the icons of the folded icon column, and whole rows of the open one', async () => {
+    await saveSettings({ leftSidebarCollapsed: false });
+    const page = await openStandalone();
+    const column = page.locator('[aria-label="Inbox switcher"]');
+    await expect(column).toHaveAttribute('data-mui-switcher', 'collapsed');
+    const link = column.locator('a').first();
+    const scale = (target: typeof link) =>
+      target.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a);
     await link.hover();
-    await expect
-      .poll(() => link.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a))
-      .toBeGreaterThan(1);
+    await expect.poll(() => scale(link.locator('svg'))).toBeGreaterThan(1.2);
+    expect(await scale(link)).toBe(1);
+
+    await page.click('#widen');
+    await expect(column).toHaveAttribute('data-mui-switcher', 'expanded');
+    await link.hover();
+    await expect.poll(() => scale(link)).toBeGreaterThan(1);
+    await expect.poll(() => scale(link.locator('svg'))).toBeCloseTo(1, 2);
+  });
+
+  test('slides the icon column open and closed', async () => {
+    await saveSettings({ leftSidebarCollapsed: false, moreAnimation: true });
+    const page = await openStandalone();
+    const column = page.locator('[aria-label="Inbox switcher"]');
+    await expect(column).toHaveAttribute('data-mui-switcher', 'collapsed');
+
+    const widths = () =>
+      page.evaluate(async () => {
+        const column = document.querySelector('[aria-label="Inbox switcher"]')!;
+        const seen: number[] = [];
+        (document.getElementById('widen') as HTMLElement).click();
+        const start = performance.now();
+        await new Promise<void>((done) => {
+          // Read after each frame is painted: during a rAF callback the slide of that frame has not
+          // started yet, and the width there is one nobody sees
+          const step = () =>
+            setTimeout(() => {
+              seen.push(column.getBoundingClientRect().width);
+              if (performance.now() - start < 800) requestAnimationFrame(step);
+              else done();
+            });
+          requestAnimationFrame(step);
+        });
+        return seen;
+      });
+
+    for (const [from, to] of [
+      [52, 240],
+      [240, 52],
+    ]) {
+      const seen = await widths();
+      expect(seen.at(-1)).toBe(to);
+      // It passes through the widths between, one way only
+      expect(seen.filter((w) => w > 60 && w < 230).length).toBeGreaterThan(3);
+      const way = Math.sign(to - from);
+      expect(Math.max(...seen.slice(1).map((w, i) => -way * (w - seen[i])))).toBeLessThan(1);
+    }
+
+    // Turned round half way, it goes back from where it is, with no jump
+    const [before, after] = await page.evaluate(async () => {
+      const column = document.querySelector('[aria-label="Inbox switcher"]')!;
+      const widen = document.getElementById('widen') as HTMLElement;
+      const painted = (ms: number) =>
+        new Promise<number>((done) =>
+          setTimeout(
+            () =>
+              requestAnimationFrame(() =>
+                setTimeout(() => done(column.getBoundingClientRect().width)),
+              ),
+            ms,
+          ),
+        );
+      widen.click();
+      const half = await painted(80);
+      widen.click();
+      return [half, await painted(0)];
+    });
+    expect(before).toBeGreaterThan(70);
+    expect(before).toBeLessThan(235);
+    expect(Math.abs(after - before)).toBeLessThan(70);
+    await expect.poll(async () => (await column.boundingBox())!.width).toBe(52);
+
+    await saveSettings({ moreAnimation: false });
+    await expect(root(page)).toHaveAttribute('data-mui-more-anim', 'off');
+    expect((await widths()).filter((w) => w > 60 && w < 230)).toHaveLength(0);
+  });
+
+  test('opens a list that was folded on load straight to its own width', async () => {
+    await saveSettings({ leftSidebarCollapsed: true });
+    const page = await openStandalone('/t/1/');
+    await expect(root(page)).toHaveAttribute('data-mui-left-collapsed', 'true');
+    const list = page.locator('[aria-label="Thread list"]');
+    await expect.poll(async () => (await list.boundingBox())!.width).toBe(92);
+
+    // Every frame of an opening or closing: the list's width and where the magnifier is
+    const toggle = () =>
+      page.evaluate(async () => {
+        const list = document.querySelector('[aria-label="Thread list"]')!;
+        const icon = list.querySelector('svg')!;
+        const seen: Array<{ width: number; icon: number }> = [];
+        const sample = () =>
+          seen.push({
+            width: list.getBoundingClientRect().width,
+            icon: icon.getBoundingClientRect().x,
+          });
+        sample();
+        (list.querySelector('h1') as HTMLElement).click();
+        const start = performance.now();
+        await new Promise<void>((done) => {
+          const step = () => {
+            sample();
+            if (performance.now() - start < 1100) requestAnimationFrame(step);
+            else done();
+          };
+          requestAnimationFrame(step);
+        });
+        return seen;
+      });
+
+    let open = 0;
+    for (const closing of [false, true]) {
+      const frames = await toggle();
+      const widths = frames.map((f) => f.width);
+      const end = widths.at(-1)!;
+      // Open, the list takes its share of the spare width, as on messenger.com
+      if (!closing) expect((open = end)).toBeGreaterThan(300);
+      else expect(end).toBe(92);
+      // Never past either end, so never back again
+      expect(Math.min(...widths)).toBeGreaterThanOrEqual(91.5);
+      expect(Math.max(...widths)).toBeLessThanOrEqual(open + 0.5);
+      // The magnifier goes straight from where it was to where it ends up
+      const ends = [frames[0].icon, frames.at(-1)!.icon];
+      const icons = frames.map((f) => f.icon);
+      expect(Math.min(...icons)).toBeGreaterThanOrEqual(Math.min(...ends) - 1.5);
+      expect(Math.max(...icons)).toBeLessThanOrEqual(Math.max(...ends) + 1.5);
+    }
   });
 
   test('keeps the archive and other side lists open: folded, they have no way back', async () => {
@@ -1150,7 +1284,8 @@ test.describe('messenger.com', () => {
       'data-mui-left-column',
       'true',
     );
-    await expect(page.locator('#left')).not.toHaveAttribute('data-mui-left-column', 'true');
+    // Nor the row that holds the icon column, the list and the chat
+    await expect(page.locator('body')).not.toHaveAttribute('data-mui-left-column', 'true');
     await expect.poll(async () => (await list.boundingBox())!.width).toBeLessThan(140);
   });
 

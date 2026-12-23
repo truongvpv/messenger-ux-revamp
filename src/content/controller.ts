@@ -38,6 +38,10 @@ import {
   type RailTooltipController,
 } from '../polish/railTooltipController';
 import {
+  createInboxSwitcherController,
+  type InboxSwitcherController,
+} from '../polish/inboxSwitcherController';
+import {
   createSettingsModalController,
   type SettingsModalController,
 } from '../polish/settingsModalController';
@@ -103,6 +107,7 @@ export function createPolishController(doc: Document = document): PolishControll
   let contextMenuController: ContextMenuController | null = null;
   let leftSidebarController: LeftSidebarController | null = null;
   let railTooltipController: RailTooltipController | null = null;
+  let inboxSwitcherController: InboxSwitcherController | null = null;
   let topBarController: TopBarController | null = null;
   let instantTypeController: InstantTypeController | null = null;
   let enterSwapController: EnterSwapController | null = null;
@@ -283,6 +288,7 @@ export function createPolishController(doc: Document = document): PolishControll
     chatRowEnhancer?.sync();
     leftSidebarController?.sync();
     railTooltipController?.sync();
+    inboxSwitcherController?.sync();
     sidebarController?.sync();
   };
 
@@ -309,6 +315,8 @@ export function createPolishController(doc: Document = document): PolishControll
     leftSidebarController = null;
     railTooltipController?.destroy();
     railTooltipController = null;
+    inboxSwitcherController?.destroy();
+    inboxSwitcherController = null;
     topBarController?.destroy();
     topBarController = null;
     instantTypeController?.destroy();
@@ -381,6 +389,11 @@ export function createPolishController(doc: Document = document): PolishControll
       isEnabled: () => settings.enabled,
     });
     railTooltipController.start();
+
+    inboxSwitcherController = createInboxSwitcherController(doc, {
+      isAnimated: () => settings.moreAnimation,
+    });
+    inboxSwitcherController.sync();
 
     instantTypeController = createInstantTypeController(doc, {
       isEnabled: () => settings.enabled && settings.instantType,

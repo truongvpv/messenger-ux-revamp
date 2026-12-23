@@ -532,7 +532,7 @@ export function createStickerPickerController(
       setTimeout(tick, SEND_POLL_MS);
     });
 
-  const isEncryptedThread = (): boolean => win.location.pathname.includes('/messages/e2ee/');
+  const isEncryptedThread = (): boolean => win.location.pathname.includes('/e2ee/');
 
   /** A sticker tile of the pack Messenger shows under ours: still in the page, only hidden. */
   const findNativeStickerTile = (m: Mount): HTMLElement | null => {

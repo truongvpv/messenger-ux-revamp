@@ -1,3 +1,5 @@
+import { isMessengerCom, MESSENGER_COM_ROUTE } from '../messenger/site';
+
 export const ROUTE_BRIDGE_EVENT = 'mui-plus:route-change';
 
 export function isMessengerMediaRoute(pathname: string): boolean {
@@ -10,6 +12,9 @@ export function isMessengerMediaRoute(pathname: string): boolean {
 }
 
 export function isMessagesRoute(pathname: string): boolean {
+  if (isMessengerCom()) {
+    return MESSENGER_COM_ROUTE.test(pathname) || isMessengerMediaRoute(pathname);
+  }
   return (
     pathname === '/messages' || pathname.startsWith('/messages/') || isMessengerMediaRoute(pathname)
   );

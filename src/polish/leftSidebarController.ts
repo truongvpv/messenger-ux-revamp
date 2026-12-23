@@ -5,6 +5,7 @@ import {
   isElementHiddenInDom,
 } from '../messenger/domDetector';
 import { createLeftSearchOverlayManager } from './leftSearchOverlay';
+import { isMessengerCom, threadLinkSelector } from '../messenger/site';
 
 export interface LeftSidebarControllerOptions {
   isCollapsed: () => boolean;
@@ -34,10 +35,9 @@ function findLeftNavigation(doc: Document): HTMLElement | null {
     (nav) => !nav.closest('[role="banner"], [role="main"]') && !isElementHiddenInDom(nav),
   );
   for (const nav of navs) {
+    // Links in rows: messenger.com's icon column links to chats too, and is not the list
     if (
-      nav.querySelector(
-        'a[href*="/messages/t/"], a[href*="/messages/e2ee/t/"], a[href*="/messages/c/"]',
-      ) ||
+      nav.querySelector(threadLinkSelector('[role="row"]')) ||
       CHATS_HEADING_RX.test(nav.getAttribute('aria-label') ?? '')
     ) {
       return nav;
@@ -49,6 +49,12 @@ function findLeftNavigation(doc: Document): HTMLElement | null {
     }
   }
   return findActiveNavigation(doc);
+}
+
+function holdsAnotherNavigation(wrapper: HTMLElement, nav: HTMLElement): boolean {
+  return Array.from(wrapper.querySelectorAll('[role="navigation"]')).some(
+    (other) => other !== nav && !nav.contains(other),
+  );
 }
 
 function findChatsHeading(nav: HTMLElement): HTMLElement | null {
@@ -814,6 +820,8 @@ export function createLeftSidebarController(
       if (curr.id && curr.id.startsWith('mount_0_0')) break;
       const rectW = curr.getBoundingClientRect().width;
       if (curr !== nav && rectW > 520) break;
+      // messenger.com: the wrapper that also holds the icon column is not the chat list's own
+      if (curr !== nav && isMessengerCom() && holdsAnotherNavigation(curr, nav)) break;
       nextCols.add(curr);
       curr = curr.parentElement;
     }

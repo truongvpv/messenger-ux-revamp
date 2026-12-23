@@ -1,6 +1,6 @@
 # Messenger UX Revamp
 
-Chromium Manifest V3 extension that upgrades `https://www.facebook.com/messages/*` (and `/messenger_media/*`) in-place while preserving Facebook Messenger's native layout and 100% of its chat features.
+Chromium Manifest V3 extension that upgrades `https://www.facebook.com/messages/*` (and `/messenger_media/*`) and `https://www.messenger.com/` in-place while preserving Facebook Messenger's native layout and 100% of its chat features.
 
 ## Features (v1.2.4)
 
@@ -37,7 +37,7 @@ npm run build
 
 1. Open `chrome://extensions` and enable **Developer mode**.
 2. Click **Load unpacked** (or **Reload**) and select the `dist/` folder.
-3. Visit `https://www.facebook.com/messages/`.
+3. Visit `https://www.facebook.com/messages/` or `https://www.messenger.com/`. The custom sticker library is kept per site, so the two do not share it.
 
 ## Development Commands
 

@@ -3,6 +3,8 @@ import { describe, it, expect } from 'vitest';
 import {
   createMemoryStickerStore,
   createSharedStickerStore,
+  STICKER_LIMIT,
+  type StickerRecord,
   type StickerStore,
 } from '../../src/shared/stickerStore';
 
@@ -86,5 +88,36 @@ describe('the sticker library shared by facebook.com and messenger.com', () => {
     expect(await store.list()).toEqual([]);
     broken = false;
     expect(await texts(store)).toEqual(['kept']);
+  });
+
+  // The old library sits where the page's own scripts can write too: nothing there is taken on trust
+  it('takes only sensible pictures from the old library, and no more than the limit', async () => {
+    const good = (i: number): StickerRecord => ({
+      id: `id-${i}`,
+      blob: blob(`sticker-${i}`),
+      width: 8,
+      height: 8,
+      createdAt: i,
+    });
+    const bad = [
+      { ...good(1000), blob: new Blob(['x'], { type: 'text/html' }) },
+      { ...good(1001), blob: new Blob([new Uint8Array(3 * 1024 * 1024)], { type: 'image/png' }) },
+      { ...good(1002), blob: 'not a picture' },
+      { ...good(1003), width: Number.NaN },
+      { ...good(1004), createdAt: 'yesterday' },
+      null,
+    ] as unknown as StickerRecord[];
+    const old = createMemoryStickerStore();
+    const planted: StickerStore = {
+      ...old,
+      list: async () => [...bad, ...Array.from({ length: STICKER_LIMIT + 5 }, (_, i) => good(i))],
+    };
+
+    const store = createSharedStickerStore(extensionStorage(), planted, 'facebook');
+    const records = await store.list();
+    expect(records).toHaveLength(STICKER_LIMIT);
+    expect(records.every((r) => r.blob.type === 'image/webp' && !r.id.startsWith('id-'))).toBe(
+      true,
+    );
   });
 });

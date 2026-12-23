@@ -159,6 +159,22 @@ interface StoredSticker {
   createdAt: number;
 }
 
+/** A 512px sticker is well under this. */
+const IMPORT_MAX_BYTES = 2 * 1024 * 1024;
+
+// The old library is in the site's storage, which the page's own scripts can write as well
+function isImportable(record: StickerRecord | null | undefined): record is StickerRecord {
+  if (!record) return false;
+  const { blob, width, height, createdAt } = record;
+  return (
+    // Not instanceof: Firefox hands the content script blobs from another realm
+    typeof blob?.type === 'string' &&
+    blob.type.startsWith('image/') &&
+    blob.size <= IMPORT_MAX_BYTES &&
+    [width, height, createdAt].every((n) => Number.isFinite(n))
+  );
+}
+
 const INDEX_KEY = 'mui_sticker_index';
 const itemKey = (id: string): string => `mui_sticker:${id}`;
 
@@ -225,11 +241,18 @@ export function createSharedStickerStore(
       }
       const have = new Set((await stored()).map(([, item]) => item.data));
       for (const record of old) {
-        const data = await toDataUrl(record.blob);
+        if (have.size >= STICKER_LIMIT) break;
+        if (!isImportable(record)) continue;
+        let data: string;
+        try {
+          data = await toDataUrl(record.blob);
+        } catch {
+          continue; // one unreadable picture must not hold back the rest
+        }
         if (have.has(data)) continue;
         have.add(data);
         const { width, height, createdAt } = record;
-        await put(record.id, { data, width, height, createdAt });
+        await put(newId(), { data, width, height, createdAt });
       }
       await area.set({ [migratedKey]: true });
     }

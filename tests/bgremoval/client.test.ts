@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 // @vitest-environment node
 import { describe, it, expect, vi } from 'vitest';
 import { createBackgroundRemoval } from '../../src/bgremoval/client';

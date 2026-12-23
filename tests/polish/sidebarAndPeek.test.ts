@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createSidebarController } from '../../src/polish/sidebarController';
 import { DEFAULT_SETTINGS } from '../../src/shared/settings';

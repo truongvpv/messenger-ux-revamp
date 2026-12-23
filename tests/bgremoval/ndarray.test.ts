@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { ndarray } from '../../src/bgremoval/ndarray';

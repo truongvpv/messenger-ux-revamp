@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 /**
  * Pure pixel helpers that turn a picked photo into a sticker: drop a plain background, trim the empty
  * margin and add the white outline Messenger stickers have. They work on `{ data, width, height }`

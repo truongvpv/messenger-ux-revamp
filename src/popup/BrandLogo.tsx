@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 /** The extension logo in reversed colors (white bubble, black face) for the dark panel. */
 export function BrandLogo() {
   return (

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 import { isMessengerMediaRoute } from '../core/routeGuard';
 import { findActiveMainContainer, findActiveNavigation } from '../messenger/domDetector';
 import type { TopBarMode } from '../shared/settings';

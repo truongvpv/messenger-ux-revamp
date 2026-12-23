@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 import { blobToBase64, fromBase64 } from './base64';
 import {
   BG_PORT_NAME,

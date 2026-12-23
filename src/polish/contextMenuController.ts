@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 import { isMessengerCovered, isElementCssOrAttrHidden } from '../messenger/domDetector';
 import type { PolishSettings } from '../shared/settings';
 import { threadLinkSelector } from '../messenger/site';

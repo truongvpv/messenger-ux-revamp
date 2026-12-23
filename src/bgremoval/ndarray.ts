@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 /**
  * The few things `@imgly/background-removal` uses of the `ndarray` package: a typed array with a
  * shape, read and written by index. The real package builds its accessors with `new Function`,

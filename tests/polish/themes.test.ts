@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { POLISH_STYLES } from '../../src/polish/polishStyles';
 import { DARK_SKIN_IDS, getSettings, saveSettings, SKIN_IDS } from '../../src/shared/settings';

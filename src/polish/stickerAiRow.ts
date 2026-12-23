@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 import { MODEL_DOWNLOAD_MB } from '../bgremoval/shared';
 import { BackgroundRemovalFailure, type RemovalProgress } from '../bgremoval/client';
 import { sparkleIconSvg } from './stickerIcon';

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 export const POLISH_STYLE_ID = 'mui-plus-polish-styles';
 
 export const POLISH_STYLES = `

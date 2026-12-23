@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 import { MSG_BG_ENSURE } from '../bgremoval/shared';
 import {
   MSG_OPEN_MESSAGES_TAB,

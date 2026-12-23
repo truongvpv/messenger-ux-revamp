@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 /**
  * What the Messenger tab and the offscreen page that runs the background-removal model say to each
  * other. The model needs WebAssembly and a worker, which Facebook's page policy does not allow, so

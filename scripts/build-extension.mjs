@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -6,6 +9,13 @@ import { build } from 'vite';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
 const distDir = path.join(rootDir, 'dist');
+
+// `/*!` keeps the minifier from dropping it, so every built bundle still names its author.
+const BANNER_START = '/*! Messenger UX Revamp | (c) 2026 Judas Desloria';
+const SOURCE_URL = 'https://github.com/truongvpv/messenger-ux-revamp';
+const BANNER = `${BANNER_START} | MIT | ${SOURCE_URL} */`;
+// This bundle also carries the background-removal library, which has its own license.
+const OFFSCREEN_BANNER = `${BANNER_START} | MIT, bundles @imgly/background-removal (AGPL-3.0) | ${SOURCE_URL} */`;
 
 /**
  * The background-removal library builds array accessors with `new Function`, which an extension
@@ -83,7 +93,7 @@ async function buildExtension() {
         formats: ['iife'],
         fileName: () => 'background.js',
       },
-      rollupOptions: { output: { extend: true } },
+      rollupOptions: { output: { extend: true, banner: BANNER } },
     },
   });
 
@@ -100,7 +110,7 @@ async function buildExtension() {
         formats: ['iife'],
         fileName: () => 'route-bridge.js',
       },
-      rollupOptions: { output: { extend: true } },
+      rollupOptions: { output: { extend: true, banner: BANNER } },
     },
   });
 
@@ -121,7 +131,7 @@ async function buildExtension() {
         formats: ['iife'],
         fileName: () => 'content.js',
       },
-      rollupOptions: { output: { extend: true } },
+      rollupOptions: { output: { extend: true, banner: BANNER } },
     },
   });
 
@@ -149,6 +159,7 @@ async function buildExtension() {
         input: { offscreen: path.join(rootDir, 'src/bgremoval/offscreen.ts') },
         output: {
           format: 'es',
+          banner: OFFSCREEN_BANNER,
           inlineDynamicImports: true,
           entryFileNames: 'offscreen.js',
         },
@@ -186,6 +197,12 @@ async function buildExtension() {
   for (const rel of requiredFiles) {
     if (!fs.existsSync(path.join(distDir, rel))) {
       throw new Error(`Missing extension asset: ${rel}`);
+    }
+  }
+
+  for (const file of ['background.js', 'route-bridge.js', 'content.js', 'offscreen.js']) {
+    if (!fs.readFileSync(path.join(distDir, file), 'utf8').startsWith(BANNER_START)) {
+      throw new Error(`Missing author banner: ${file}`);
     }
   }
 

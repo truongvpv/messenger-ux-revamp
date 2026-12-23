@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 export type HoverIntensity = 'subtle' | 'medium' | 'snappy';
 /** Native+ follows Facebook's own colours; every other skin forces its own dark palette. */
 export const SKIN_IDS = ['native-plus', 'oled', 'midnight', 'graphite', 'mocha'] as const;

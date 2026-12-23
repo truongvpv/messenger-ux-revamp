@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 import { describe, expect, it } from 'vitest';
 import {
   CHAT_NAV_LABEL_RX,

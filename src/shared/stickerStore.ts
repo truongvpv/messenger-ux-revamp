@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 /**
  * Where the custom stickers live: in the extension's own storage, so facebook.com and messenger.com
  * show the same ones (with "unlimitedStorage", as they are pictures). Up to 1.2.4 they were in each

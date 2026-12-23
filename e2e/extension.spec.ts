@@ -1438,6 +1438,39 @@ test.describe('messenger.com', () => {
     await expect.poll(width).toBe(wide);
   });
 
+  test('opens a right-click menu at the cursor, not beside its button', async () => {
+    await saveSettings({ leftSidebarCollapsed: false });
+    const page = await openStandalone('/t/1/');
+    await page.evaluate(() => {
+      const row = document.querySelector('[aria-label="Thread list"] [role="row"]')!;
+      const dots = document.createElement('button');
+      dots.setAttribute('aria-label', 'Menu');
+      dots.setAttribute('aria-haspopup', 'menu');
+      dots.textContent = '...';
+      // The page's popup: its own positioned layer, placed by the button
+      dots.addEventListener('click', () => {
+        const layer = document.createElement('div');
+        layer.style.cssText = 'position:absolute;left:0;top:0;transform:translate(500px,40px)';
+        layer.innerHTML =
+          '<div role="menu" style="width:240px;height:160px;background:#333">' +
+          '<div role="menuitem">Mute</div></div>';
+        document.body.appendChild(layer);
+      });
+      row.appendChild(dots);
+    });
+    const row = page.locator('[aria-label="Thread list"] [role="row"]').first();
+    const box = (await row.boundingBox())!;
+    const cursor = { x: Math.round(box.x + 40), y: Math.round(box.y + 20) };
+    await page.mouse.click(cursor.x, cursor.y, { button: 'right' });
+    const menu = page.locator('[role="menu"]');
+    await expect
+      .poll(async () => {
+        const at = await menu.boundingBox();
+        return at && { x: Math.round(at.x), y: Math.round(at.y) };
+      })
+      .toEqual(cursor);
+  });
+
   test('still folds the chat list in a language whose title it does not know', async () => {
     await saveSettings({ leftSidebarCollapsed: false });
     const page = await openStandalone('/t/1/');

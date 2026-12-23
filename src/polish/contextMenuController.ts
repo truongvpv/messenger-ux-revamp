@@ -33,6 +33,9 @@ const PENDING_GHOST_MAX_WAIT_MS = 80;
 const REOPEN_DELAY_MS = 32;
 const RIGHT_DOWN_CONTEXT_TTL_MS = 500;
 const MAX_MESSAGE_ANCESTOR_DEPTH = 16;
+/** How long the page may take to show the popup of a right-click. */
+const PLACE_WAIT_MS = 1000;
+const CURSOR_GAP = 8;
 
 interface MenuTargetRef {
   trigger: HTMLElement | null;
@@ -42,6 +45,14 @@ interface MenuTargetRef {
 interface RightDownSnapshot extends MenuTargetRef {
   hadOpenPopover: boolean;
   at: number;
+}
+
+/** Where the right-click was, and how its popup sits around that point. */
+interface Cursor {
+  x: number;
+  y: number;
+  /** A chat's menu hangs from the cursor by a corner; the reaction picker sits centred above it. */
+  kind: 'corner' | 'above';
 }
 
 interface PendingExitGhost {
@@ -164,6 +175,54 @@ function isReactionPopoverDialog(el: HTMLElement): boolean {
   }
 
   return false;
+}
+
+function findShownPopups(doc: Document): HTMLElement[] {
+  return Array.from(
+    doc.querySelectorAll<HTMLElement>(
+      '[role="menu"], [role="dialog"], [role="toolbar"], [data-mui-emote-popover="true"]',
+    ),
+  ).filter(
+    (el) =>
+      el.isConnected &&
+      !el.closest('[data-mui-popover-ghost="true"]') &&
+      !isElementCssOrAttrHidden(el),
+  );
+}
+
+/** The layer the page positions a popup by. A popup that sits in the chat or the list has none. */
+function findPopupLayer(popup: HTMLElement, doc: Document): HTMLElement | null {
+  for (let el: HTMLElement | null = popup; el && el !== doc.body; el = el.parentElement) {
+    if (el.matches('[role="main"], [role="navigation"]')) return null;
+    const position = doc.defaultView?.getComputedStyle(el).position;
+    if (position === 'absolute' || position === 'fixed') {
+      return el.closest('[role="main"], [role="navigation"]') ? null : el;
+    }
+  }
+  return null;
+}
+
+/** Top left corner for a popup of this size, and the point of it that faces the cursor. */
+function placeAtCursor(cursor: Cursor, width: number, height: number, view: Window) {
+  const fit = (value: number, size: number, room: number): number =>
+    Math.max(CURSOR_GAP, Math.min(value, room - CURSOR_GAP - size));
+  if (cursor.kind === 'above') {
+    const fitsAbove = cursor.y - CURSOR_GAP - height >= CURSOR_GAP;
+    return {
+      left: fit(cursor.x - width / 2, width, view.innerWidth),
+      top: fitsAbove ? cursor.y - CURSOR_GAP - height : cursor.y + CURSOR_GAP,
+      originX: 0.5,
+      originY: fitsAbove ? 1 : 0,
+    };
+  }
+  const flipX = cursor.x + width > view.innerWidth - CURSOR_GAP;
+  const flipY = cursor.y + height > view.innerHeight - CURSOR_GAP;
+  return {
+    left: fit(flipX ? cursor.x - width : cursor.x, width, view.innerWidth),
+    top: fit(flipY ? cursor.y - height : cursor.y, height, view.innerHeight),
+    originX: flipX ? 1 : 0,
+    originY: flipY ? 1 : 0,
+  };
 }
 
 export function findOpenContextPopovers(doc: Document): HTMLElement[] {
@@ -547,6 +606,80 @@ export function createContextMenuController(
   const activeGhosts = new Map<HTMLElement, HTMLElement | null>();
   const pendingExitGhosts = new Map<HTMLElement, PendingExitGhost>();
 
+  const placedPopups = new Set<() => void>();
+
+  /**
+   * Moves the popup that a right-click opens from beside its button to the cursor, and lets it go
+   * once it closes: the page may show the same layer again from another button.
+   */
+  const followToCursor = (cursor: Cursor, before: Set<HTMLElement>): void => {
+    const view = doc.defaultView;
+    if (!view) return;
+    const deadline = Date.now() + PLACE_WAIT_MS;
+    let popup: HTMLElement | null = null;
+    let layer: HTMLElement | null = null;
+    let frame = 0;
+    let dx = 0;
+    let dy = 0;
+
+    const release = (): void => {
+      view.cancelAnimationFrame(frame);
+      placedPopups.delete(release);
+      layer?.removeAttribute('data-mui-at-cursor');
+      layer?.style.removeProperty('--mui-cursor-dx');
+      layer?.style.removeProperty('--mui-cursor-dy');
+      popup?.style.removeProperty('transform-origin');
+      popup = null;
+      layer = null;
+    };
+
+    const find = (): void => {
+      popup =
+        findShownPopups(doc).find(
+          (el) =>
+            !before.has(el) && (el.getAttribute('role') === 'menu' || isReactionPopoverDialog(el)),
+        ) ?? null;
+      layer = popup && findPopupLayer(popup, doc);
+    };
+
+    const place = (): void => {
+      if (!popup) find();
+      else if (!popup.isConnected || isElementCssOrAttrHidden(popup)) return release();
+      if (!popup || !layer) return;
+
+      const rect = popup.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      // Its own size: the rect is scaled while the popup is still popping in
+      const width = popup.offsetWidth || rect.width;
+      const height = popup.offsetHeight || rect.height;
+      const to = placeAtCursor(cursor, width, height, view);
+      popup.style.setProperty(
+        'transform-origin',
+        `${to.originX * 100}% ${to.originY * 100}%`,
+        'important',
+      );
+      dx += to.left - (rect.left + (rect.width - width) * to.originX);
+      dy += to.top - (rect.top + (rect.height - height) * to.originY);
+      layer.style.setProperty('--mui-cursor-dx', `${Math.round(dx * 10) / 10}px`);
+      layer.style.setProperty('--mui-cursor-dy', `${Math.round(dy * 10) / 10}px`);
+      layer.setAttribute('data-mui-at-cursor', 'true');
+    };
+
+    const tick = (): void => {
+      place();
+      if (!placedPopups.has(release)) return;
+      if (!popup && Date.now() > deadline) return release();
+      frame = view.requestAnimationFrame(tick);
+    };
+
+    placedPopups.add(release);
+    // Before the first paint of a popup mounted by the click itself
+    queueMicrotask(() => {
+      if (placedPopups.has(release)) place();
+    });
+    frame = view.requestAnimationFrame(tick);
+  };
+
   const clearOpenTimers = (): void => {
     for (const t of pendingOpenTimers) clearTimeout(t);
     pendingOpenTimers.clear();
@@ -848,6 +981,7 @@ export function createContextMenuController(
   const clickTriggerToOpen = (
     btn: HTMLElement,
     targetContainer: HTMLElement | null = null,
+    cursor: Cursor | null = null,
   ): void => {
     if (!btn.isConnected) return;
     closeOtherPopups(btn);
@@ -864,6 +998,7 @@ export function createContextMenuController(
     lastOpenedTriggerBtn = btn;
     lastOpenedTargetContainer = resolvedContainer;
 
+    const before = cursor ? new Set(findShownPopups(doc)) : null;
     isSyntheticTrigger = true;
     try {
       // Plain click() only — dispatching fake pointerdown/pointerup triggers Facebook's global
@@ -872,6 +1007,7 @@ export function createContextMenuController(
     } finally {
       isSyntheticTrigger = false;
     }
+    if (cursor && before) followToCursor(cursor, before);
   };
 
   const scheduleFindAndClick = (
@@ -879,11 +1015,12 @@ export function createContextMenuController(
     finder: (lastTry?: boolean) => HTMLElement | null,
     initialDelayMs = 0,
     targetContainer: HTMLElement | null = null,
+    cursor: Cursor | null = null,
   ): void => {
     const runNow = (): void => {
       const immediate = finder();
       if (immediate) {
-        clickTriggerToOpen(immediate, targetContainer);
+        clickTriggerToOpen(immediate, targetContainer, cursor);
         return;
       }
 
@@ -894,7 +1031,7 @@ export function createContextMenuController(
           pendingOpenTimers.delete(timer);
           const found = finder(isFinal);
           if (found) {
-            clickTriggerToOpen(found, targetContainer);
+            clickTriggerToOpen(found, targetContainer, cursor);
           } else if (!isFinal) {
             for (const t of hoverTargets) dispatchHoverSignals(t);
             attempt(80, true);
@@ -1086,6 +1223,9 @@ export function createContextMenuController(
 
     const target = event.target instanceof Element ? event.target : null;
     if (!target) return;
+    // The keyboard's menu key has no cursor to open at
+    const cursorAt = (kind: Cursor['kind']): Cursor | null =>
+      event.clientX > 0 || event.clientY > 0 ? { x: event.clientX, y: event.clientY, kind } : null;
 
     // Preserve native menu on text inputs / composer and inside already-open dialogs/menus
     if (isEditableElement(target)) return;
@@ -1121,6 +1261,7 @@ export function createContextMenuController(
         () => findThreadMenuButton(threadRow),
         dismissedNow || prior.hadPriorPopover ? REOPEN_DELAY_MS : 0,
         threadRow,
+        cursorAt('corner'),
       );
       return;
     }
@@ -1175,6 +1316,7 @@ export function createContextMenuController(
           (lastTry && msgContainer ? findAddReactionButton(msgContainer) : null),
         dismissedNow || prior.hadPriorPopover ? REOPEN_DELAY_MS : 0,
         msgContainer,
+        cursorAt('above'),
       );
     }
   };
@@ -1234,6 +1376,7 @@ export function createContextMenuController(
       pendingSameTriggerCloseBtn = null;
       rightDownSnapshot = null;
       clearAllTimers();
+      for (const release of Array.from(placedPopups)) release();
       clearGhosts();
       clearRevealedAnchors();
       hovered = [];

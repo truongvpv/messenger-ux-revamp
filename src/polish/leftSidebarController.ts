@@ -5,7 +5,12 @@ import {
   isElementHiddenInDom,
 } from '../messenger/domDetector';
 import { createLeftSearchOverlayManager } from './leftSearchOverlay';
-import { isInboxSwitcher, isMessengerCom, threadLinkSelector } from '../messenger/site';
+import {
+  isInboxSwitcher,
+  isMessengerCom,
+  isSideListPath,
+  threadLinkSelector,
+} from '../messenger/site';
 
 export interface LeftSidebarControllerOptions {
   isCollapsed: () => boolean;
@@ -817,9 +822,10 @@ export function createLeftSidebarController(
     }
 
     attachLeftSurface(nav);
-    // Requests, the archive and the like have a title of their own and no button to widen the list
-    // again, with a back button and tabs that folding would hide: they stay open
-    applyCollapsedAttr(Boolean(heading) || !nav.querySelector('h1'));
+    // Requests, the archive and the like have no button to widen the list again, and a back button
+    // and tabs that folding would hide: they stay open. Told by the address, not by their title,
+    // which is in the user's language
+    applyCollapsedAttr(!isSideListPath(doc.location.pathname));
 
     const nextCols = new Set<HTMLElement>();
     const nextHidden = new Set<HTMLElement>();

@@ -1106,17 +1106,28 @@ test.describe('messenger.com', () => {
       .toBeGreaterThan(1);
   });
 
-  test('keeps the archive and other titled lists open: folded, they have no way back', async () => {
+  test('keeps the archive and other side lists open: folded, they have no way back', async () => {
     await saveSettings({ leftSidebarCollapsed: true });
-    const page = await openStandalone('/archived/t/1/');
+    const page = await openStandalone('/t/1/');
     await expect(root(page)).toHaveAttribute('data-mui-left-collapsed', 'true');
 
     // Messenger swaps the list in place when the archive is opened
     await page.evaluate(() => {
+      history.pushState({}, '', '/archived/t/1/');
       document.querySelector('[aria-label="Thread list"] h1')!.textContent = 'Archived chats';
     });
     await expect(root(page)).toHaveAttribute('data-mui-left-collapsed', 'false');
     await expect(page.locator('[aria-label="Thread list"] h1')).toBeVisible();
+  });
+
+  test('still folds the chat list in a language whose title it does not know', async () => {
+    await saveSettings({ leftSidebarCollapsed: false });
+    const page = await openStandalone('/t/1/');
+    await page.evaluate(() => {
+      document.querySelector('[aria-label="Thread list"] h1')!.textContent = 'チャット';
+    });
+    await saveSettings({ leftSidebarCollapsed: true });
+    await expect(root(page)).toHaveAttribute('data-mui-left-collapsed', 'true');
   });
 
   async function openStandalone(path = '/t/1/'): Promise<Page> {

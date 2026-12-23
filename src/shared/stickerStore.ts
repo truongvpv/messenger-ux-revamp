@@ -159,6 +159,8 @@ interface StoredSticker {
   createdAt: number;
 }
 
+// Only the raster formats a sticker can be. Matched in full: the type goes into a data: address
+const IMPORT_TYPE_RX = /^image\/(png|webp|jpeg|gif)$/;
 /** A 512px sticker is well under this. */
 const IMPORT_MAX_BYTES = 2 * 1024 * 1024;
 
@@ -169,7 +171,7 @@ function isImportable(record: StickerRecord | null | undefined): record is Stick
   return (
     // Not instanceof: Firefox hands the content script blobs from another realm
     typeof blob?.type === 'string' &&
-    blob.type.startsWith('image/') &&
+    IMPORT_TYPE_RX.test(blob.type) &&
     blob.size <= IMPORT_MAX_BYTES &&
     [width, height, createdAt].every((n) => Number.isFinite(n))
   );
@@ -189,9 +191,9 @@ function toDataUrl(blob: Blob): Promise<string> {
 
 // Decoded by hand: the page's policy may refuse to fetch a data: address
 function fromDataUrl(url: string): Blob {
-  const comma = url.indexOf(',');
-  const type = url.slice('data:'.length, url.indexOf(';'));
-  const binary = atob(url.slice(comma + 1));
+  const marker = url.indexOf(';base64,');
+  const type = url.slice('data:'.length, marker);
+  const binary = atob(url.slice(marker + ';base64,'.length));
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   return new Blob([bytes], { type });
@@ -263,15 +265,14 @@ export function createSharedStickerStore(
     list: () =>
       inTurn(async () => {
         await migrate();
-        return sortNewestFirst(
-          (await stored()).map(([id, { data, width, height, createdAt }]) => ({
-            id,
-            blob: fromDataUrl(data),
-            width,
-            height,
-            createdAt,
-          })),
-        );
+        const records = (await stored()).flatMap(([id, { data, width, height, createdAt }]) => {
+          try {
+            return [{ id, blob: fromDataUrl(data), width, height, createdAt }];
+          } catch {
+            return []; // one unreadable entry must not hide the rest
+          }
+        });
+        return sortNewestFirst(records);
       }),
     add: ({ blob, width, height }) =>
       inTurn(async () => {

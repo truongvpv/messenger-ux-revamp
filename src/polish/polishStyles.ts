@@ -1910,6 +1910,15 @@ html[data-mui-plus="on"][data-mui-reading-width="compact"] [data-mui-right-sideb
   margin-right: 0 !important;
 }
 
+/* A chat without a theme paints the bubbles' gradient behind the whole list, to show through holes
+   in solid rows. Narrowed rows would leave it showing beside them, so it is painted their width */
+html[data-mui-plus="on"][data-mui-reading-width="comfortable"] [data-mui-bubble-gradient="true"],
+html[data-mui-plus="on"][data-mui-reading-width="compact"] [data-mui-bubble-gradient="true"] {
+  background-size: var(--mui-reading-max-w) 100% !important;
+  background-position: calc(50% + var(--mui-bubble-shift, 0px)) top !important;
+  background-repeat: no-repeat !important;
+}
+
 /* ==========================================================================
    Zoom and rotate on Facebook's own photo viewer (the rail and the photo it moves)
    ========================================================================== */

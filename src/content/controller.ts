@@ -2,6 +2,7 @@ import { createBackgroundRemoval } from '../bgremoval/client';
 import { createRouteGuard, isMessagesRoute, type RouteGuard } from '../core/routeGuard';
 import {
   findActiveMainContainer,
+  findBubbleGradientLayer,
   findRightSidebarContainer,
   hasMessengerWorkspace,
   isDarkTheme,
@@ -125,6 +126,33 @@ export function createPolishController(doc: Document = document): PolishControll
   let unsubLeftBg: (() => void) | null = null;
   let mounted = false;
   let taggedMsgStream: HTMLElement | null = null;
+  let taggedBubbleGradient: HTMLElement | null = null;
+
+  const clearBubbleGradient = (): void => {
+    taggedBubbleGradient?.removeAttribute('data-mui-bubble-gradient');
+    taggedBubbleGradient?.style.removeProperty('--mui-bubble-shift');
+    taggedBubbleGradient = null;
+  };
+
+  // After the rows are narrowed, so that their real place can be read
+  const syncBubbleGradient = (): void => {
+    const main =
+      mounted && settings.enabled && settings.readingWidth !== 'full'
+        ? findActiveMainContainer(doc)
+        : null;
+    const found = main
+      ? findBubbleGradientLayer(
+          main,
+          settings.readingWidth === 'compact' ? 580 : 720,
+          findRightSidebarContainer(doc),
+        )
+      : null;
+    if (taggedBubbleGradient !== found?.layer) clearBubbleGradient();
+    if (!found) return;
+    taggedBubbleGradient = found.layer;
+    found.layer.setAttribute('data-mui-bubble-gradient', 'true');
+    found.layer.style.setProperty('--mui-bubble-shift', `${found.shift.toFixed(2)}px`);
+  };
 
   const syncReadingStreamTarget = (): void => {
     let nextStream: HTMLElement | null = null;
@@ -281,6 +309,7 @@ export function createPolishController(doc: Document = document): PolishControll
     }
     applyRootAttributes();
     syncReadingStreamTarget();
+    syncBubbleGradient();
     topBarController?.sync();
     privacyShieldController?.sync();
     mediaLightboxController?.sync();
@@ -339,6 +368,7 @@ export function createPolishController(doc: Document = document): PolishControll
       taggedMsgStream.removeAttribute('data-mui-msg-stream');
       taggedMsgStream = null;
     }
+    clearBubbleGradient();
     clearRootAttributes();
     removePolishStyles(doc);
     mounted = false;

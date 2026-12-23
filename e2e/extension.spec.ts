@@ -476,6 +476,66 @@ test.describe('settings dialog', () => {
   });
 });
 
+test.describe('reading width over the bubble gradient', () => {
+  // A chat without a theme: a gradient behind the whole list, covered by solid rows. A theme with a
+  // gradient wallpaper looks the same but for its see-through rows.
+  async function addBackdrop(page: Page, rowColor: string): Promise<void> {
+    await expect(root(page)).toHaveAttribute('data-mui-reading-width', 'compact');
+    await page.evaluate((color) => {
+      const grid = document.querySelector('[role="main"] [role="grid"]')!;
+      const layer = document.createElement('div');
+      layer.id = 'backdrop';
+      layer.style.cssText =
+        'flex:1;display:flex;flex-direction:column;background-image:linear-gradient(rgb(170,0,255),rgb(0,112,246))';
+      grid.replaceWith(layer);
+      layer.append(grid);
+      for (const row of grid.querySelectorAll('[role="row"]')) {
+        row.innerHTML = `<div style="height:40px;background:${color}"></div>`;
+      }
+    }, rowColor);
+  }
+
+  const pixel = async (page: Page, x: number, y: number): Promise<number[]> => {
+    const png = await page.screenshot({ clip: { x, y, width: 1, height: 1 } });
+    return page.evaluate(async (base64) => {
+      const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+      const canvas = new OffscreenCanvas(1, 1);
+      const context = canvas.getContext('2d')!;
+      context.drawImage(await createImageBitmap(new Blob([bytes], { type: 'image/png' })), 0, 0);
+      return Array.from(context.getImageData(0, 0, 1, 1).data).slice(0, 3);
+    }, png.toString('base64'));
+  };
+
+  test('paints it only as wide as the narrowed rows', async () => {
+    await saveSettings({ readingWidth: 'compact' });
+    const page = await openMessenger();
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await addBackdrop(page, 'rgb(31, 31, 31)');
+    const layer = page.locator('#backdrop');
+    await expect(layer).toHaveCSS('background-repeat', 'no-repeat');
+
+    const row = (await page.locator('[role="main"] [role="row"]').first().boundingBox())!;
+    expect(row.width).toBe(580);
+    const box = (await layer.boundingBox())!;
+    const white = [255, 255, 255];
+    // Nothing beside the rows, on either side, and still the gradient where no row covers it
+    expect(await pixel(page, row.x - 4, row.y + 20)).toEqual(white);
+    expect(await pixel(page, row.x + row.width + 3, row.y + 20)).toEqual(white);
+    expect(await pixel(page, row.x + 290, box.y + box.height - 10)).not.toEqual(white);
+
+    await saveSettings({ readingWidth: 'full' });
+    await expect(layer).toHaveCSS('background-size', 'auto');
+  });
+
+  test('leaves a theme whose rows are see-through full width', async () => {
+    await saveSettings({ readingWidth: 'compact' });
+    const page = await openMessenger();
+    await addBackdrop(page, 'transparent');
+    await page.waitForTimeout(600);
+    await expect(page.locator('#backdrop')).toHaveCSS('background-size', 'auto');
+  });
+});
+
 test.describe('custom stickers', () => {
   // Older versions kept the library in the page's IndexedDB, which outlives the page.
   test.afterEach(async () => {

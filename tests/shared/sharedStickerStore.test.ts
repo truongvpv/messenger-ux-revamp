@@ -120,4 +120,25 @@ describe('the sticker library shared by facebook.com and messenger.com', () => {
       true,
     );
   });
+
+  it('is not taken down by one record it cannot read', async () => {
+    const odd = new Blob(['x'], { type: 'image/x,y' });
+    const svg = new Blob(['<svg/>'], { type: 'image/svg+xml' });
+    const old = createMemoryStickerStore();
+    for (const b of [odd, svg]) await old.add({ blob: b, width: 8, height: 8 });
+    await old.add(sticker('good'));
+    const area = extensionStorage();
+    const store = createSharedStickerStore(area, old, 'facebook');
+    expect(await texts(store)).toEqual(['good']);
+
+    // Whatever got into the shared library another way must not hide the rest either
+    await area.set({
+      mui_sticker_index: [
+        ...((await area.get('mui_sticker_index')).mui_sticker_index as string[]),
+        'bad',
+      ],
+      'mui_sticker:bad': { data: 'data:image/png;base64,%%%', width: 8, height: 8, createdAt: 1 },
+    });
+    expect(await texts(store)).toEqual(['good']);
+  });
 });

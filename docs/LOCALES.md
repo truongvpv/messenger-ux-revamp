@@ -17,7 +17,7 @@ the language. What does depend on it:
 | Conversation information button | keeping the right sidebar open or closed, its slide animation |
 | Right sidebar section headings (Customize chat, Media and files, ...) | finding the right sidebar |
 | Back button inside a sidebar panel | finding a sub-panel of the right sidebar |
-| "Chats" heading | the collapse button of the left sidebar |
+| "Chats" heading | finding the list's title; an unknown one falls back to the first heading |
 | Button that leaves search | closing the search results |
 
 A label that is not recognised only leaves the feature that depends on it inactive. Nothing else

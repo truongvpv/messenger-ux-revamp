@@ -1,0 +1,75 @@
+OLED Black, wallpapers, custom stickers, shortcuts, photo viewer, Focus Mode & Privacy Shield for Messenger and messenger.com.
+
+Messenger UX Revamp upgrades Facebook Messenger (facebook.com/messages and messenger.com) in place. Messenger's native layout and features stay intact, and you get deeper customization, focus tools, keyboard shortcuts, and smoother motion.
+
+NEW IN 1.3.0
+
+• MESSENGER.COM: the extension now works on messenger.com too, and both sites share one sticker library.
+• Some other fixes to improve performance and user experience.
+
+KEY FEATURES
+
+• Themes: Native+, OLED Black, Midnight, Graphite, Mocha
+Keep Facebook's own colors, or switch the entire Messenger workspace to a dark theme: true #000000 OLED Black, deep navy, graphite, or warm mocha. Themes cover Community and Broadcast Channels and the media viewer too.
+
+• Custom Stickers
+Add your own tab to Messenger's sticker picker. Crop, zoom and rotate a picture, choose the Original, No outline or Outlined style, and optionally remove its background with an on-device AI model. The first time you use background removal the extension asks before it downloads the model (about 44 MB, once). In end-to-end encrypted chats your stickers are sent as real stickers; other chats get a picture. Your pictures are never uploaded to any server of ours.
+
+• Media Lightbox
+Messenger's own photo viewer, with zoom, pan and rotate added on top. Zoom toward your cursor with the mouse wheel or double-click, drag to pan, rotate 90°, and use the + - 0 R keys. Messenger keeps its full photo carousel, so you can browse every photo of the conversation. Works in encrypted chats, 1:1 chats and group photos, in any language.
+
+• Chat Shortcuts (Alt, or Option on Mac)
+Alt+↑ / Alt+↓ open the chat above or below. Alt+1 to Alt+9 open that chat in the list. They work while you are in the message box.
+
+• Focus Mode (Top Bar: Show | Auto | Hide)
+Hide Facebook's top navigation bar to reclaim the full screen height, or use Auto and hover the top edge to slide it down without shifting your layout.
+
+• Privacy Shield (Off | Auto | On, Alt+B or Option+B on Mac)
+Blur the conversation list, chat header, messages, message box, and right sidebar in public or while sharing your screen. When you turn it on yourself, hover any row, message, or panel to peek. Auto mode blurs by itself when you switch away from the window and after a set number of idle seconds, hides everything including what is under the cursor, and clears as soon as you are back.
+
+• Custom Wallpapers with Frosted Glass Blur
+Set separate backgrounds for the left and right sidebars. Crop, zoom, darken, and add 0–16px of frosted blur. Wallpapers stay fixed while you scroll.
+
+• Collapsible Chat Lists with Hover Tooltips
+Fold the chat list into a compact avatar rail. The Marketplace, message request and archived chat lists fold the same way. Hover an avatar to see the chat name, online status, unread indicator, and latest message.
+
+• Right Sidebar That Remembers
+Smooth open and close animation from the "i" button, and your open or closed preference is kept when you switch conversations. Where Messenger narrows the chat list to make room, the list eases along with the panel.
+
+• Comfortable Typing and Reading
+Start typing anywhere to jump into the message box. Choose a full, 720px, or 580px message column. Optionally make Enter add a new line and Cmd+Enter or Ctrl+Enter send.
+
+• Quick Like Confirmation
+Prevents accidental likes: click twice to send, or press and hold to send a giant Like.
+
+• Right-Click Shortcuts
+Right-click a conversation for its "..." menu, or a message for its reaction picker, right where your cursor is. Use Shift+Right-Click for the browser menu.
+
+• Smooth Motion
+Animations for the sidebars, menus, like button and photo viewer, with one switch for all of them. Hover motion and press effects have their own.
+
+• Hover Motion and Tactile Press
+Conversation rows and right-sidebar tabs lift slightly when you hover them, and give a soft spring press when you click. Choose how pronounced the effect is, or turn each one off on its own.
+
+• Visual Polish
+Thin scrollbars, smoother fonts and small interface refinements across Messenger.
+
+• Simple Control Panel
+Click the extension icon to open one clean panel. Each feature has its own setting, and hovering a switch shows what it does.
+
+LANGUAGES
+
+Some features find parts of Messenger by their text (the right sidebar, right-click reactions and the Like confirmation) and are tested with Facebook set to English or Vietnamese. In other languages they may stay inactive while everything else, including folding the chat list and the photo viewer controls, keeps working.
+
+PRIVACY FIRST
+
+• Features run only where Messenger is on screen.
+• Settings, wallpapers and stickers are stored only in your browser.
+• Background removal runs on your device. The only network request the extension itself makes is the optional, one-time download of the model (about 44 MB, checked against a SHA-256 before use), and it carries no data about you or your pictures.
+• Privacy Shield Auto mode only checks, in memory, whether the window has focus and when you last used the mouse or keyboard on the page. Nothing is recorded, stored, or sent.
+• No analytics, no tracking, no external servers for your data.
+• Your messages and contacts are never collected or sent anywhere.
+
+Open source: https://github.com/truongvpv/messenger-ux-revamp
+
+Messenger UX Revamp is an independent project and is not affiliated with or endorsed by Meta.

@@ -2,7 +2,7 @@
 
 Chromium Manifest V3 extension that upgrades `https://www.facebook.com/messages/*` (and `/messenger_media/*`) and `https://www.messenger.com/` in-place while preserving Facebook Messenger's native layout and 100% of its chat features.
 
-## Features (v1.2.4)
+## Features (v1.3.0)
 
 - **Themes (`Native+`, `OLED Black`, `Midnight`, `Graphite`, `Mocha`):** Keep Facebook's own colors, or switch the entire Messenger workspace to a dark palette: true `#000000` OLED black, deep navy, graphite or warm mocha, with crisp hairline dividers, dark popovers, and zero unused root page scrollbar.
 - **Focus / Zen Mode (`Show` | `Auto` | `Hide` Top Bar):** Reclaim full 100% viewport height by hiding Facebook's top navigation bar or using `Auto` mode — hover the top edge of the window to smoothly slide the top bar down as a floating overlay without shifting layout.
@@ -47,7 +47,7 @@ The AI background removal uses [`@imgly/background-removal`](https://github.com/
 
 ## Languages
 
-Features that find parts of Messenger by their text label (the right sidebar, the collapsible left rail) are checked in Vietnamese and English. Spanish, French, German, Portuguese, Italian and Indonesian labels are included but not yet confirmed on Facebook in those languages, and other languages are not covered; a label that is not recognised only leaves that feature inactive. See [docs/LOCALES.md](docs/LOCALES.md) to confirm or add a language.
+Features that find parts of Messenger by their text label (mainly the right sidebar) are checked in Vietnamese and English. Spanish, French, German, Portuguese, Italian and Indonesian labels are included but not yet confirmed on Facebook in those languages, and other languages are not covered; a label that is not recognised only leaves that feature inactive. Folding the chat list works in every language. See [docs/LOCALES.md](docs/LOCALES.md) to confirm or add a language.
 
 ## Load in Chrome / Edge / Brave / Arc
 

@@ -29,6 +29,7 @@ const LEFT_TRANSITION_MS = 460;
 const FALLBACK_EXPANDED_WIDTH = 360;
 /** A title's row is no taller than this; its siblings in a taller box are not beside it. */
 const HEADER_MAX_H = 72;
+const REQUESTS_PATH = /^(?:\/e2ee)?\/requests(?:\/|$)/;
 
 type LeftAnimPhase = 'idle' | 'pre-collapse' | 'collapsing' | 'pre-expand' | 'expanding';
 
@@ -378,6 +379,8 @@ export function createLeftSidebarController(
         if (trackedNav && trackedNav.isConnected) {
           syncLeftSurfaceMetrics(trackedNav);
           syncExpandedComponentMetrics(trackedNav);
+          // Sized against a list that was still opening; nothing else may change to ask again
+          scheduleSearchOverlaySync();
         }
       }, LEFT_TRANSITION_MS);
     } else {
@@ -446,6 +449,7 @@ export function createLeftSidebarController(
         bottomGap: lastBottomGap,
         radius: lastCardRadius,
         isCollapsed: options.isCollapsed(),
+        expandedWidth: cachedExpandedWidth,
       });
     };
     if (typeof requestAnimationFrame === 'function') {
@@ -939,7 +943,10 @@ export function createLeftSidebarController(
         if (before instanceof HTMLElement && nextHidden.has(before)) nextLeads.add(before);
       }
     }
-    for (const el of nextLeads) el.setAttribute('data-mui-left-lead', 'true');
+    // messenger.com's icon column already leads back to the chats from message requests
+    const leadState =
+      isMessengerCom() && REQUESTS_PATH.test(doc.location.pathname) ? 'gone' : 'true';
+    for (const el of nextLeads) el.setAttribute('data-mui-left-lead', leadState);
     for (const old of taggedLeads)
       if (!nextLeads.has(old)) old.removeAttribute('data-mui-left-lead');
     taggedLeads.clear();
@@ -1038,6 +1045,7 @@ export function createLeftSidebarController(
       bottomGap: lastBottomGap,
       radius: lastCardRadius,
       isCollapsed: options.isCollapsed(),
+      expandedWidth: cachedExpandedWidth,
     });
 
     // Capture exact live expanded geometry AFTER avatar boxes, heading, faded bars, and search wrap are tagged

@@ -527,6 +527,26 @@ test.describe('reading width over the bubble gradient', () => {
     await expect(layer).toHaveCSS('background-size', 'auto');
   });
 
+  test('leaves no frame of it around blurred messages, at any width', async () => {
+    await saveSettings({ readingWidth: 'compact', privacyMode: 'on' });
+    const page = await openMessenger();
+    await addBackdrop(page, 'rgb(31, 31, 31)');
+    const layer = page.locator('#backdrop');
+    await expect(layer).toHaveCSS('background-size', '0px 0px');
+    await saveSettings({ readingWidth: 'full' });
+    await expect(root(page)).toHaveAttribute('data-mui-reading-width', 'full');
+    await expect(layer).toHaveCSS('background-size', '0px 0px');
+
+    // A row revealed by hand has its bubbles in colour again, and only that row
+    const rows = page.locator('[role="main"] [role="row"]');
+    await rows.first().hover();
+    await expect(rows.first()).toHaveCSS('background-image', /gradient/);
+    await expect(rows.nth(1)).toHaveCSS('background-image', 'none');
+
+    await saveSettings({ privacyMode: 'off' });
+    await expect(layer).toHaveCSS('background-size', 'auto');
+  });
+
   test('leaves a theme whose rows are see-through full width', async () => {
     await saveSettings({ readingWidth: 'compact' });
     const page = await openMessenger();
@@ -1293,17 +1313,81 @@ test.describe('messenger.com', () => {
     expect(folded.width).toBe(92);
     const at = (await title.boundingBox())!;
     expect(at.x + 10 + 36).toBeLessThanOrEqual(folded.x + 92);
+    // The icon column already leads back to the chats
     const back = page.locator('#back');
-    expect((await back.boundingBox())!.width).toBe(0);
+    await expect(back).toBeHidden();
 
     await title.click({ position: { x: 20, y: 10 }, force: true });
     await expect(root(page)).toHaveAttribute('data-mui-left-collapsed', 'false');
-    await expect.poll(async () => (await back.boundingBox())!.width).toBe(40);
+    await expect(back).toBeHidden();
     await expect.poll(async () => (await list.boundingBox())!.width).toBeGreaterThan(300);
 
     await title.click({ force: true });
     await expect(root(page)).toHaveAttribute('data-mui-left-collapsed', 'true');
     await expect.poll(async () => (await list.boundingBox())!.width).toBe(92);
+  });
+
+  test('keeps the fold button still while a side list folds and opens', async () => {
+    await saveSettings({});
+    const page = await openStandalone('/marketplace/t/1/');
+    await page.evaluate(() => {
+      const list = document.querySelector('[aria-label="Thread list"]')!;
+      list.querySelector('input')!.closest('div')!.remove();
+      const header = document.createElement('header');
+      header.style.cssText =
+        'display:flex;align-items:center;min-height:32px;padding:12px 16px 4px';
+      header.innerHTML = '<h1 style="margin:0;font-size:14px">Marketplace</h1>';
+      list.querySelector('h1')!.replaceWith(header);
+    });
+    const title = page.locator('[aria-label="Thread list"] h1');
+    await expect(title).toHaveAttribute('data-mui-chats-heading', 'true');
+
+    const heights = async (): Promise<number[]> =>
+      page.evaluate(async () => {
+        const seen = new Set<number>();
+        const title = document.querySelector('[aria-label="Thread list"] h1') as HTMLElement;
+        title.click();
+        for (let i = 0; i < 45; i += 1) {
+          await new Promise(requestAnimationFrame);
+          const box = title.getBoundingClientRect();
+          seen.add(Math.round(box.y + box.height / 2));
+        }
+        return [...seen];
+      });
+    expect(await heights()).toHaveLength(1);
+    await page.waitForTimeout(300);
+    expect(await heights()).toHaveLength(1);
+  });
+
+  test('styles search results that show while the folded list is still opening', async () => {
+    await saveSettings({ leftSidebarCollapsed: true });
+    const page = await openStandalone('/t/1/');
+    await page.setViewportSize({ width: 1600, height: 800 });
+    await expect(root(page)).toHaveAttribute('data-mui-left-collapsed', 'true');
+    // Contacts already in memory: the results are there at once, and nothing changes after them
+    await page.evaluate(() => {
+      const input = document.querySelector<HTMLInputElement>('[aria-label="Thread list"] input')!;
+      input.addEventListener(
+        'focus',
+        () => {
+          const box = input.getBoundingClientRect();
+          const portal = document.createElement('div');
+          portal.id = 'results';
+          portal.style.cssText = `position:absolute;left:16px;top:${box.bottom + 8}px;width:420px;background:rgb(31,31,31)`;
+          portal.innerHTML =
+            '<ul id="hits" role="listbox" style="height:200px;margin:0"><li role="option">Huy</li></ul>';
+          input.setAttribute('aria-controls', 'hits');
+          input.setAttribute('aria-expanded', 'true');
+          document.body.append(portal);
+        },
+        { once: true },
+      );
+    });
+    await page.locator('[aria-label="Thread list"] input').click({ force: true });
+    await expect(root(page)).toHaveAttribute('data-mui-left-collapsed', 'false');
+    await expect(page.locator('#results')).toHaveAttribute('data-mui-search-panel', 'true', {
+      timeout: 1500,
+    });
   });
 
   test('still folds the chat list in a language whose title it does not know', async () => {

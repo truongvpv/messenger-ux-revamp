@@ -8,6 +8,8 @@ export interface LeftSearchOverlayContext {
   bottomGap: number;
   radius: string;
   isCollapsed?: boolean;
+  /** The list's width once open: while it is still opening it measures narrower than its results. */
+  expandedWidth?: number;
 }
 
 export interface LeftSearchOverlayManager {
@@ -139,9 +141,17 @@ function findAriaControlledElement(
   return null;
 }
 
+/** The list's box, at least as wide as it is going to be. */
+function listRect(ctx: LeftSearchOverlayContext): DOMRect {
+  const rect = ctx.nav.getBoundingClientRect();
+  const width = ctx.expandedWidth ?? 0;
+  if (rect.width === 0 || rect.width >= width) return rect;
+  return new DOMRect(rect.x, rect.y, width, rect.height);
+}
+
 function findSearchAnchor(ctx: LeftSearchOverlayContext): HTMLElement | null {
   const { doc, nav, searchWrap, searchInput } = ctx;
-  const navRect = nav.getBoundingClientRect();
+  const navRect = listRect(ctx);
   const searchRect = searchWrap?.getBoundingClientRect() ?? null;
 
   // Strategy 1: Direct WAI-ARIA combobox linkage (aria-controls / aria-owns)
@@ -200,7 +210,7 @@ function resolveSearchPanelShell(
   ctx: LeftSearchOverlayContext,
 ): HTMLElement | null {
   const { doc, nav, main, searchWrap, searchInput } = ctx;
-  const navRect = nav.getBoundingClientRect();
+  const navRect = listRect(ctx);
   const maxWidth = navRect.width > 0 ? navRect.width + 64 : 460;
 
   let shell: HTMLElement = anchor;
@@ -466,7 +476,7 @@ export function createLeftSearchOverlayManager(): LeftSearchOverlayManager {
       activeNav = nav;
 
       const viewportH = doc.documentElement?.clientHeight || window.innerHeight || 800;
-      const navRect = nav.getBoundingClientRect();
+      const navRect = listRect(ctx);
       const searchRect = searchWrap?.getBoundingClientRect() ?? null;
       const panelRect = shell.getBoundingClientRect();
 

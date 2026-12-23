@@ -131,27 +131,30 @@ export function createPolishController(doc: Document = document): PolishControll
   const clearBubbleGradient = (): void => {
     taggedBubbleGradient?.removeAttribute('data-mui-bubble-gradient');
     taggedBubbleGradient?.style.removeProperty('--mui-bubble-shift');
+    taggedBubbleGradient?.style.removeProperty('--mui-bubble-gradient');
     taggedBubbleGradient = null;
   };
 
-  // After the rows are narrowed, so that their real place can be read
+  // After the rows are narrowed, so that their real place can be read. Privacy blur needs it too,
+  // and can go up (idle, focus lost) without the page changing at all
   const syncBubbleGradient = (): void => {
+    const { readingWidth, privacyMode } = settings;
     const main =
-      mounted && settings.enabled && settings.readingWidth !== 'full'
+      mounted && settings.enabled && (readingWidth !== 'full' || privacyMode !== 'off')
         ? findActiveMainContainer(doc)
         : null;
+    const columnWidth = { full: Infinity, comfortable: 720, compact: 580 }[readingWidth];
     const found = main
-      ? findBubbleGradientLayer(
-          main,
-          settings.readingWidth === 'compact' ? 580 : 720,
-          findRightSidebarContainer(doc),
-        )
+      ? findBubbleGradientLayer(main, columnWidth, findRightSidebarContainer(doc))
       : null;
     if (taggedBubbleGradient !== found?.layer) clearBubbleGradient();
     if (!found) return;
     taggedBubbleGradient = found.layer;
     found.layer.setAttribute('data-mui-bubble-gradient', 'true');
     found.layer.style.setProperty('--mui-bubble-shift', `${found.shift.toFixed(2)}px`);
+    // For a row revealed under the privacy blur to take its colour from
+    const image = doc.defaultView?.getComputedStyle(found.layer).backgroundImage ?? '';
+    found.layer.style.setProperty('--mui-bubble-gradient', image);
   };
 
   const syncReadingStreamTarget = (): void => {

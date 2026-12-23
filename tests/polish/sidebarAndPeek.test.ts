@@ -92,6 +92,83 @@ describe('polish/sidebarController (slow open & close slide+width animations)', 
     ctrl.destroy();
   });
 
+  describe('the room the panel takes from the chat list', () => {
+    const open = () => {
+      const dom = createFacebookDom();
+      const main = document.querySelector<HTMLElement>('[role="main"]')!;
+      main.style.flexGrow = '2';
+      main.style.flexBasis = '616px';
+      // messenger.com divides the row anew while the panel is open
+      dom.infoBtn.addEventListener('click', () => {
+        const opening = dom.getSidebar() !== null;
+        main.style.flexGrow = opening ? '3' : '2';
+        main.style.flexBasis = opening ? '932px' : '616px';
+      });
+      return { ...dom, main };
+    };
+
+    it('is eased while "i" opens the panel', () => {
+      const { infoBtn, main } = open();
+      const ctrl = createSidebarController(document, () => ({ ...DEFAULT_SETTINGS }));
+      ctrl.start();
+
+      infoBtn.click();
+      ctrl.sync();
+      expect(main.getAttribute('data-mui-main-flex')).toBe('moving');
+
+      vi.advanceTimersByTime(2000);
+      expect(main.hasAttribute('data-mui-main-flex')).toBe(false);
+      ctrl.destroy();
+    });
+
+    it('goes back while the panel slides out, not after it', () => {
+      const { infoBtn, main } = open();
+      const ctrl = createSidebarController(document, () => ({ ...DEFAULT_SETTINGS }));
+      ctrl.start();
+      infoBtn.click();
+      ctrl.sync();
+      vi.advanceTimersByTime(2000);
+
+      infoBtn.click();
+      expect(main.getAttribute('data-mui-main-flex')).toBe('closed');
+      expect(main.style.getPropertyValue('--mui-main-grow')).toBe('2');
+      expect(main.style.getPropertyValue('--mui-main-basis')).toBe('616px');
+
+      vi.advanceTimersByTime(1200);
+      expect(main.hasAttribute('data-mui-main-flex')).toBe(false);
+      expect(main.style.getPropertyValue('--mui-main-grow')).toBe('');
+      ctrl.destroy();
+    });
+
+    it('does not take the share of a panel still loading for the share without it', () => {
+      const { infoBtn, main, mountSidebar } = open();
+      // "i" already says open and the row is divided for the panel, which is not there to be seen yet
+      infoBtn.setAttribute('aria-pressed', 'true');
+      main.style.flexGrow = '3';
+      main.style.flexBasis = '932px';
+      const ctrl = createSidebarController(document, () => ({ ...DEFAULT_SETTINGS }));
+      ctrl.start();
+      mountSidebar();
+      ctrl.sync();
+
+      infoBtn.click();
+      expect(main.getAttribute('data-mui-main-flex')).toBe('moving');
+      ctrl.destroy();
+    });
+
+    it('is left alone when the panel animation is off', () => {
+      const { infoBtn, main } = open();
+      const ctrl = createSidebarController(document, () => ({
+        ...DEFAULT_SETTINGS,
+        sidebarAnimation: false,
+      }));
+      ctrl.start();
+      infoBtn.click();
+      expect(main.hasAttribute('data-mui-main-flex')).toBe(false);
+      ctrl.destroy();
+    });
+  });
+
   it('animates right sidebar entering (~540ms) with measured width and closing (~420ms) cleanly', () => {
     const { infoBtn, getSidebar } = createFacebookDom();
     const ctrl = createSidebarController(document, () => ({ ...DEFAULT_SETTINGS }));

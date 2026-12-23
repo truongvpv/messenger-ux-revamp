@@ -460,6 +460,21 @@ html[data-mui-plus="on"][data-mui-sidebar-anim="on"] [data-mui-right-sidebar="tr
   transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1) !important;
 }
 
+/* messenger.com takes the panel's room from the chat list by dividing the row anew. While "i" does
+   that, the chat's share changes in time with the panel rather than in one step */
+html[data-mui-plus="on"][data-mui-sidebar-anim="on"] [role="main"][data-mui-main-flex] {
+  transition-property: flex-grow, flex-basis !important;
+  transition-duration: 500ms !important;
+  transition-timing-function: var(--mui-spring-ease) !important;
+}
+
+html[data-mui-plus="on"][data-mui-sidebar-anim="on"] [role="main"][data-mui-main-flex="closed"] {
+  flex-grow: var(--mui-main-grow) !important;
+  flex-basis: var(--mui-main-basis) !important;
+  transition-duration: 420ms !important;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
 /* Keep inner sidebar content at full natural width during slide so text/buttons never squish */
 html[data-mui-plus="on"][data-mui-sidebar-anim="on"] [data-mui-right-sidebar="true"][data-mui-sidebar-state="pre-enter"] > *,
 html[data-mui-plus="on"][data-mui-sidebar-anim="on"] [data-mui-right-sidebar="true"][data-mui-sidebar-state="entering"] > *,

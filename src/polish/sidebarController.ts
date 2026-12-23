@@ -24,6 +24,8 @@ export interface SidebarStateOptions {
 
 const SIDEBAR_ENTER_MS = 540;
 const SIDEBAR_CLOSE_MS = 420;
+/** After a close: time for the page to take the panel away before its share is let go. */
+const MAIN_SETTLE_MS = 600;
 const USER_OPEN_ANIM_WINDOW_MS = 1800;
 const USER_CLICK_OPENS_WINDOW_MS = 1800;
 const ENFORCE_SETTLE_MS = 220;
@@ -113,6 +115,52 @@ export function createSidebarController(
   let resizeObserver: ResizeObserver | null = null;
   const taggedItems = new Set<HTMLElement>();
   const taggedSurfaces = new Set<HTMLElement>();
+  // messenger.com makes room for the panel by dividing the row between the chat list and the chat
+  // anew, in one step. The chat's share is remembered without the panel, and eased while "i" moves it
+  let closedMainShare: { grow: string; basis: string } | null = null;
+  let easedMain: HTMLElement | null = null;
+  let mainEaseTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const rememberClosedShare = (): void => {
+    const main = findActiveMainContainer(doc);
+    // Not while it is still moving: that would remember a point on the way
+    if (!main || easedMain || (main.getAnimations?.().length ?? 0) > 0) return;
+    // A panel that is still loading has its room before it can be seen
+    if (isInfoButtonOpen(findInfoButton(doc)) === true) return;
+    const style = doc.defaultView?.getComputedStyle(main);
+    if (style) closedMainShare = { grow: style.flexGrow, basis: style.flexBasis };
+  };
+
+  const stopEasingMain = (): void => {
+    if (mainEaseTimer !== null) {
+      clearTimeout(mainEaseTimer);
+      mainEaseTimer = null;
+    }
+    easedMain?.removeAttribute('data-mui-main-flex');
+    easedMain?.style.removeProperty('--mui-main-grow');
+    easedMain?.style.removeProperty('--mui-main-basis');
+    easedMain = null;
+  };
+
+  const easeMain = (closing: boolean): void => {
+    stopEasingMain();
+    const main = findActiveMainContainer(doc);
+    if (!main) return;
+    if (!closing) rememberClosedShare();
+    easedMain = main;
+    // The panel leaves the page only after sliding out, so the chat is given its share back now
+    if (closing && closedMainShare) {
+      main.style.setProperty('--mui-main-grow', closedMainShare.grow);
+      main.style.setProperty('--mui-main-basis', closedMainShare.basis);
+      main.setAttribute('data-mui-main-flex', 'closed');
+    } else {
+      main.setAttribute('data-mui-main-flex', 'moving');
+    }
+    mainEaseTimer = setTimeout(
+      stopEasingMain,
+      closing ? SIDEBAR_CLOSE_MS + MAIN_SETTLE_MS : USER_OPEN_ANIM_WINDOW_MS,
+    );
+  };
 
   const getPreferredOpen = (): boolean | null => {
     const external = stateOptions?.getPreferredOpen?.();
@@ -648,6 +696,7 @@ export function createSidebarController(
     forgetUserOpen();
     clearPendingUserOpenAnim();
     stopFastMountObserver();
+    stopEasingMain();
     // enterSettleTimer keeps running: Facebook may reuse the same sidebar for the new thread, and only
     // that timer moves it from "entering" to "open". It is a no-op if the sidebar was replaced.
     if (exitDispatchTimer !== null) {
@@ -732,6 +781,7 @@ export function createSidebarController(
       event.stopImmediatePropagation();
 
       closingInFlight = true;
+      easeMain(true);
       const colWidthPx = measureSidebarWidth(sidebar);
       sidebar.style.setProperty('--mui-rs-col-width', `${colWidthPx}px`);
       sidebar.setAttribute('data-mui-right-sidebar', 'true');
@@ -756,6 +806,7 @@ export function createSidebarController(
     }
 
     // Explicit user open: arm enter animation & observe DOM so it triggers on first mounted frame
+    easeMain(false);
     armPendingUserOpenAnim();
     startFastMountObserver();
   };
@@ -790,6 +841,8 @@ export function createSidebarController(
         clearSidebarMetrics(trackedSidebar);
         trackedSidebar = null;
       }
+
+      rememberClosedShare();
 
       if (desired === null && btn) {
         scheduleEnforce(ENFORCE_SETTLE_MS);
@@ -866,6 +919,7 @@ export function createSidebarController(
       cancelEnforce();
       stopFastMountObserver();
       stopResizeObserver();
+      stopEasingMain();
       if (enterSettleTimer !== null) {
         clearTimeout(enterSettleTimer);
         enterSettleTimer = null;

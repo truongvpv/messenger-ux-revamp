@@ -339,6 +339,23 @@ html[data-mui-plus="on"][data-mui-press="on"] [data-mui-chat-card="true"][data-m
   transition-timing-function: ease-out;
 }
 
+/* messenger.com's icon column (Chats, Marketplace, Requests, Archive): the same lift and press */
+html[data-mui-plus="on"] [role="navigation"]:has(a[href^="/requests"]):has(a[href^="/archived"]) a {
+  transition-property: transform;
+  transition-duration: 210ms;
+  transition-timing-function: var(--mui-spring-ease);
+}
+
+html[data-mui-plus="on"][data-mui-hover="on"] [role="navigation"]:has(a[href^="/requests"]):has(a[href^="/archived"]) a:hover {
+  transform: scale(var(--mui-hover-scale)) translateZ(0);
+}
+
+html[data-mui-plus="on"][data-mui-press="on"] [role="navigation"]:has(a[href^="/requests"]):has(a[href^="/archived"]) a:active {
+  transform: scale(var(--mui-press-scale)) translateZ(0);
+  transition-duration: 85ms;
+  transition-timing-function: ease-out;
+}
+
 /* "i" info button tactile polish */
 html[data-mui-plus="on"][data-mui-native-polish="on"] [data-mui-info-btn="true"] {
   transition-property: transform, box-shadow;

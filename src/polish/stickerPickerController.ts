@@ -1,9 +1,5 @@
 import { createFileTransfer, createPasteEvent } from '../content/pasteEvent';
-import {
-  createIndexedDbStickerStore,
-  type StickerRecord,
-  type StickerStore,
-} from '../shared/stickerStore';
+import { createStickerStore, type StickerRecord, type StickerStore } from '../shared/stickerStore';
 import { findChatComposer } from './instantTypeController';
 import { pasteThroughPage, armStickerSwap } from '../content/stickerBridge';
 import { encodeChatPicture, type EncodedSticker } from '../shared/stickerImage';
@@ -439,7 +435,7 @@ export function createStickerPickerController(
   options: StickerPickerOptions,
 ): StickerPickerController {
   const win = doc.defaultView ?? window;
-  const store = options.store ?? createIndexedDbStickerStore();
+  const store = options.store ?? createStickerStore();
   const editorDeps = options.editor ?? createDefaultEditorDeps(doc);
 
   let started = false;

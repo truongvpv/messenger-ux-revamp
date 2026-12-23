@@ -477,7 +477,7 @@ test.describe('settings dialog', () => {
 });
 
 test.describe('custom stickers', () => {
-  // The library lives in the page's IndexedDB, which outlives the page: start every test empty.
+  // Older versions kept the library in the page's IndexedDB, which outlives the page.
   test.afterEach(async () => {
     for (const page of context.pages()) {
       if (!page.url().startsWith('https://www.facebook.com')) continue;
@@ -561,6 +561,53 @@ test.describe('custom stickers', () => {
     });
   }
 
+  test('shows stickers saved by an older version on facebook.com on messenger.com too', async () => {
+    const openPicker = async (page: Page) => {
+      await expect(root(page)).toHaveAttribute('data-mui-plus', 'on');
+      await addStickerPicker(page);
+      await page.click('#sticker-btn');
+      await page.locator('[data-mui-sticker-tab]').click();
+    };
+    const facebook = await openMessenger();
+    await facebook.evaluate(
+      (base64) =>
+        new Promise<void>((resolve, reject) => {
+          const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+          const request = indexedDB.open('mui_stickers', 1);
+          request.onupgradeneeded = () =>
+            request.result.createObjectStore('stickers', { keyPath: 'id' });
+          request.onsuccess = () => {
+            const tx = request.result.transaction('stickers', 'readwrite');
+            const blob = new Blob([bytes], { type: 'image/png' });
+            tx.objectStore('stickers').put({
+              id: 'old',
+              blob,
+              width: 200,
+              height: 160,
+              createdAt: 1,
+            });
+            tx.oncomplete = () => resolve(void request.result.close());
+          };
+          request.onerror = () => reject(request.error);
+        }),
+      (await photo(facebook)).toString('base64'),
+    );
+    await openPicker(facebook);
+    await expect(facebook.locator('.mui-st-item img')).toHaveCount(1);
+
+    await context.route('https://www.messenger.com/**', (r) =>
+      r.fulfill({ contentType: 'text/html', body: PAGE_HTML }),
+    );
+    const messenger = await context.newPage();
+    await messenger.goto('https://www.messenger.com/t/1/');
+    await openPicker(messenger);
+    const shared = messenger.locator('.mui-st-item img');
+    await expect(shared).toHaveCount(1);
+    await expect.poll(() => shared.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(200);
+    await messenger.close();
+    await context.unroute('https://www.messenger.com/**');
+  });
+
   test('adds a sticker from a photo, keeps it, and sends it into the composer', async () => {
     const page = await openMessenger();
     await expect(root(page)).toHaveAttribute('data-mui-plus', 'on');
@@ -609,7 +656,7 @@ test.describe('custom stickers', () => {
     expect(pixels.centre.slice(0, 3)).toEqual([216, 30, 30]);
     expect(pixels.w).toBeLessThan(120); // trimmed from 200px wide down to the square plus its outline
 
-    // Closing and reopening the picker reads the sticker back from IndexedDB.
+    // Closing and reopening the picker reads the sticker back from storage.
     await page.evaluate(() => document.getElementById('popup')?.remove());
     await page.click('#sticker-btn');
     await page.locator('[data-mui-sticker-tab]').click();
@@ -1020,13 +1067,14 @@ test.describe("photo viewer in an encrypted chat (Messenger's own viewer)", () =
 });
 
 test.describe('messenger.com', () => {
-  const HTML = `<!doctype html><html lang="en"><body style="margin:0;display:flex;height:700px">
+  const HTML = `<!doctype html><html lang="en"><body style="margin:0;display:flex">
     <div id="left" style="display:flex;width:360px">
       <div role="navigation" aria-label="Inbox switcher" style="width:52px">
-        <a href="/t/1/?mw=chats">C</a>
+        <a href="/t/1/?mw=chats" style="display:block;width:44px;height:44px">C</a>
+        <a href="/requests/">R</a><a href="/archived/">A</a>
       </div>
-      <div id="list" style="width:300px">
-        <div role="navigation" aria-label="Thread list" style="width:300px;height:700px">
+      <div id="list" style="width:316px">
+        <div role="navigation" aria-label="Thread list" style="width:300px;margin-left:16px">
           <h1>Chats</h1><label><input type="search" placeholder="Search Messenger"></label>
           <div role="grid">
             <div role="row"><a href="/t/1/"><img alt="" width="48" height="48" src="data:,"><span>Alice</span></a></div>
@@ -1035,8 +1083,41 @@ test.describe('messenger.com', () => {
         </div>
       </div>
     </div>
-    <div role="main" style="flex:1;height:700px"><div role="grid"><div role="row">hello</div></div>
+    <div role="main" style="flex:1"><div role="grid"><div role="row">hello</div></div>
       <div role="textbox" contenteditable="true"></div></div></body></html>`;
+
+  test('gives the chat list the same height as the chat, and animates the icon column', async () => {
+    await saveSettings({ leftSidebarCollapsed: false });
+    const page = await openStandalone();
+    await expect(root(page)).toHaveAttribute('data-mui-plus', 'on');
+    const list = page.locator('[aria-label="Thread list"]');
+    await expect(list).toHaveAttribute('data-mui-left-surface', 'true');
+    const main = (await page.locator('[role="main"]').boundingBox())!;
+    await expect.poll(async () => (await list.boundingBox())!.height).toBe(main.height);
+    expect((await list.boundingBox())!.y).toBe(main.y);
+    // The page's own 16px between the icon column and the list stays
+    const column = (await page.locator('[aria-label="Inbox switcher"]').boundingBox())!;
+    expect((await list.boundingBox())!.x - (column.x + column.width)).toBe(16);
+
+    const link = page.locator('[aria-label="Inbox switcher"] a').first();
+    await link.hover();
+    await expect
+      .poll(() => link.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a))
+      .toBeGreaterThan(1);
+  });
+
+  test('keeps the archive and other titled lists open: folded, they have no way back', async () => {
+    await saveSettings({ leftSidebarCollapsed: true });
+    const page = await openStandalone('/archived/t/1/');
+    await expect(root(page)).toHaveAttribute('data-mui-left-collapsed', 'true');
+
+    // Messenger swaps the list in place when the archive is opened
+    await page.evaluate(() => {
+      document.querySelector('[aria-label="Thread list"] h1')!.textContent = 'Archived chats';
+    });
+    await expect(root(page)).toHaveAttribute('data-mui-left-collapsed', 'false');
+    await expect(page.locator('[aria-label="Thread list"] h1')).toBeVisible();
+  });
 
   async function openStandalone(path = '/t/1/'): Promise<Page> {
     const page = await context.newPage();

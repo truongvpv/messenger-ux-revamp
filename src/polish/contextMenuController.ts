@@ -228,10 +228,12 @@ function findThreadMenuButton(row: HTMLElement): HTMLElement | null {
   );
   if (buttons.length === 0) return null;
 
-  const labeled = buttons.find(
-    (btn) => btn.getAttribute('aria-haspopup') === 'menu' || matchesAny(btn, THREE_DOTS_PATTERNS),
+  // Never guess: the other buttons of a row include "Delete"
+  return (
+    buttons.find(
+      (btn) => btn.getAttribute('aria-haspopup') === 'menu' || matchesAny(btn, THREE_DOTS_PATTERNS),
+    ) ?? null
   );
-  return labeled ?? buttons[buttons.length - 1];
 }
 
 function findReactButtonInContainer(container: ParentNode): HTMLElement | null {
@@ -260,6 +262,51 @@ function findReactButtonInContainer(container: ParentNode): HTMLElement | null {
   }
 
   return null;
+}
+
+/**
+ * The "add reaction" button under a message that already has reactions. messenger.com community
+ * chats leave no react button in such a message's hover bar, so this is the only way in.
+ */
+function findAddReactionButton(container: HTMLElement): HTMLElement | null {
+  const buttons = Array.from(
+    container.querySelectorAll<HTMLElement>('button[aria-haspopup="dialog"], [role="button"]'),
+  );
+  // It sits in one row with the reaction counts, each an emoji picture and a number
+  const hasCountBeside = (btn: HTMLElement): boolean => {
+    let row: HTMLElement | null = btn.parentElement;
+    for (let up = 0; row && row !== container && up < 4; up++, row = row.parentElement) {
+      const counted = Array.from(row.querySelectorAll<HTMLElement>('button, [role="button"]')).some(
+        (el) => el.querySelector('img') && /^\d+$/.test(el.textContent?.trim() ?? ''),
+      );
+      if (counted) return true;
+    }
+    return false;
+  };
+  return (
+    buttons.find(
+      (btn) =>
+        btn.getAttribute('aria-haspopup') === 'dialog' &&
+        matchesAny(btn, REACT_BUTTON_PATTERNS) &&
+        !btn.querySelector('img') &&
+        hasCountBeside(btn),
+    ) ?? null
+  );
+}
+
+/** Buttons whose popup is open, or still on its way: the page marks them before the popup exists. */
+function findExpandedPopupTriggers(doc: Document): HTMLElement[] {
+  return Array.from(
+    doc.querySelectorAll<HTMLElement>(
+      '[aria-expanded="true"][aria-haspopup="menu"], [aria-expanded="true"][aria-haspopup="dialog"]',
+    ),
+  ).filter(
+    (btn) =>
+      btn.closest('[role="main"], [role="navigation"]') &&
+      !btn.closest(
+        '[role="banner"], [role="dialog"], [role="menu"], [data-mui-popover-ghost="true"]',
+      ),
+  );
 }
 
 function findMessageContainer(main: HTMLElement, target: Element): HTMLElement | null {
@@ -761,11 +808,49 @@ export function createContextMenuController(
     return true;
   };
 
+  /** Closes every popup but `keep`'s by pressing the button that opened it. */
+  const closeOtherPopups = (keep: HTMLElement | null): void => {
+    for (const btn of findExpandedPopupTriggers(doc)) {
+      if (btn === keep) continue;
+      isSyntheticTrigger = true;
+      try {
+        btn.click();
+      } finally {
+        isSyntheticTrigger = false;
+      }
+    }
+  };
+
+  // Once the page has taken in the current click or Escape, so a button is never toggled twice
+  const closeOtherPopupsSoon = (keep: HTMLElement | null): void => {
+    const timer = setTimeout(() => {
+      pendingCleanupTimers.delete(timer);
+      closeOtherPopups(keep);
+    }, REOPEN_DELAY_MS);
+    pendingCleanupTimers.add(timer);
+  };
+
+  // Hover signals leave a message's action bar showing until the page is told the pointer left
+  let hovered: HTMLElement[] = [];
+  const releaseHover = (next: Element | null): void => {
+    const targets = hovered.filter((el) => el.isConnected);
+    if (targets.length === 0 || (next && targets[targets.length - 1].contains(next))) return;
+    hovered = [];
+    const away: MouseEventInit = { bubbles: true, relatedTarget: doc.body };
+    targets[0].dispatchEvent(new MouseEvent('pointerout', away));
+    targets[0].dispatchEvent(new MouseEvent('mouseout', away));
+    for (const el of targets) {
+      el.dispatchEvent(new MouseEvent('pointerleave', { relatedTarget: doc.body }));
+      el.dispatchEvent(new MouseEvent('mouseleave', { relatedTarget: doc.body }));
+    }
+  };
+
   const clickTriggerToOpen = (
     btn: HTMLElement,
     targetContainer: HTMLElement | null = null,
   ): void => {
     if (!btn.isConnected) return;
+    closeOtherPopups(btn);
     // Ground-truth guard: never click a trigger whose menu is already open (prevents inverted open->close toggles!)
     if (btn.getAttribute('aria-expanded') === 'true') {
       lastOpenedTriggerBtn = btn;
@@ -791,7 +876,7 @@ export function createContextMenuController(
 
   const scheduleFindAndClick = (
     hoverTargets: Array<HTMLElement | null>,
-    finder: () => HTMLElement | null,
+    finder: (lastTry?: boolean) => HTMLElement | null,
     initialDelayMs = 0,
     targetContainer: HTMLElement | null = null,
   ): void => {
@@ -807,7 +892,7 @@ export function createContextMenuController(
       const attempt = (delayMs: number, isFinal: boolean): void => {
         const timer = setTimeout(() => {
           pendingOpenTimers.delete(timer);
-          const found = finder();
+          const found = finder(isFinal);
           if (found) {
             clickTriggerToOpen(found, targetContainer);
           } else if (!isFinal) {
@@ -837,7 +922,8 @@ export function createContextMenuController(
     trigger: HTMLElement | null;
     container: HTMLElement | null;
   } => {
-    const openNow = findOpenContextPopovers(doc).length > 0;
+    const openNow =
+      findOpenContextPopovers(doc).length > 0 || findExpandedPopupTriggers(doc).length > 0;
     const recentRightDown =
       rightDownSnapshot !== null &&
       rightDownSnapshot.hadOpenPopover &&
@@ -847,7 +933,7 @@ export function createContextMenuController(
     let container: HTMLElement | null = null;
 
     if (openNow) {
-      const liveExpanded = findExpandedMenuTriggers(doc)[0] ?? lastOpenedTriggerBtn;
+      const liveExpanded = findExpandedPopupTriggers(doc)[0] ?? lastOpenedTriggerBtn;
       trigger = liveExpanded;
       container = resolveTriggerContainer(liveExpanded) ?? lastOpenedTargetContainer;
     } else if (recentRightDown && rightDownSnapshot) {
@@ -921,6 +1007,10 @@ export function createContextMenuController(
       if (clickedTrigger) {
         lastOpenedTriggerBtn = clickedTrigger;
         lastOpenedTargetContainer = resolveTriggerContainer(clickedTrigger);
+        // Its popup is not there to be seen yet, but another's may still be on the way
+        if (!clickedTrigger.closest('[role="dialog"], [role="menu"]')) {
+          closeOtherPopupsSoon(clickedTrigger);
+        }
       }
       return;
     }
@@ -1019,9 +1109,12 @@ export function createContextMenuController(
       if (sameTarget) {
         lastOpenedTriggerBtn = null;
         lastOpenedTargetContainer = null;
+        closeOtherPopupsSoon(null);
         return;
       }
 
+      releaseHover(threadRow);
+      hovered = [threadRow];
       const anchor = threadRow.querySelector<HTMLElement>(threadLinkSelector());
       scheduleFindAndClick(
         [threadRow, anchor],
@@ -1068,13 +1161,18 @@ export function createContextMenuController(
       if (sameTarget) {
         lastOpenedTriggerBtn = null;
         lastOpenedTargetContainer = null;
+        closeOtherPopupsSoon(null);
         return;
       }
 
       const hoverTargets = collectMessageHoverTargets(main, target, msgContainer);
+      releaseHover(target);
+      hovered = hoverTargets;
       scheduleFindAndClick(
         hoverTargets,
-        () => findMessageReactButtonForTarget(main, target, event.clientY, msgContainer),
+        (lastTry) =>
+          findMessageReactButtonForTarget(main, target, event.clientY, msgContainer) ??
+          (lastTry && msgContainer ? findAddReactionButton(msgContainer) : null),
         dismissedNow || prior.hadPriorPopover ? REOPEN_DELAY_MS : 0,
         msgContainer,
       );
@@ -1138,6 +1236,7 @@ export function createContextMenuController(
       clearAllTimers();
       clearGhosts();
       clearRevealedAnchors();
+      hovered = [];
     },
   };
 }

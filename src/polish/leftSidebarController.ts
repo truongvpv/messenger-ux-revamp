@@ -5,7 +5,7 @@ import {
   isElementHiddenInDom,
 } from '../messenger/domDetector';
 import { createLeftSearchOverlayManager } from './leftSearchOverlay';
-import { isMessengerCom, threadLinkSelector } from '../messenger/site';
+import { isInboxSwitcher, isMessengerCom, threadLinkSelector } from '../messenger/site';
 
 export interface LeftSidebarControllerOptions {
   isCollapsed: () => boolean;
@@ -30,9 +30,12 @@ const FALLBACK_EXPANDED_WIDTH = 360;
 
 type LeftAnimPhase = 'idle' | 'pre-collapse' | 'collapsing' | 'pre-expand' | 'expanding';
 
-function findLeftNavigation(doc: Document): HTMLElement | null {
+export function findLeftNavigation(doc: Document): HTMLElement | null {
   const navs = Array.from(doc.querySelectorAll<HTMLElement>('[role="navigation"]')).filter(
-    (nav) => !nav.closest('[role="banner"], [role="main"]') && !isElementHiddenInDom(nav),
+    (nav) =>
+      !nav.closest('[role="banner"], [role="main"]') &&
+      !isElementHiddenInDom(nav) &&
+      !isInboxSwitcher(nav),
   );
   for (const nav of navs) {
     // Links in rows: messenger.com's icon column links to chats too, and is not the list
@@ -509,6 +512,17 @@ export function createLeftSidebarController(
     const rightSidebar = doc.querySelector<HTMLElement>('[data-mui-right-sidebar="true"]');
     const main = findActiveMainContainer(doc);
     const refCard = findRoundedCard(rightSidebar) ?? findRoundedCard(main);
+    // messenger.com's columns are already cards: keep the page's own spacing (16px from the
+    // icon column, nothing above or below)
+    if (isMessengerCom()) {
+      const radius = refCard ? window.getComputedStyle(refCard).borderRadius : '';
+      return {
+        topGap: 0,
+        bottomGap: 0,
+        leftGap: 16,
+        radius: radius && radius !== '0px' ? radius : '12px',
+      };
+    }
 
     if (refCard) {
       const rect = refCard.getBoundingClientRect();
@@ -531,11 +545,13 @@ export function createLeftSidebarController(
     const topBarCollapsed = topBarMode === 'hidden' || topBarMode === 'auto-hide';
     const banner = doc.querySelector<HTMLElement>('[role="banner"]');
     const bannerRect = banner?.getBoundingClientRect();
-    const bannerBottom = topBarCollapsed
-      ? 0
-      : bannerRect && bannerRect.bottom > 0 && bannerRect.bottom < 200
-        ? Math.round(bannerRect.bottom)
-        : 56;
+    // Where there is no Facebook bar at all, none may be reserved for one
+    const bannerBottom =
+      topBarCollapsed || isMessengerCom()
+        ? 0
+        : bannerRect && bannerRect.bottom > 0 && bannerRect.bottom < 200
+          ? Math.round(bannerRect.bottom)
+          : 56;
     const viewportH = doc.documentElement?.clientHeight || window.innerHeight;
     const refGeom = measureReferenceCardGeometry(bannerBottom, viewportH);
     lastBottomGap = refGeom.bottomGap;
@@ -801,7 +817,9 @@ export function createLeftSidebarController(
     }
 
     attachLeftSurface(nav);
-    applyCollapsedAttr(true);
+    // Requests, the archive and the like have a title of their own and no button to widen the list
+    // again, with a back button and tabs that folding would hide: they stay open
+    applyCollapsedAttr(Boolean(heading) || !nav.querySelector('h1'));
 
     const nextCols = new Set<HTMLElement>();
     const nextHidden = new Set<HTMLElement>();

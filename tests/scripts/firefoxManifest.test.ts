@@ -8,7 +8,7 @@ describe('the Firefox manifest', () => {
 
   it('runs the background as a page and asks for no offscreen documents', () => {
     expect(manifest.background).toEqual({ scripts: ['background.js'], type: 'module' });
-    expect(manifest.permissions).toEqual(['storage']);
+    expect(manifest.permissions).toEqual(['storage', 'unlimitedStorage']);
   });
 
   it('declares its id, its oldest Firefox and that it collects nothing', () => {

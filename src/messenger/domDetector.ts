@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 import { isMessagesRoute } from '../core/routeGuard';
 import { isInboxSwitcher, threadLinkSelector, threadPath } from './site';
 export interface ChatRowCardRef {

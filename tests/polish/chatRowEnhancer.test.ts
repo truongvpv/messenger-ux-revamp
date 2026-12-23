@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createChatRowEnhancer } from '../../src/polish/chatRowEnhancer';
 

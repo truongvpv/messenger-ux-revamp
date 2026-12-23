@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 import { createBackgroundRemoval } from '../bgremoval/client';
 import { isExtensionGone } from '../shared/extensionContext';
 import { createRouteGuard, isMessagesRoute, type RouteGuard } from '../core/routeGuard';

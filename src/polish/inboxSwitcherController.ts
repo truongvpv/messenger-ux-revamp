@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 import { isInboxSwitcher } from '../messenger/site';
 
 /** On messenger.com's icon column: 'collapsed' (icons only) or 'expanded' (icons and names). */

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 import { createModelFetch, isModelStored, NeedsDownloadError, type ModelStore } from './modelStore';
 import type { BgErrorCode, ModelManifest } from './shared';
 

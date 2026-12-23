@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 /**
  * Geometry of the sticker editor's crop frame, which works like the sidebar background cropper: a
  * square frame stays put, the picture moves under it, and zooming scales the picture around the

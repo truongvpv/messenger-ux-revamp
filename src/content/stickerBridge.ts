@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 /**
  * Lets a custom picture go out as a real sticker in end-to-end encrypted chats.
  *

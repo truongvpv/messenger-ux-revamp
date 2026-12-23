@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 /**
  * The Firefox manifest, made from the Chrome one so the two cannot drift apart. Firefox has no
  * offscreen documents, so its background page (which has a DOM) runs the background-removal model.

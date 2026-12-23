@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 import { h, render } from 'preact';
 import { isMessagesRoute } from '../core/routeGuard';
 import { hasMessengerWorkspace } from '../messenger/domDetector';

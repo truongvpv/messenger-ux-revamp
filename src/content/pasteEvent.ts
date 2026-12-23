@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 type Win = Window & typeof globalThis;
 
 export function createFileTransfer(win: Win, file: File): DataTransfer | null {

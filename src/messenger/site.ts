@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 /** Messenger has two homes: under /messages on facebook.com, and at the root of messenger.com. */
 
 export function isMessengerCom(hostname: string = window.location.hostname): boolean {

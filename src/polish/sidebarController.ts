@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 import { isMessagesRoute, isMessengerMediaRoute } from '../core/routeGuard';
 import {
   isMessengerCovered,

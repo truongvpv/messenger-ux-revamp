@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 import { isMessengerCom, MESSENGER_COM_ROUTE } from '../messenger/site';
 
 export const ROUTE_BRIDGE_EVENT = 'mui-plus:route-change';

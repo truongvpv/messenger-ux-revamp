@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 /** Ports carry JSON, so a picture travels as base64. Pictures here are 512 pixels at most. */
 
 export function fromBase64(text: string, type: string): Blob {

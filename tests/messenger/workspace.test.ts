@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 import { beforeEach, describe, expect, it } from 'vitest';
 import { hasMessengerWorkspace } from '../../src/messenger/domDetector';
 

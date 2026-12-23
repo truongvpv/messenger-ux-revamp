@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 import { describe, it, expect } from 'vitest';
 import { blobToBase64, fromBase64 } from '../../src/bgremoval/base64';
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 import { describe, it, expect } from 'vitest';
 import chromeManifest from '../../public/manifest.json';
 // @ts-expect-error a build script, plain JavaScript

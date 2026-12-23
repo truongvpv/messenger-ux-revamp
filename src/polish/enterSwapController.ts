@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 import { findActiveMainContainer, isElementCssOrAttrHidden } from '../messenger/domDetector';
 
 export interface EnterSwapOptions {

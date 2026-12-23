@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 import { createFileTransfer, createPasteEvent } from '../content/pasteEvent';
 import { createStickerStore, type StickerRecord, type StickerStore } from '../shared/stickerStore';
 import { isExtensionGone } from '../shared/extensionContext';

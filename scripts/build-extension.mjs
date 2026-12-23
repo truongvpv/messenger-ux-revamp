@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +11,13 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
 const firefox = process.argv.includes('--firefox');
 const distDir = path.join(rootDir, firefox ? 'dist-firefox' : 'dist');
+
+// `/*!` keeps the minifier from dropping it, so every built bundle still names its author.
+const BANNER_START = '/*! Messenger UX Revamp | (c) 2026 Judas Desloria';
+const SOURCE_URL = 'https://github.com/truongvpv/messenger-ux-revamp';
+const BANNER = `${BANNER_START} | MIT | ${SOURCE_URL} */`;
+// The page that runs the model also carries the background-removal library, which has its own license.
+const MODEL_HOST_BANNER = `${BANNER_START} | MIT, bundles @imgly/background-removal (AGPL-3.0) | ${SOURCE_URL} */`;
 
 /**
  * The background-removal library builds array accessors with `new Function`, which an extension
@@ -106,7 +116,12 @@ async function buildModelHost(name, entry) {
       target: 'es2022',
       rollupOptions: {
         input: { [name]: path.join(rootDir, entry) },
-        output: { format: 'es', inlineDynamicImports: true, entryFileNames: `${name}.js` },
+        output: {
+          format: 'es',
+          banner: MODEL_HOST_BANNER,
+          inlineDynamicImports: true,
+          entryFileNames: `${name}.js`,
+        },
       },
     },
   });
@@ -130,7 +145,7 @@ async function buildExtension() {
           formats: ['iife'],
           fileName: () => 'background.js',
         },
-        rollupOptions: { output: { extend: true } },
+        rollupOptions: { output: { extend: true, banner: BANNER } },
       },
     });
   }
@@ -148,7 +163,7 @@ async function buildExtension() {
         formats: ['iife'],
         fileName: () => 'route-bridge.js',
       },
-      rollupOptions: { output: { extend: true } },
+      rollupOptions: { output: { extend: true, banner: BANNER } },
     },
   });
 
@@ -169,7 +184,7 @@ async function buildExtension() {
         formats: ['iife'],
         fileName: () => 'content.js',
       },
-      rollupOptions: { output: { extend: true } },
+      rollupOptions: { output: { extend: true, banner: BANNER } },
     },
   });
 
@@ -216,6 +231,14 @@ async function buildExtension() {
   for (const rel of requiredFiles) {
     if (!fs.existsSync(path.join(distDir, rel))) {
       throw new Error(`Missing extension asset: ${rel}`);
+    }
+  }
+
+  const bundles = ['background.js', 'route-bridge.js', 'content.js'];
+  if (!firefox) bundles.push('offscreen.js');
+  for (const file of bundles) {
+    if (!fs.readFileSync(path.join(distDir, file), 'utf8').startsWith(BANNER_START)) {
+      throw new Error(`Missing author banner: ${file}`);
     }
   }
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 // @vitest-environment jsdom
 // @vitest-environment-options { "url": "https://www.messenger.com/e2ee/t/111/" }
 import { describe, it, expect, beforeEach } from 'vitest';

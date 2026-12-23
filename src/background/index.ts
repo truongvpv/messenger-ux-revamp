@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 import { registerBackground } from './common';
 
 /** Chrome's service worker. The model cannot run here, so it gets an offscreen page. */

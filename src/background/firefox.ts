@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Judas Desloria
+// SPDX-License-Identifier: MIT
+
 import { serveBackgroundRemoval } from '../bgremoval/server';
 import { registerBackground } from './common';
 

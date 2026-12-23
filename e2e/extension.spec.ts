@@ -1122,71 +1122,30 @@ test.describe('messenger.com', () => {
     await expect.poll(() => scale(link.locator('svg'))).toBeCloseTo(1, 2);
   });
 
-  test('slides the icon column open and closed', async () => {
+  test('leaves the icon column to open and close at once, as the page does', async () => {
     await saveSettings({ leftSidebarCollapsed: false, moreAnimation: true });
     const page = await openStandalone();
     const column = page.locator('[aria-label="Inbox switcher"]');
     await expect(column).toHaveAttribute('data-mui-switcher', 'collapsed');
 
-    const widths = () =>
-      page.evaluate(async () => {
+    for (const [to, state] of [
+      [240, 'expanded'],
+      [52, 'collapsed'],
+    ] as const) {
+      // The width in the first painted frames after the click
+      const seen = await page.evaluate(async () => {
         const column = document.querySelector('[aria-label="Inbox switcher"]')!;
-        const seen: number[] = [];
         (document.getElementById('widen') as HTMLElement).click();
-        const start = performance.now();
-        await new Promise<void>((done) => {
-          // Read after each frame is painted: during a rAF callback the slide of that frame has not
-          // started yet, and the width there is one nobody sees
-          const step = () =>
-            setTimeout(() => {
-              seen.push(column.getBoundingClientRect().width);
-              if (performance.now() - start < 800) requestAnimationFrame(step);
-              else done();
-            });
-          requestAnimationFrame(step);
-        });
-        return seen;
+        const widths: number[] = [];
+        for (let i = 0; i < 5; i++) {
+          await new Promise<void>((done) => requestAnimationFrame(() => setTimeout(done)));
+          widths.push(column.getBoundingClientRect().width);
+        }
+        return widths;
       });
-
-    for (const [from, to] of [
-      [52, 240],
-      [240, 52],
-    ]) {
-      const seen = await widths();
-      expect(seen.at(-1)).toBe(to);
-      // It passes through the widths between, one way only
-      expect(seen.filter((w) => w > 60 && w < 230).length).toBeGreaterThan(3);
-      const way = Math.sign(to - from);
-      expect(Math.max(...seen.slice(1).map((w, i) => -way * (w - seen[i])))).toBeLessThan(1);
+      expect(seen).toEqual([to, to, to, to, to]);
+      await expect(column).toHaveAttribute('data-mui-switcher', state);
     }
-
-    // Turned round half way, it goes back from where it is, with no jump
-    const [before, after] = await page.evaluate(async () => {
-      const column = document.querySelector('[aria-label="Inbox switcher"]')!;
-      const widen = document.getElementById('widen') as HTMLElement;
-      const painted = (ms: number) =>
-        new Promise<number>((done) =>
-          setTimeout(
-            () =>
-              requestAnimationFrame(() =>
-                setTimeout(() => done(column.getBoundingClientRect().width)),
-              ),
-            ms,
-          ),
-        );
-      widen.click();
-      const half = await painted(80);
-      widen.click();
-      return [half, await painted(0)];
-    });
-    expect(before).toBeGreaterThan(70);
-    expect(before).toBeLessThan(235);
-    expect(Math.abs(after - before)).toBeLessThan(70);
-    await expect.poll(async () => (await column.boundingBox())!.width).toBe(52);
-
-    await saveSettings({ moreAnimation: false });
-    await expect(root(page)).toHaveAttribute('data-mui-more-anim', 'off');
-    expect((await widths()).filter((w) => w > 60 && w < 230)).toHaveLength(0);
   });
 
   test('opens a list that was folded on load straight to its own width', async () => {

@@ -390,9 +390,7 @@ export function createPolishController(doc: Document = document): PolishControll
     });
     railTooltipController.start();
 
-    inboxSwitcherController = createInboxSwitcherController(doc, {
-      isAnimated: () => settings.moreAnimation,
-    });
+    inboxSwitcherController = createInboxSwitcherController(doc);
     inboxSwitcherController.sync();
 
     instantTypeController = createInstantTypeController(doc, {

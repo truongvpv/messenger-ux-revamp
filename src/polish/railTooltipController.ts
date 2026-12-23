@@ -1,3 +1,4 @@
+import { threadLinkSelector } from '../messenger/site';
 export interface RailTooltipOptions {
   isEnabled: () => boolean;
 }
@@ -272,9 +273,7 @@ export function createRailTooltipController(
     if (!nav) return null;
 
     // 1. Conversation row avatar
-    const anchor = rawTarget.closest<HTMLAnchorElement>(
-      'a[href*="/messages/t/"], a[href*="/messages/e2ee/t/"], a[href*="/messages/c/"]',
-    );
+    const anchor = rawTarget.closest<HTMLAnchorElement>(threadLinkSelector());
     if (anchor && nav.contains(anchor)) {
       const card = anchor.closest<HTMLElement>('[data-mui-chat-card="true"]') ?? anchor;
       return { target: card, nav, preview: extractRailRowPreview(anchor) };

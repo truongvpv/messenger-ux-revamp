@@ -1018,3 +1018,60 @@ test.describe("photo viewer in an encrypted chat (Messenger's own viewer)", () =
     await expect(page.locator('#mui-media-controls')).toHaveCount(0);
   });
 });
+
+test.describe('messenger.com', () => {
+  const HTML = `<!doctype html><html lang="en"><body style="margin:0;display:flex;height:700px">
+    <div id="left" style="display:flex;width:360px">
+      <div role="navigation" aria-label="Inbox switcher" style="width:52px">
+        <a href="/t/1/?mw=chats">C</a>
+      </div>
+      <div id="list" style="width:300px">
+        <div role="navigation" aria-label="Thread list" style="width:300px;height:700px">
+          <h1>Chats</h1><label><input type="search" placeholder="Search Messenger"></label>
+          <div role="grid">
+            <div role="row"><a href="/t/1/"><img alt="" width="48" height="48" src="data:,"><span>Alice</span></a></div>
+            <div role="row"><a href="/e2ee/t/2/"><img alt="" width="48" height="48" src="data:,"><span>Bob</span></a></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div role="main" style="flex:1;height:700px"><div role="grid"><div role="row">hello</div></div>
+      <div role="textbox" contenteditable="true"></div></div></body></html>`;
+
+  async function openStandalone(path = '/t/1/'): Promise<Page> {
+    const page = await context.newPage();
+    await page.route('https://www.messenger.com/**', (r) =>
+      r.fulfill({ contentType: 'text/html', body: HTML }),
+    );
+    await page.goto(`https://www.messenger.com${path}`);
+    return page;
+  }
+
+  test('turns on, and folds the chat list without squeezing the icon column', async () => {
+    await saveSettings({ leftSidebarCollapsed: true });
+    const page = await openStandalone();
+    await expect(root(page)).toHaveAttribute('data-mui-plus', 'on');
+    await expect(root(page)).toHaveAttribute('data-mui-left-collapsed', 'true');
+    const list = page.locator('[aria-label="Thread list"]');
+    await expect(list).toHaveAttribute('data-mui-left-column', 'true');
+    await expect(page.locator('[aria-label="Inbox switcher"]')).not.toHaveAttribute(
+      'data-mui-left-column',
+      'true',
+    );
+    await expect(page.locator('#left')).not.toHaveAttribute('data-mui-left-column', 'true');
+    await expect.poll(async () => (await list.boundingBox())!.width).toBeLessThan(140);
+  });
+
+  test('stays off on the sign-in page', async () => {
+    const page = await context.newPage();
+    await page.route('https://www.messenger.com/**', (r) =>
+      r.fulfill({
+        contentType: 'text/html',
+        body: '<!doctype html><div role="main"><input type="password"></div>',
+      }),
+    );
+    await page.goto('https://www.messenger.com/login.php');
+    await page.waitForTimeout(600);
+    await expect(root(page)).not.toHaveAttribute('data-mui-plus', 'on');
+  });
+});

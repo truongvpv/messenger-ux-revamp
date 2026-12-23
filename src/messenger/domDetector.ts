@@ -1,4 +1,5 @@
 import { isMessagesRoute } from '../core/routeGuard';
+import { threadLinkSelector, threadPath } from './site';
 export interface ChatRowCardRef {
   card: HTMLElement;
   anchor: HTMLAnchorElement;
@@ -100,11 +101,6 @@ export const RIGHT_SIDEBAR_SECTION_PATTERNS = [
   /privacy\s*&?\s*support/i,
 ];
 
-function normalizePath(href: string): string {
-  const m = href.match(/\/messages(?:\/e2ee)?\/t\/[^/?#]+/);
-  return m ? m[0].replace(/\/+$/, '') : '';
-}
-
 export const CHAT_NAV_LABEL_RX =
   /^(đoạn chat|chats?|thread list|danh sách đoạn chat|discussions|conversas|conversaciones|unterhaltungen)$/i;
 
@@ -205,11 +201,7 @@ export function findActiveNavigation(doc: Document): HTMLElement | null {
     if (!cssHidden) score += 1000;
     if (!ariaHidden) score += 500;
     if (hasArea) score += 400;
-    if (
-      nav.querySelector(
-        'a[href*="/messages/t/"], a[href*="/messages/e2ee/t/"], a[href*="/messages/c/"]',
-      )
-    ) {
+    if (nav.querySelector(threadLinkSelector())) {
       score += 350;
     }
     if (label && CHAT_NAV_LABEL_RX.test(label)) {
@@ -233,20 +225,16 @@ export function findActiveNavigation(doc: Document): HTMLElement | null {
 export function findChatRowCards(doc: Document): ChatRowCardRef[] {
   const nav = findActiveNavigation(doc) ?? doc;
 
-  const anchors = Array.from(
-    nav.querySelectorAll<HTMLAnchorElement>(
-      'a[href*="/messages/t/"], a[href*="/messages/e2ee/t/"]',
-    ),
-  );
+  const anchors = Array.from(nav.querySelectorAll<HTMLAnchorElement>(threadLinkSelector()));
 
-  const currentPath = normalizePath(window.location.pathname);
+  const currentPath = threadPath(window.location.pathname);
   const seenCards = new Set<HTMLElement>();
   const results: ChatRowCardRef[] = [];
 
   for (const anchor of anchors) {
     if (anchor.closest('[role="main"]')) continue;
     const href = anchor.getAttribute('href') ?? '';
-    const normHref = normalizePath(href);
+    const normHref = threadPath(href);
     if (!normHref) continue;
 
     const row = anchor.closest<HTMLElement>('[role="row"]');
@@ -601,9 +589,6 @@ export function isDarkTheme(doc: Document): boolean {
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? true;
 }
 
-const THREAD_LINK_SELECTOR =
-  'a[href*="/messages/t/"], a[href*="/messages/e2ee/t/"], a[href*="/messages/c/"]';
-
 function isShown(el: Element): boolean {
   if (isElementCssOrAttrHidden(el)) return false;
   const rect = el.getBoundingClientRect();
@@ -622,7 +607,7 @@ export function hasMessengerWorkspace(doc: Document): boolean {
   const list = navs.find(
     (nav) =>
       !nav.closest('[role="banner"], [role="main"]') &&
-      (nav.querySelector(THREAD_LINK_SELECTOR) ||
+      (nav.querySelector(threadLinkSelector()) ||
         CHAT_NAV_LABEL_RX.test((nav.getAttribute('aria-label') ?? '').trim())) &&
       isShown(nav),
   );

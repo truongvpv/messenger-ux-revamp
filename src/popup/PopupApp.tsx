@@ -29,6 +29,7 @@ import { MSG_OPEN_MESSAGES_TAB } from '../shared/messages';
 import { BrandLogo } from './BrandLogo';
 import { ConfirmMotionModal } from './ConfirmMotionModal';
 import { ImageCropModal } from './ImageCropModal';
+import { isMessengerCom } from '../messenger/site';
 
 type SidebarSide = 'left' | 'right';
 
@@ -433,38 +434,41 @@ export const PopupApp: FunctionComponent<PopupAppProps> = ({
               </div>
             </div>
 
-            <div
-              class="inline-row"
-              onMouseEnter={(e) =>
-                startHoverTip(
-                  e.currentTarget as HTMLElement,
-                  'Keep, auto-hide (hover top edge to slide down as overlay), or hide Facebook top bar.',
-                )
-              }
-              onMouseLeave={clearHoverTip}
-              onPointerDown={clearHoverTip}
-            >
-              <span class="row-label">Top bar</span>
-              <div class="segmented" role="group" aria-label="Facebook top bar">
-                {(
-                  [
-                    { id: 'visible', label: 'Show' },
-                    { id: 'auto-hide', label: 'Auto' },
-                    { id: 'hidden', label: 'Hide' },
-                  ] as Array<{ id: TopBarMode; label: string }>
-                ).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    class={`seg-btn ${settings.topBarMode === opt.id ? 'active' : ''}`}
-                    disabled={controlsDisabled}
-                    onClick={() => update({ topBarMode: opt.id })}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+            {/* messenger.com has no Facebook bar above it */}
+            {!isMessengerCom() && (
+              <div
+                class="inline-row"
+                onMouseEnter={(e) =>
+                  startHoverTip(
+                    e.currentTarget as HTMLElement,
+                    'Keep, auto-hide (hover top edge to slide down as overlay), or hide Facebook top bar.',
+                  )
+                }
+                onMouseLeave={clearHoverTip}
+                onPointerDown={clearHoverTip}
+              >
+                <span class="row-label">Top bar</span>
+                <div class="segmented" role="group" aria-label="Facebook top bar">
+                  {(
+                    [
+                      { id: 'visible', label: 'Show' },
+                      { id: 'auto-hide', label: 'Auto' },
+                      { id: 'hidden', label: 'Hide' },
+                    ] as Array<{ id: TopBarMode; label: string }>
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      class={`seg-btn ${settings.topBarMode === opt.id ? 'active' : ''}`}
+                      disabled={controlsDisabled}
+                      onClick={() => update({ topBarMode: opt.id })}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
 
             <div class="sub-divider" />
 

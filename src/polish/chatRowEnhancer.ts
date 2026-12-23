@@ -1,4 +1,5 @@
 import { findChatRowCards } from '../messenger/domDetector';
+import { threadLinkSelector } from '../messenger/site';
 
 export interface ChatRowEnhancer {
   start: () => void;
@@ -27,7 +28,7 @@ export function createChatRowEnhancer(doc: Document = document): ChatRowEnhancer
     const pe = event as MouseEvent;
     if (pe.button === 2) return;
     const clickedBtn = target?.closest?.<HTMLElement>('button, [role="button"]');
-    if (clickedBtn && !clickedBtn.closest('a[href*="/messages/"]')) return;
+    if (clickedBtn && !clickedBtn.closest(threadLinkSelector())) return;
 
     const rect = card.getBoundingClientRect();
     const x = Math.round(pe.clientX - rect.left);

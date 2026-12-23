@@ -1,5 +1,6 @@
 import { isMessengerCovered, isElementCssOrAttrHidden } from '../messenger/domDetector';
 import type { PolishSettings } from '../shared/settings';
+import { threadLinkSelector } from '../messenger/site';
 
 export interface ContextMenuController {
   start: () => void;
@@ -217,13 +218,13 @@ function findThreadRowContainer(el: Element | null): HTMLElement | null {
     el.closest<HTMLElement>('[role="row"]') ??
     el.closest<HTMLElement>('[data-mui-chat-card="true"]');
   if (!row || !nav.contains(row)) return null;
-  if (!row.querySelector('a[href*="/messages/"]')) return null;
+  if (!row.querySelector(threadLinkSelector())) return null;
   return row;
 }
 
 function findThreadMenuButton(row: HTMLElement): HTMLElement | null {
   const buttons = Array.from(row.querySelectorAll<HTMLElement>('button, [role="button"]')).filter(
-    (btn) => !btn.closest('a[href*="/messages/"]'),
+    (btn) => !btn.closest(threadLinkSelector()),
   );
   if (buttons.length === 0) return null;
 
@@ -1021,7 +1022,7 @@ export function createContextMenuController(
         return;
       }
 
-      const anchor = threadRow.querySelector<HTMLElement>('a[href*="/messages/"]');
+      const anchor = threadRow.querySelector<HTMLElement>(threadLinkSelector());
       scheduleFindAndClick(
         [threadRow, anchor],
         () => findThreadMenuButton(threadRow),

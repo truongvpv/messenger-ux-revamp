@@ -32,7 +32,7 @@ The differences from the Chrome build: the background page runs the background-r
 
 ### Building from source (for add-on review)
 
-Built with Node.js 20.20.2 and npm 10.8.2 on macOS; any Node in `package.json`'s `engines` range works. From the root of the source archive:
+Built with Node.js 26.1.0 and npm 11.13.0 on macOS; any Node in `package.json`'s `engines` range works. From the root of the source archive:
 
 ```bash
 npm ci

@@ -1259,18 +1259,51 @@ test.describe('messenger.com', () => {
     }
   });
 
-  test('keeps the archive and other side lists open: folded, they have no way back', async () => {
+  test('folds requests, the archive and Marketplace like the chat list, across tabs', async () => {
     await saveSettings({ leftSidebarCollapsed: true });
     const page = await openStandalone('/t/1/');
     await expect(root(page)).toHaveAttribute('data-mui-left-collapsed', 'true');
+    const list = page.locator('[aria-label="Thread list"]');
 
-    // Messenger swaps the list in place when the archive is opened
-    await page.evaluate(() => {
-      history.pushState({}, '', '/archived/t/1/');
-      document.querySelector('[aria-label="Thread list"] h1')!.textContent = 'Archived chats';
+    // Messenger swaps the list in place; requests have a back button ahead of a title of their own
+    const seen = await page.evaluate(async () => {
+      const states = new Set<string>();
+      const root = document.documentElement;
+      new MutationObserver(() => states.add(root.getAttribute('data-mui-left-collapsed')!)).observe(
+        root,
+        { attributeFilter: ['data-mui-left-collapsed'] },
+      );
+      history.pushState({}, '', '/requests/t/1/');
+      const list = document.querySelector('[aria-label="Thread list"]')!;
+      list.querySelector('input')!.closest('div')!.remove();
+      const header = document.createElement('div');
+      header.style.cssText = 'display:flex;height:44px;padding-left:12px';
+      header.innerHTML =
+        '<div id="back" style="width:40px"><button aria-label="Back">&lt;</button></div><div><h1 style="margin:0">Tin nhắn đang chờ</h1></div>';
+      list.querySelector('h1')!.replaceWith(header);
+      await new Promise((r) => setTimeout(r, 900));
+      return [...states];
     });
+    expect(seen).not.toContain('false');
+
+    const title = list.locator('h1');
+    await expect(title).toHaveAttribute('data-mui-chats-heading', 'true');
+    // The button that widens it again fits in the folded list
+    const folded = (await list.boundingBox())!;
+    expect(folded.width).toBe(92);
+    const at = (await title.boundingBox())!;
+    expect(at.x + 10 + 36).toBeLessThanOrEqual(folded.x + 92);
+    const back = page.locator('#back');
+    expect((await back.boundingBox())!.width).toBe(0);
+
+    await title.click({ position: { x: 20, y: 10 }, force: true });
     await expect(root(page)).toHaveAttribute('data-mui-left-collapsed', 'false');
-    await expect(page.locator('[aria-label="Thread list"] h1')).toBeVisible();
+    await expect.poll(async () => (await back.boundingBox())!.width).toBe(40);
+    await expect.poll(async () => (await list.boundingBox())!.width).toBeGreaterThan(300);
+
+    await title.click({ force: true });
+    await expect(root(page)).toHaveAttribute('data-mui-left-collapsed', 'true');
+    await expect.poll(async () => (await list.boundingBox())!.width).toBe(92);
   });
 
   test('still folds the chat list in a language whose title it does not know', async () => {

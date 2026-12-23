@@ -1010,6 +1010,28 @@ html[data-mui-plus="on"] [data-mui-left-surface="true"] {
   border-right: none !important;
 }
 
+/* What stands ahead of the title (a back button) gives up its width in the rail */
+html[data-mui-plus="on"] [data-mui-left-lead="true"] {
+  max-width: 48px;
+  min-width: 0 !important;
+  overflow: hidden !important;
+}
+
+html[data-mui-plus="on"][data-mui-left-collapsed="true"] [data-mui-left-lead="true"] {
+  max-width: 0 !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+
+html[data-mui-plus="on"][data-mui-left-anim="expanding"] [data-mui-left-lead="true"][data-mui-left-hide-collapsed="true"],
+html[data-mui-plus="on"][data-mui-left-anim="collapsing"] [data-mui-left-lead="true"][data-mui-left-hide-collapsed="true"] {
+  transition-property: opacity, max-width !important;
+  transition-duration: 320ms, 460ms !important;
+  transition-timing-function: ease-out, var(--mui-spring-ease) !important;
+}
+
 html[data-mui-plus="on"] [data-mui-left-fade-collapsed="true"] {
   transition-property: opacity;
   transition-duration: 280ms;

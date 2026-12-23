@@ -5,12 +5,7 @@ import {
   isElementHiddenInDom,
 } from '../messenger/domDetector';
 import { createLeftSearchOverlayManager } from './leftSearchOverlay';
-import {
-  isInboxSwitcher,
-  isMessengerCom,
-  isSideListPath,
-  threadLinkSelector,
-} from '../messenger/site';
+import { isInboxSwitcher, isMessengerCom, threadLinkSelector } from '../messenger/site';
 
 export interface LeftSidebarControllerOptions {
   isCollapsed: () => boolean;
@@ -32,6 +27,8 @@ const SEARCH_LABEL_RX = /(tìm kiếm|search)/i;
 const STATUS_NOISE_RX = /^(đang hoạt động|active now|hoạt động .+|active .+)$/i;
 const LEFT_TRANSITION_MS = 460;
 const FALLBACK_EXPANDED_WIDTH = 360;
+/** A title's row is no taller than this; its siblings in a taller box are not beside it. */
+const HEADER_MAX_H = 72;
 
 type LeftAnimPhase = 'idle' | 'pre-collapse' | 'collapsing' | 'pre-expand' | 'expanding';
 
@@ -79,6 +76,15 @@ function findChatsHeading(nav: HTMLElement): HTMLElement | null {
     }
   }
   return null;
+}
+
+/** The list's title, which also holds its fold button: "Chats", or that of a side list. */
+function findListHeading(nav: HTMLElement): HTMLElement | null {
+  return (
+    findChatsHeading(nav) ??
+    nav.querySelector<HTMLElement>('h1') ??
+    nav.querySelector<HTMLElement>('h2')
+  );
 }
 
 function findSearchElements(nav: HTMLElement): {
@@ -250,6 +256,7 @@ export function createLeftSidebarController(
   const taggedSearchRows = new Set<HTMLElement>();
   const taggedChatFlex = new Set<HTMLElement>();
   const taggedAvatarBoxes = new Set<HTMLElement>();
+  const taggedLeads = new Set<HTMLElement>();
   const searchOverlay = createLeftSearchOverlayManager();
 
   let lastLayoutReady = false;
@@ -806,6 +813,8 @@ export function createLeftSidebarController(
     for (const el of taggedSearchRows) el.removeAttribute('data-mui-left-search-row');
     for (const el of taggedChatFlex) el.removeAttribute('data-mui-chat-flex');
     for (const el of taggedAvatarBoxes) el.removeAttribute('data-mui-avatar-box');
+    for (const el of taggedLeads) el.removeAttribute('data-mui-left-lead');
+    taggedLeads.clear();
     taggedCols.clear();
     taggedHidden.clear();
     taggedFaded.clear();
@@ -820,7 +829,7 @@ export function createLeftSidebarController(
     const main = findActiveMainContainer(doc);
     const grid = nav?.querySelector<HTMLElement>('[role="grid"]') ?? null;
     const chatRows = nav ? findChatRowCards(doc) : [];
-    const heading = nav ? findChatsHeading(nav) : null;
+    const heading = nav ? findListHeading(nav) : null;
     const search = nav ? findSearchElements(nav) : null;
     const layoutReady = Boolean(
       nav && main && (grid || chatRows.length > 0 || (heading && search)),
@@ -835,10 +844,7 @@ export function createLeftSidebarController(
     }
 
     attachLeftSurface(nav);
-    // Requests, the archive and the like have no button to widen the list again, and a back button
-    // and tabs that folding would hide: they stay open. Told by the address, not by their title,
-    // which is in the user's language
-    applyCollapsedAttr(!isSideListPath(doc.location.pathname));
+    applyCollapsedAttr(true);
 
     const nextCols = new Set<HTMLElement>();
     const nextHidden = new Set<HTMLElement>();
@@ -919,6 +925,25 @@ export function createLeftSidebarController(
         nextFaded,
       );
     }
+
+    // A back button ahead of the title would push the button that widens the list out of the rail
+    const nextLeads = new Set<HTMLElement>();
+    for (let node = heading; node && node !== nav; node = node.parentElement) {
+      const row = node.parentElement;
+      if (!row || row.getBoundingClientRect().height > HEADER_MAX_H) continue;
+      for (
+        let before = node.previousElementSibling;
+        before;
+        before = before.previousElementSibling
+      ) {
+        if (before instanceof HTMLElement && nextHidden.has(before)) nextLeads.add(before);
+      }
+    }
+    for (const el of nextLeads) el.setAttribute('data-mui-left-lead', 'true');
+    for (const old of taggedLeads)
+      if (!nextLeads.has(old)) old.removeAttribute('data-mui-left-lead');
+    taggedLeads.clear();
+    nextLeads.forEach((e) => taggedLeads.add(e));
 
     // 5. STRICT WHITELIST inside each conversation row:
     // Keep ONLY the avatar box (SVG or IMG + online dot); hide EVERY text/mute/seen/"..." sibling!

@@ -45,12 +45,3 @@ export function isInboxSwitcher(nav: Element): boolean {
     !nav.querySelector('[role="row"]')
   );
 }
-
-/** A list beside the main one: requests, archive, Marketplace chats or a community's channels. */
-export function isSideListPath(pathname: string): boolean {
-  const lists = 'requests|archived|marketplace';
-  const pattern = isMessengerCom()
-    ? new RegExp(`^(\\/e2ee)?\\/(${lists}|c)(\\/|$)`)
-    : new RegExp(`^\\/messages(\\/e2ee)?\\/(${lists})(\\/|$)`);
-  return pattern.test(pathname);
-}

@@ -1,4 +1,5 @@
 import { createStickerStore, type StickerRecord, type StickerStore } from '../shared/stickerStore';
+import { isExtensionGone } from '../shared/extensionContext';
 import { findChatComposer } from './instantTypeController';
 import { armStickerSwap } from '../content/stickerBridge';
 import { encodeChatPicture, type EncodedSticker } from '../shared/stickerImage';
@@ -65,6 +66,7 @@ const TEXT = {
     storageFailed: 'Không lưu được sticker.',
     stickerFailed: 'Không gửi được sticker.',
     pictureChat: 'Cuộc trò chuyện này không mã hóa đầu cuối nên sticker được gửi dạng ảnh.',
+    reload: 'Tiện ích vừa được cập nhật. Tải lại trang để dùng sticker.',
   },
   en: {
     tab: 'Your stickers',
@@ -80,6 +82,7 @@ const TEXT = {
     storageFailed: "Couldn't save the sticker.",
     stickerFailed: "Couldn't send the sticker.",
     pictureChat: 'This chat is not end-to-end encrypted, so stickers are sent as pictures.',
+    reload: 'The extension was updated. Reload this page to use your stickers.',
   },
 } as const;
 
@@ -656,7 +659,7 @@ export function createStickerPickerController(
     try {
       await store.add(sticker);
     } catch (error) {
-      console.warn('[mui] sticker could not be saved', error);
+      if (!isExtensionGone()) console.warn('[mui] sticker could not be saved', error);
       m.notice = strings(doc).storageFailed;
       finishQueue(m);
       return;
@@ -687,7 +690,7 @@ export function createStickerPickerController(
     try {
       await store.remove(id);
     } catch (error) {
-      console.warn('[mui] sticker could not be removed', error);
+      if (!isExtensionGone()) console.warn('[mui] sticker could not be removed', error);
       setStatus(strings(doc).storageFailed);
     }
     if (mount?.active) await renderPanel();
@@ -711,7 +714,8 @@ export function createStickerPickerController(
     try {
       records = await store.list();
     } catch (error) {
-      console.warn('[mui] stickers could not be read', error);
+      // Not a fault to report: the panel says what to do
+      if (!isExtensionGone()) console.warn('[mui] stickers could not be read', error);
     }
     if (mount !== m || !m.panel || token !== m.renderToken) return;
 
@@ -720,6 +724,14 @@ export function createStickerPickerController(
     revokeUrls(m);
     clearArmed(m);
     m.panel.textContent = '';
+
+    if (isExtensionGone()) {
+      const notice = doc.createElement('p');
+      notice.className = 'mui-st-empty';
+      notice.textContent = t.reload;
+      m.panel.appendChild(notice);
+      return;
+    }
 
     const grid = doc.createElement('div');
     grid.className = 'mui-st-grid';

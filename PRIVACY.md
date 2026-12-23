@@ -20,10 +20,10 @@ The sticker editor can take the background off a picture with an AI model that r
 
 ## Permissions Used
 
-- **`storage`:** Required solely to persist your local UI preferences and custom sidebar wallpapers across browser sessions.
+- **`storage`:** Required to keep your UI preferences, custom sidebar wallpapers and custom sticker library on your device across browser sessions.
 - **`unlimitedStorage`:** Lets the custom sticker library, which is made of pictures, grow past the browser's default storage limit of about 10 MB. It gives no access to any site or data.
 - **`offscreen`:** Required to run the background-removal model (WebAssembly) in a hidden extension page, because Facebook's own page does not allow it. The page closes itself after two minutes without work.
-- **Host access (`https://www.facebook.com/*` and `https://www.messenger.com/*`):** Required to detect navigation into `https://www.facebook.com/messages/*` and messenger.com conversations, and apply scoped visual and UX enhancements strictly on Messenger pages. The extension does not read, log, or send your messages, contacts, or Facebook credentials anywhere.
+- **Host access (`https://www.facebook.com/*` and `https://www.messenger.com/*`):** Required to detect navigation into `https://www.facebook.com/messages/*` and messenger.com conversations, and apply scoped visual and UX enhancements strictly on Messenger pages. To show its features, the extension reads what is on the Messenger page, inside your browser: for example, chat names and latest messages for the tooltips of the folded chat list. That content is used only for display. The extension does not save it, log it, or send it anywhere, and it does not read your password or other Facebook credentials.
 
 ## Third-Party Services & Analytics
 

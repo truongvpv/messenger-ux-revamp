@@ -958,14 +958,27 @@ html[data-mui-plus="on"][data-mui-left-anim="collapsing"] [data-mui-left-column=
 /* Lock inner content box at full expanded width during expand & collapse!
    The outer [data-mui-left-surface] (overflow: hidden) acts as a sliding clip mask:
    text stays visible as the sidebar opens with ZERO wrapping, ZERO reflow, and ZERO post-expand jump! */
-html[data-mui-plus="on"][data-mui-left-anim="pre-expand"] [data-mui-left-surface="true"] > *,
-html[data-mui-plus="on"][data-mui-left-anim="expanding"] [data-mui-left-surface="true"] > *,
-html[data-mui-plus="on"][data-mui-left-anim="pre-collapse"] [data-mui-left-surface="true"] > *,
-html[data-mui-plus="on"][data-mui-left-anim="collapsing"] [data-mui-left-surface="true"] > * {
+html[data-mui-plus="on"][data-mui-left-anim="pre-expand"] [data-mui-left-surface="true"] > :not([data-mui-left-header-row]),
+html[data-mui-plus="on"][data-mui-left-anim="expanding"] [data-mui-left-surface="true"] > :not([data-mui-left-header-row]),
+html[data-mui-plus="on"][data-mui-left-anim="pre-collapse"] [data-mui-left-surface="true"] > :not([data-mui-left-header-row]),
+html[data-mui-plus="on"][data-mui-left-anim="collapsing"] [data-mui-left-surface="true"] > :not([data-mui-left-header-row]) {
   width: var(--mui-ls-expanded-width, 360px) !important;
   min-width: var(--mui-ls-expanded-width, 360px) !important;
   max-width: var(--mui-ls-expanded-width, 360px) !important;
   box-sizing: border-box !important;
+}
+
+/* A header is held at the same width by its margin instead: changing its box-sizing would change
+   its height, and the fold button on the title would jump while the list moves */
+html[data-mui-plus="on"][data-mui-left-anim="pre-expand"] [data-mui-left-surface="true"] > [data-mui-left-header-row],
+html[data-mui-plus="on"][data-mui-left-anim="expanding"] [data-mui-left-surface="true"] > [data-mui-left-header-row],
+html[data-mui-plus="on"][data-mui-left-anim="pre-collapse"] [data-mui-left-surface="true"] > [data-mui-left-header-row],
+html[data-mui-plus="on"][data-mui-left-anim="collapsing"] [data-mui-left-surface="true"] > [data-mui-left-header-row] {
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  align-self: stretch !important;
+  margin-right: calc(100% - var(--mui-ls-expanded-width, 360px)) !important;
 }
 
 /* Smooth opacity fade on clipped text during expand (0 -> 1) and collapse (1 -> 0) */
@@ -1023,6 +1036,10 @@ html[data-mui-plus="on"][data-mui-left-collapsed="true"] [data-mui-left-lead="tr
   margin-right: 0 !important;
   padding-left: 0 !important;
   padding-right: 0 !important;
+}
+
+html[data-mui-plus="on"] [data-mui-left-lead="gone"] {
+  display: none !important;
 }
 
 html[data-mui-plus="on"][data-mui-left-anim="expanding"] [data-mui-left-lead="true"][data-mui-left-hide-collapsed="true"],
@@ -1939,6 +1956,23 @@ html[data-mui-plus="on"][data-mui-reading-width="compact"] [data-mui-bubble-grad
   background-size: var(--mui-reading-max-w) 100% !important;
   background-position: calc(50% + var(--mui-bubble-shift, 0px)) top !important;
   background-repeat: no-repeat !important;
+}
+
+/* A blurred row fades at its edges, which would let that gradient show around it as a frame. It is
+   painted at no size rather than removed, so that it can still be told by its background */
+html[data-mui-plus="on"][data-mui-privacy="on"] [data-mui-bubble-gradient="true"] {
+  background-size: 0 0 !important;
+  background-repeat: no-repeat !important;
+}
+
+/* A row revealed by hand takes its bubbles' colour back */
+html[data-mui-plus="on"][data-mui-privacy="on"]:not([data-mui-privacy-auto]) [data-mui-bubble-gradient="true"] [role="row"]:hover {
+  background: var(--mui-bubble-gradient) fixed !important;
+}
+
+/* Without rows, hovering reveals the whole list, so the whole gradient comes back */
+html[data-mui-plus="on"][data-mui-privacy="on"]:not([data-mui-privacy-auto]) [data-mui-bubble-gradient="true"]:not(:has([role="row"])):hover {
+  background-size: var(--mui-reading-max-w, 100%) 100% !important;
 }
 
 /* ==========================================================================

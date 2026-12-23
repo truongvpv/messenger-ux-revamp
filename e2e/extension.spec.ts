@@ -245,6 +245,9 @@ test.describe('privacy auto mode', () => {
       document.body.appendChild(frame);
     });
 
+    // Just after loading, the extension itself puts the cursor in the message box (at 80 and
+    // 260 ms): a click before that would have its focus taken back
+    await page.waitForTimeout(400);
     await page.frameLocator('#embedded').locator('#inside').click();
     expect(await page.evaluate(() => document.activeElement?.id)).toBe('embedded');
     await page.waitForTimeout(300);

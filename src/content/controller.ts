@@ -1,4 +1,5 @@
 import { createBackgroundRemoval } from '../bgremoval/client';
+import { isExtensionGone } from '../shared/extensionContext';
 import { createRouteGuard, isMessagesRoute, type RouteGuard } from '../core/routeGuard';
 import {
   findActiveMainContainer,
@@ -295,17 +296,9 @@ export function createPolishController(doc: Document = document): PolishControll
     root.style.removeProperty('--mui-topbar-h');
   };
 
-  const isContextInvalidated = (): boolean => {
-    try {
-      return typeof chrome !== 'undefined' && chrome.runtime !== undefined && !chrome.runtime.id;
-    } catch {
-      return true;
-    }
-  };
-
   const runSync = (): void => {
     if (!mounted) return;
-    if (isContextInvalidated()) {
+    if (isExtensionGone()) {
       observer?.disconnect();
       observer = null;
       return;

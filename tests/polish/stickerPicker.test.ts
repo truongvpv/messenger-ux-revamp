@@ -210,6 +210,27 @@ describe('polish/stickerPickerController', () => {
     expect(q('#pack-a').hasAttribute('data-mui-sticker-dim')).toBe(true);
   });
 
+  it('asks for a reload, quietly, once the extension has been updated under the page', async () => {
+    // A script left in the tab: its runtime has no id any more and its storage throws
+    vi.stubGlobal('chrome', { runtime: {} });
+    store.list = async () => {
+      throw new Error('Extension context invalidated.');
+    };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    boot();
+    await openPopup();
+    q(`[${STICKER_TAB_ATTR}]`).click();
+    await flush();
+
+    const panel = q(`[${STICKER_PANEL_ATTR}]`);
+    expect(panel.textContent).toContain('Tải lại trang');
+    // Nothing added now could be saved
+    expect(panel.querySelector('.mui-st-add')).toBeNull();
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
   it('picking a native pack brings the native grid back', async () => {
     boot();
     await openPopup();

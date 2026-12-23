@@ -1,5 +1,5 @@
 import { isMessagesRoute } from '../core/routeGuard';
-import { threadLinkSelector, threadPath } from './site';
+import { isInboxSwitcher, threadLinkSelector, threadPath } from './site';
 export interface ChatRowCardRef {
   card: HTMLElement;
   anchor: HTMLAnchorElement;
@@ -177,7 +177,9 @@ export function findActiveMainContainer(doc: Document): HTMLElement | null {
  * (`aria-label="Facebook"`, `"Account Controls and Settings"`) and hidden cached Home navs.
  */
 export function findActiveNavigation(doc: Document): HTMLElement | null {
-  const allNavs = Array.from(doc.querySelectorAll<HTMLElement>('[role="navigation"]'));
+  const allNavs = Array.from(doc.querySelectorAll<HTMLElement>('[role="navigation"]')).filter(
+    (nav) => !isInboxSwitcher(nav),
+  );
   if (allNavs.length === 0) return null;
 
   const nonBannerNavs = allNavs.filter((nav) => !nav.closest('[role="banner"], [role="main"]'));
@@ -607,6 +609,7 @@ export function hasMessengerWorkspace(doc: Document): boolean {
   const list = navs.find(
     (nav) =>
       !nav.closest('[role="banner"], [role="main"]') &&
+      !isInboxSwitcher(nav) &&
       (nav.querySelector(threadLinkSelector()) ||
         CHAT_NAV_LABEL_RX.test((nav.getAttribute('aria-label') ?? '').trim())) &&
       isShown(nav),

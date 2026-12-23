@@ -1,7 +1,7 @@
 /**
- * Where the custom stickers live. They are pictures, so they go in IndexedDB (chrome.storage.local is
- * capped at about 10 MB). The content script runs on facebook.com, so the database belongs to that
- * origin: clearing the site's data in Chrome clears the stickers too.
+ * Where the custom stickers live: in the extension's own storage, so facebook.com and messenger.com
+ * show the same ones (with "unlimitedStorage", as they are pictures). Up to 1.2.4 they were in each
+ * site's IndexedDB; those are copied over once per site and left where they were.
  */
 
 export interface StickerRecord {
@@ -144,4 +144,140 @@ export function createMemoryStickerStore(initial: StickerRecord[] = []): Sticker
       records.delete(id);
     },
   };
+}
+
+type StorageArea = {
+  get: (keys: string | string[]) => Promise<Record<string, unknown>>;
+  set: (values: Record<string, unknown>) => Promise<void>;
+  remove: (keys: string | string[]) => Promise<void>;
+};
+
+interface StoredSticker {
+  data: string;
+  width: number;
+  height: number;
+  createdAt: number;
+}
+
+const INDEX_KEY = 'mui_sticker_index';
+const itemKey = (id: string): string => `mui_sticker:${id}`;
+
+function toDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error ?? new Error('Could not read the picture'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+// Decoded by hand: the page's policy may refuse to fetch a data: address
+function fromDataUrl(url: string): Blob {
+  const comma = url.indexOf(',');
+  const type = url.slice('data:'.length, url.indexOf(';'));
+  const binary = atob(url.slice(comma + 1));
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return new Blob([bytes], { type });
+}
+
+export function createSharedStickerStore(
+  area: StorageArea,
+  legacy: StickerStore,
+  site: string,
+): StickerStore {
+  const migratedKey = `mui_sticker_migrated:${site}`;
+
+  const ids = async (): Promise<string[]> =>
+    ((await area.get(INDEX_KEY))[INDEX_KEY] as string[] | undefined) ?? [];
+
+  const stored = async (): Promise<Array<[string, StoredSticker]>> => {
+    const list = await ids();
+    const items = list.length > 0 ? await area.get(list.map(itemKey)) : {};
+    return list.flatMap((id) => {
+      const item = items[itemKey(id)] as StoredSticker | undefined;
+      return item ? [[id, item] as [string, StoredSticker]] : [];
+    });
+  };
+
+  // One change at a time, so two quick adds cannot write over each other's entry
+  let queue: Promise<unknown> = Promise.resolve();
+  const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
+    const next = queue.then(work);
+    queue = next.catch(() => undefined);
+    return next;
+  };
+
+  const put = async (id: string, item: StoredSticker): Promise<void> => {
+    const list = await ids();
+    await area.set({ [itemKey(id)]: item, [INDEX_KEY]: [...list.filter((x) => x !== id), id] });
+  };
+
+  let migrated = false;
+  const migrate = async (): Promise<void> => {
+    if (migrated) return;
+    if (!(await area.get(migratedKey))[migratedKey]) {
+      let old: StickerRecord[];
+      try {
+        old = await legacy.list();
+      } catch {
+        return; // try again next time
+      }
+      const have = new Set((await stored()).map(([, item]) => item.data));
+      for (const record of old) {
+        const data = await toDataUrl(record.blob);
+        if (have.has(data)) continue;
+        have.add(data);
+        const { width, height, createdAt } = record;
+        await put(record.id, { data, width, height, createdAt });
+      }
+      await area.set({ [migratedKey]: true });
+    }
+    migrated = true;
+  };
+
+  return {
+    list: () =>
+      inTurn(async () => {
+        await migrate();
+        return sortNewestFirst(
+          (await stored()).map(([id, { data, width, height, createdAt }]) => ({
+            id,
+            blob: fromDataUrl(data),
+            width,
+            height,
+            createdAt,
+          })),
+        );
+      }),
+    add: ({ blob, width, height }) =>
+      inTurn(async () => {
+        await migrate();
+        const all = await stored();
+        if (all.length >= STICKER_LIMIT) throw new Error('Sticker limit reached');
+        // Strictly increasing, so "newest first" holds for adds within the same millisecond
+        const createdAt = Math.max(Date.now(), ...all.map(([, item]) => item.createdAt + 1));
+        const id = newId();
+        await put(id, { data: await toDataUrl(blob), width, height, createdAt });
+        return { id, blob, width, height, createdAt };
+      }),
+    remove: (id) =>
+      inTurn(async () => {
+        const list = await ids();
+        await area.set({ [INDEX_KEY]: list.filter((x) => x !== id) });
+        await area.remove(itemKey(id));
+      }),
+  };
+}
+
+/** The library the extension uses; a page without the extension's storage keeps its own. */
+export function createStickerStore(): StickerStore {
+  const own = createIndexedDbStickerStore();
+  const area = typeof chrome === 'undefined' ? undefined : chrome.storage?.local;
+  if (!area) return own;
+  return createSharedStickerStore(
+    area as unknown as StorageArea,
+    own,
+    window.location.hostname.replace(/^www\./, ''),
+  );
 }

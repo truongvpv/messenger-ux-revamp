@@ -313,6 +313,10 @@ export const PopupApp: FunctionComponent<PopupAppProps> = ({
     }
     if (mode === 'modal') {
       onClose?.();
+      if (isMessengerCom()) {
+        window.location.assign('https://www.messenger.com/');
+        return;
+      }
       if (window.location.hostname.endsWith('facebook.com')) {
         window.location.assign('https://www.facebook.com/messages/');
         return;

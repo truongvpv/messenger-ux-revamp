@@ -1015,4 +1015,97 @@ describe('polish/contextMenuController & three-dots fix', () => {
 
     ctrl.destroy();
   });
+
+  const rightClick = (el: Element) =>
+    el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+
+  // A Messenger trigger: each click toggles it, and its popup may take a while to appear
+  const toggler = (el: Element) =>
+    el.addEventListener('click', () =>
+      el.setAttribute('aria-expanded', String(el.getAttribute('aria-expanded') !== 'true')),
+    );
+
+  it('closes a popup that is still loading before opening another one', () => {
+    document.body.innerHTML = `
+      <div role="main">
+        ${['a', 'b']
+          .map(
+            (id) => `<div role="article"><div dir="auto" id="text-${id}">${id}</div>
+              <div role="button" id="react-${id}" aria-label="React with an emoji"
+                aria-haspopup="menu" aria-expanded="false">s</div></div>`,
+          )
+          .join('')}
+      </div>`;
+    const a = document.getElementById('react-a')!;
+    const b = document.getElementById('react-b')!;
+    toggler(a);
+    toggler(b);
+    const ctrl = createContextMenuController(document, () => ({ ...DEFAULT_SETTINGS }));
+    ctrl.start();
+
+    rightClick(document.getElementById('text-a')!);
+    vi.advanceTimersByTime(200);
+    rightClick(document.getElementById('text-b')!);
+    vi.advanceTimersByTime(200);
+
+    expect([a.getAttribute('aria-expanded'), b.getAttribute('aria-expanded')]).toEqual([
+      'false',
+      'true',
+    ]);
+
+    // Right-clicking the same message again only closes it
+    rightClick(document.getElementById('text-b')!);
+    vi.advanceTimersByTime(200);
+    expect(b.getAttribute('aria-expanded')).toBe('false');
+    ctrl.destroy();
+  });
+
+  it('opens the "add reaction" button of a message whose hover bar has no react button', () => {
+    // messenger.com community chats: once a message has reactions, its bar is only Reply and More
+    document.body.innerHTML = `
+      <div role="main"><div role="article">
+        <div dir="auto" id="text">hello</div>
+        <div role="toolbar">
+          <div role="button" aria-label="Reply to this message">r</div>
+          <div role="button" aria-label="More actions for message" aria-haspopup="menu">m</div>
+        </div>
+        <div>
+          <div><span><div role="button" id="pill"><img alt="x" /><span>1</span></div></span></div>
+          <div><span><div role="button" id="add" aria-label="React with an emoji"
+            aria-haspopup="dialog" aria-expanded="false"><svg></svg></div></span></div>
+        </div>
+      </div></div>`;
+    const pill = vi.fn();
+    const add = document.getElementById('add')!;
+    document.getElementById('pill')!.addEventListener('click', pill);
+    toggler(add);
+    const ctrl = createContextMenuController(document, () => ({ ...DEFAULT_SETTINGS }));
+    ctrl.start();
+
+    rightClick(document.getElementById('text')!);
+    vi.advanceTimersByTime(300);
+
+    expect(add.getAttribute('aria-expanded')).toBe('true');
+    expect(pill).not.toHaveBeenCalled();
+    ctrl.destroy();
+  });
+
+  it('never presses another button of a row that has no "..." menu', () => {
+    document.body.innerHTML = `
+      <div role="navigation"><div role="grid"><div role="row">
+        <a href="/messages/requests/t/5/">Someone</a>
+        <div role="button" aria-label="Mark as read">r</div>
+        <div role="button" aria-label="Delete" id="delete">d</div>
+      </div></div></div>`;
+    const remove = vi.fn();
+    document.getElementById('delete')!.addEventListener('click', remove);
+    const ctrl = createContextMenuController(document, () => ({ ...DEFAULT_SETTINGS }));
+    ctrl.start();
+
+    rightClick(document.querySelector('a')!);
+    vi.advanceTimersByTime(300);
+
+    expect(remove).not.toHaveBeenCalled();
+    ctrl.destroy();
+  });
 });

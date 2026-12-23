@@ -37,7 +37,7 @@ npm run build
 
 1. Open `chrome://extensions` and enable **Developer mode**.
 2. Click **Load unpacked** (or **Reload**) and select the `dist/` folder.
-3. Visit `https://www.facebook.com/messages/` or `https://www.messenger.com/`. The custom sticker library is kept per site, so the two do not share it.
+3. Visit `https://www.facebook.com/messages/` or `https://www.messenger.com/`. Both share one custom sticker library.
 
 ## Development Commands
 

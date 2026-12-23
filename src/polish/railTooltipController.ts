@@ -1,4 +1,4 @@
-import { threadLinkSelector } from '../messenger/site';
+import { isInboxSwitcher, threadLinkSelector } from '../messenger/site';
 export interface RailTooltipOptions {
   isEnabled: () => boolean;
 }
@@ -270,7 +270,8 @@ export function createRailTooltipController(
     const nav = rawTarget.closest<HTMLElement>(
       '[data-mui-left-surface="true"], [role="navigation"]',
     );
-    if (!nav) return null;
+    // messenger.com's icon column has its own labels
+    if (!nav || isInboxSwitcher(nav)) return null;
 
     // 1. Conversation row avatar
     const anchor = rawTarget.closest<HTMLAnchorElement>(threadLinkSelector());

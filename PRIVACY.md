@@ -8,7 +8,7 @@
 
 - **UI Preferences:** Settings such as theme (`Native+`, `OLED Black`, `Midnight`, `Graphite` or `Mocha`), privacy mode, hover intensity, and sidebar toggles are stored locally on your device using `chrome.storage.local`.
 - **Custom Sidebar Wallpapers:** Images you optionally upload and crop for the left or right sidebar are processed locally in your browser via `<canvas>` and stored only in your browser's local `chrome.storage.local`. They are never uploaded to any external server.
-- **Custom Stickers:** Pictures you add to your sticker library are processed on your device and kept in your browser's storage for the site you add them on, facebook.com or messenger.com (IndexedDB); clearing that site's data removes them. A sticker leaves your device only when you tap it to send it, and then Messenger sends it like any other sticker or picture.
+- **Custom Stickers:** Pictures you add to your sticker library are processed on your device and kept in the extension's own local storage on your device, shared by facebook.com and messenger.com; removing the extension deletes them. A sticker leaves your device only when you tap it to send it, and then Messenger sends it like any other sticker or picture.
 
 ## Privacy Shield Auto Mode
 
@@ -21,6 +21,7 @@ The sticker editor can take the background off a picture with an AI model that r
 ## Permissions Used
 
 - **`storage`:** Required solely to persist your local UI preferences and custom sidebar wallpapers across browser sessions.
+- **`unlimitedStorage`:** Lets the custom sticker library, which is made of pictures, grow past the browser's default storage limit of about 10 MB. It gives no access to any site or data.
 - **`offscreen`:** Required to run the background-removal model (WebAssembly) in a hidden extension page, because Facebook's own page does not allow it. The page closes itself after two minutes without work.
 - **Host access (`https://www.facebook.com/*` and `https://www.messenger.com/*`):** Required to detect navigation into `https://www.facebook.com/messages/*` and messenger.com conversations, and apply scoped visual and UX enhancements strictly on Messenger pages. The extension does not read, log, or send your messages, contacts, or Facebook credentials anywhere.
 

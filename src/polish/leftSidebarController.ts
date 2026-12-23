@@ -784,6 +784,8 @@ export function createLeftSidebarController(
           }
           if (trackedNav === nav && nav.isConnected) {
             syncLeftSurfaceMetrics(nav);
+            // The page narrows the list by itself (the info panel): its wallpaper is sized by this
+            if (!options.isCollapsed()) updateCachedExpandedWidth();
           }
         });
         resizeObserver.observe(nav);

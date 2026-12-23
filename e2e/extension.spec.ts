@@ -1390,6 +1390,54 @@ test.describe('messenger.com', () => {
     });
   });
 
+  test('eases the chat list narrower and wider with the info panel', async () => {
+    await saveSettings({ leftSidebarCollapsed: false });
+    const page = await openStandalone('/t/1/');
+    await page.evaluate(() => {
+      const main = document.querySelector<HTMLElement>('[role="main"]')!;
+      const info = document.createElement('button');
+      info.id = 'info';
+      info.setAttribute('aria-label', 'Conversation information');
+      info.setAttribute('aria-expanded', 'false');
+      info.textContent = 'i';
+      // messenger.com divides the row anew while its panel is open
+      info.addEventListener('click', () => {
+        const opening = info.getAttribute('aria-expanded') !== 'true';
+        info.setAttribute('aria-expanded', String(opening));
+        main.style.flex = opening ? '3 1 932px' : '1 1 616px';
+      });
+      main.prepend(info);
+    });
+    await expect(page.locator('#info')).toHaveAttribute('data-mui-info-btn', 'true');
+    const list = page.locator('[aria-label="Thread list"]');
+    const width = async (): Promise<number> => (await list.boundingBox())!.width;
+    const wide = await width();
+
+    const framesAfterClick = async (): Promise<number[]> =>
+      page.evaluate(async () => {
+        const list = document.querySelector('[aria-label="Thread list"]')!;
+        const seen = new Set<number>();
+        (document.querySelector('#info') as HTMLElement).click();
+        for (let i = 0; i < 45; i += 1) {
+          await new Promise(requestAnimationFrame);
+          seen.add(Math.round(list.getBoundingClientRect().width));
+        }
+        return [...seen];
+      });
+
+    expect((await framesAfterClick()).length).toBeGreaterThan(5);
+    await expect.poll(width).toBe(300);
+    // The list's wallpaper is sized from this, so it has to follow
+    const expandedWidth = () =>
+      root(page).evaluate((el) =>
+        parseFloat(getComputedStyle(el).getPropertyValue('--mui-ls-expanded-width')),
+      );
+    await expect.poll(expandedWidth).toBe(300);
+
+    expect((await framesAfterClick()).length).toBeGreaterThan(5);
+    await expect.poll(width).toBe(wide);
+  });
+
   test('still folds the chat list in a language whose title it does not know', async () => {
     await saveSettings({ leftSidebarCollapsed: false });
     const page = await openStandalone('/t/1/');

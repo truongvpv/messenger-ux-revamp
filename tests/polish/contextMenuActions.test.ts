@@ -1109,3 +1109,94 @@ describe('polish/contextMenuController & three-dots fix', () => {
     ctrl.destroy();
   });
 });
+
+describe('polish/contextMenuController: a right-click popup opens at the cursor', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    document.body.innerHTML = MESSENGER_DOM_WITH_MENUS;
+    window.history.replaceState({}, '', '/messages/t/661/');
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** A popup the way the page mounts one: in a positioned layer next to its button, not at the cursor. */
+  const popupFor = (testid: string, width: number, height: number) => {
+    const layer = document.createElement('div');
+    layer.style.position = 'absolute';
+    const menu = document.createElement('div');
+    menu.setAttribute('role', 'menu');
+    menu.innerHTML = '<div role="menuitem">x</div>';
+    layer.appendChild(menu);
+    const moved = (name: string) => parseFloat(layer.style.getPropertyValue(name)) || 0;
+    menu.getBoundingClientRect = () => {
+      const left = 40 + moved('--mui-cursor-dx');
+      const top = 60 + moved('--mui-cursor-dy');
+      return { width, height, left, top, right: left + width, bottom: top + height } as DOMRect;
+    };
+    document
+      .querySelector(`[data-testid="${testid}"]`)!
+      .addEventListener('click', () => document.body.appendChild(layer));
+    return { layer, menu };
+  };
+
+  const rightClick = (selector: string, clientX: number, clientY: number) => {
+    const controller = createContextMenuController(document, () => ({ ...DEFAULT_SETTINGS }));
+    controller.start();
+    document
+      .querySelector(selector)!
+      .dispatchEvent(
+        new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX, clientY }),
+      );
+    vi.advanceTimersByTime(100);
+    return controller;
+  };
+  const at = (menu: HTMLElement) => {
+    const { left, top } = menu.getBoundingClientRect();
+    return [left, top];
+  };
+
+  it('puts the corner of a chat menu at the cursor', () => {
+    const { menu } = popupFor('three-dots-1', 340, 320);
+    const controller = rightClick('a[href="/messages/t/661/"] span', 200, 150);
+    expect(at(menu)).toEqual([200, 150]);
+    controller.destroy();
+  });
+
+  it('turns the chat menu back into the window near its right and bottom edges', () => {
+    const { menu } = popupFor('three-dots-1', 340, 320);
+    const controller = rightClick('a[href="/messages/t/661/"] span', 1000, 740);
+    expect(at(menu)).toEqual([660, 420]);
+    controller.destroy();
+  });
+
+  it('centres the reaction picker just above the cursor', () => {
+    const { menu } = popupFor('react-btn-vi', 288, 52);
+    const controller = rightClick('[data-testid="msg-row-vi"] .bubble', 500, 400);
+    expect(at(menu)).toEqual([356, 340]);
+    controller.destroy();
+  });
+
+  it('lets the layer go once its popup closes, so the next one opens where the page puts it', () => {
+    const { layer } = popupFor('three-dots-1', 340, 320);
+    const controller = rightClick('a[href="/messages/t/661/"] span', 200, 150);
+    expect(layer.hasAttribute('data-mui-at-cursor')).toBe(true);
+
+    layer.setAttribute('hidden', '');
+    vi.advanceTimersByTime(100);
+    expect(layer.hasAttribute('data-mui-at-cursor')).toBe(false);
+    expect(layer.style.getPropertyValue('--mui-cursor-dx')).toBe('');
+    controller.destroy();
+  });
+
+  it('leaves a popup opened with its own button where the page put it', () => {
+    const { layer } = popupFor('three-dots-1', 340, 320);
+    const controller = createContextMenuController(document, () => ({ ...DEFAULT_SETTINGS }));
+    controller.start();
+    document.querySelector<HTMLElement>('[data-testid="three-dots-1"]')!.click();
+    vi.advanceTimersByTime(100);
+    expect(layer.hasAttribute('data-mui-at-cursor')).toBe(false);
+    controller.destroy();
+  });
+});

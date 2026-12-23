@@ -1884,6 +1884,12 @@ html[data-mui-plus="on"] [role="menu"][aria-orientation="horizontal"] {
   transform-origin: bottom center;
 }
 
+/* A popup opened by right-click is moved from beside its button to the cursor. The individual
+   translate property adds to the page's own transform instead of replacing it */
+html[data-mui-plus="on"] [data-mui-at-cursor] {
+  translate: var(--mui-cursor-dx, 0px) var(--mui-cursor-dy, 0px) !important;
+}
+
 /* Never double-animate nested [role="menu"] inside [role="menu"] (e.g. FB message More actions) */
 html[data-mui-plus="on"] [role="menu"] [role="menu"],
 html[data-mui-plus="on"] [role="menu"] [data-mui-emote-popover="true"],

@@ -619,3 +619,48 @@ export function hasMessengerWorkspace(doc: Document): boolean {
     (main) => !list.contains(main) && isShown(main),
   );
 }
+
+/** How far into a gradient layer to look for the solid rows that cover it. */
+const BACKDROP_SCAN = 200;
+
+export interface BubbleGradient {
+  layer: HTMLElement;
+  /** How far the rows' centre is from the layer's: the chat's scrollbar pushes them aside. */
+  shift: number;
+}
+
+/**
+ * In a chat without a theme of its own, Messenger paints the bubbles' gradient behind the whole
+ * message list and covers it with solid rows, leaving holes where the bubbles are. Returns that
+ * layer. A theme's gradient wallpaper sits under see-through rows and is not it.
+ */
+export function findBubbleGradientLayer(
+  main: HTMLElement,
+  columnWidth: number,
+  skip: HTMLElement | null = null,
+): BubbleGradient | null {
+  const view = main.ownerDocument.defaultView;
+  const list = Array.from(
+    main.querySelectorAll<HTMLElement>('[role="log"], [role="grid"], [role="row"]'),
+  ).find((el) => !skip?.contains(el));
+  if (!view || !list) return null;
+
+  let layer: HTMLElement | null = list;
+  while (layer && layer !== main) {
+    if (view.getComputedStyle(layer).backgroundImage.includes('gradient(')) break;
+    layer = layer.parentElement;
+  }
+  if (!layer || layer === main) return null;
+
+  const box = layer.getBoundingClientRect();
+  const needed = Math.min(columnWidth, box.width) * 0.9;
+  for (const el of Array.from(layer.querySelectorAll('div')).slice(0, BACKDROP_SCAN)) {
+    const row = el.getBoundingClientRect();
+    if (row.width < needed) continue;
+    const color = view.getComputedStyle(el).backgroundColor;
+    if (color.startsWith('rgb(') || color.endsWith(', 1)')) {
+      return { layer, shift: row.left + row.width / 2 - (box.left + box.width / 2) };
+    }
+  }
+  return null;
+}

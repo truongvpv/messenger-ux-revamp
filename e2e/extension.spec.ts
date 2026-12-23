@@ -476,6 +476,66 @@ test.describe('settings dialog', () => {
   });
 });
 
+test.describe('reading width over the bubble gradient', () => {
+  // A chat without a theme: a gradient behind the whole list, covered by solid rows. A theme with a
+  // gradient wallpaper looks the same but for its see-through rows.
+  async function addBackdrop(page: Page, rowColor: string): Promise<void> {
+    await expect(root(page)).toHaveAttribute('data-mui-reading-width', 'compact');
+    await page.evaluate((color) => {
+      const grid = document.querySelector('[role="main"] [role="grid"]')!;
+      const layer = document.createElement('div');
+      layer.id = 'backdrop';
+      layer.style.cssText =
+        'flex:1;display:flex;flex-direction:column;background-image:linear-gradient(rgb(170,0,255),rgb(0,112,246))';
+      grid.replaceWith(layer);
+      layer.append(grid);
+      for (const row of grid.querySelectorAll('[role="row"]')) {
+        row.innerHTML = `<div style="height:40px;background:${color}"></div>`;
+      }
+    }, rowColor);
+  }
+
+  const pixel = async (page: Page, x: number, y: number): Promise<number[]> => {
+    const png = await page.screenshot({ clip: { x, y, width: 1, height: 1 } });
+    return page.evaluate(async (base64) => {
+      const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+      const canvas = new OffscreenCanvas(1, 1);
+      const context = canvas.getContext('2d')!;
+      context.drawImage(await createImageBitmap(new Blob([bytes], { type: 'image/png' })), 0, 0);
+      return Array.from(context.getImageData(0, 0, 1, 1).data).slice(0, 3);
+    }, png.toString('base64'));
+  };
+
+  test('paints it only as wide as the narrowed rows', async () => {
+    await saveSettings({ readingWidth: 'compact' });
+    const page = await openMessenger();
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await addBackdrop(page, 'rgb(31, 31, 31)');
+    const layer = page.locator('#backdrop');
+    await expect(layer).toHaveCSS('background-repeat', 'no-repeat');
+
+    const row = (await page.locator('[role="main"] [role="row"]').first().boundingBox())!;
+    expect(row.width).toBe(580);
+    const box = (await layer.boundingBox())!;
+    const white = [255, 255, 255];
+    // Nothing beside the rows, on either side, and still the gradient where no row covers it
+    expect(await pixel(page, row.x - 4, row.y + 20)).toEqual(white);
+    expect(await pixel(page, row.x + row.width + 3, row.y + 20)).toEqual(white);
+    expect(await pixel(page, row.x + 290, box.y + box.height - 10)).not.toEqual(white);
+
+    await saveSettings({ readingWidth: 'full' });
+    await expect(layer).toHaveCSS('background-size', 'auto');
+  });
+
+  test('leaves a theme whose rows are see-through full width', async () => {
+    await saveSettings({ readingWidth: 'compact' });
+    const page = await openMessenger();
+    await addBackdrop(page, 'transparent');
+    await page.waitForTimeout(600);
+    await expect(page.locator('#backdrop')).toHaveCSS('background-size', 'auto');
+  });
+});
+
 test.describe('custom stickers', () => {
   // Older versions kept the library in the page's IndexedDB, which outlives the page.
   test.afterEach(async () => {
@@ -1199,18 +1259,51 @@ test.describe('messenger.com', () => {
     }
   });
 
-  test('keeps the archive and other side lists open: folded, they have no way back', async () => {
+  test('folds requests, the archive and Marketplace like the chat list, across tabs', async () => {
     await saveSettings({ leftSidebarCollapsed: true });
     const page = await openStandalone('/t/1/');
     await expect(root(page)).toHaveAttribute('data-mui-left-collapsed', 'true');
+    const list = page.locator('[aria-label="Thread list"]');
 
-    // Messenger swaps the list in place when the archive is opened
-    await page.evaluate(() => {
-      history.pushState({}, '', '/archived/t/1/');
-      document.querySelector('[aria-label="Thread list"] h1')!.textContent = 'Archived chats';
+    // Messenger swaps the list in place; requests have a back button ahead of a title of their own
+    const seen = await page.evaluate(async () => {
+      const states = new Set<string>();
+      const root = document.documentElement;
+      new MutationObserver(() => states.add(root.getAttribute('data-mui-left-collapsed')!)).observe(
+        root,
+        { attributeFilter: ['data-mui-left-collapsed'] },
+      );
+      history.pushState({}, '', '/requests/t/1/');
+      const list = document.querySelector('[aria-label="Thread list"]')!;
+      list.querySelector('input')!.closest('div')!.remove();
+      const header = document.createElement('div');
+      header.style.cssText = 'display:flex;height:44px;padding-left:12px';
+      header.innerHTML =
+        '<div id="back" style="width:40px"><button aria-label="Back">&lt;</button></div><div><h1 style="margin:0">Tin nhắn đang chờ</h1></div>';
+      list.querySelector('h1')!.replaceWith(header);
+      await new Promise((r) => setTimeout(r, 900));
+      return [...states];
     });
+    expect(seen).not.toContain('false');
+
+    const title = list.locator('h1');
+    await expect(title).toHaveAttribute('data-mui-chats-heading', 'true');
+    // The button that widens it again fits in the folded list
+    const folded = (await list.boundingBox())!;
+    expect(folded.width).toBe(92);
+    const at = (await title.boundingBox())!;
+    expect(at.x + 10 + 36).toBeLessThanOrEqual(folded.x + 92);
+    const back = page.locator('#back');
+    expect((await back.boundingBox())!.width).toBe(0);
+
+    await title.click({ position: { x: 20, y: 10 }, force: true });
     await expect(root(page)).toHaveAttribute('data-mui-left-collapsed', 'false');
-    await expect(page.locator('[aria-label="Thread list"] h1')).toBeVisible();
+    await expect.poll(async () => (await back.boundingBox())!.width).toBe(40);
+    await expect.poll(async () => (await list.boundingBox())!.width).toBeGreaterThan(300);
+
+    await title.click({ force: true });
+    await expect(root(page)).toHaveAttribute('data-mui-left-collapsed', 'true');
+    await expect.poll(async () => (await list.boundingBox())!.width).toBe(92);
   });
 
   test('still folds the chat list in a language whose title it does not know', async () => {

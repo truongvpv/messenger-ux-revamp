@@ -4,6 +4,7 @@ dist-firefox/
 .DS_Store
 *.log
 *.zip
+CHANGELOG.md
 .idea/
 test-results/
 playwright-report/
